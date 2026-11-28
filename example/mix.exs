@@ -82,8 +82,9 @@ defmodule Example.MixProject do
       # ones this app demonstrates and tests:
       #
       #   * `exceed` + `nimble_csv` + `briefly` — the export menu on every list
-      #     (the first two are what `AshQuick.Config.exports_enabled?/0` looks
-      #     for; `briefly` is what the generated file is written through).
+      #     (`AshQuick.Config.export_formats/0` offers Excel with `exceed`
+      #     and CSV with `nimble_csv`; `briefly` is what either file is
+      #     written through).
       #   * `ex_aws` + `ex_aws_s3` — presigned upload and download URLs.
       #   * `ash_money` + `ex_money_sql` — a `Money` column rendered on a page.
       #

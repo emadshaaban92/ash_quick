@@ -144,7 +144,10 @@ defmodule AshQuick.LiveView.Components.ListView do
                 new_action_label={@new_action_label}
               />
               <div class="flex items-center space-x-3 w-full sm:w-auto">
-                <.export_menu :if={AshQuick.Config.exports_enabled?()} />
+                <.export_menu
+                  :if={AshQuick.Config.exports_enabled?()}
+                  formats={AshQuick.Config.export_formats()}
+                />
                 <.actions_menu
                   filtered_actions={present_actions(@actions)}
                   action_running={@action_running}
@@ -741,7 +744,7 @@ defmodule AshQuick.LiveView.Components.ListView do
       <:trigger>
         <.icon name="hero-chevron-down" class="w-4 h-4" /> {gettext("Export")}
       </:trigger>
-      <li role="none">
+      <li :if={:xlsx in @formats} role="none">
         <.link
           role="menuitem"
           tabindex="-1"
@@ -752,7 +755,7 @@ defmodule AshQuick.LiveView.Components.ListView do
           Excel
         </.link>
       </li>
-      <li role="none">
+      <li :if={:csv in @formats} role="none">
         <.link
           role="menuitem"
           tabindex="-1"
