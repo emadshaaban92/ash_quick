@@ -33,9 +33,10 @@ defmodule AshQuick.Supervisor do
   It is not an OTP application of its own, started by `mod:` before the
   host's: the host's PubSub server does not exist yet at that point.
 
-  Leaving it out of the tree costs the register and nothing else. The mount
-  warns once per navigation and serves the page; only
-  `AshQuick.LiveView.BrowserSessionsLive`, which reads the register, fails.
+  Leaving it out of the tree costs those three and nothing else. The mount
+  warns once per navigation and serves the page;
+  `AshQuick.LiveView.BrowserSessionsLive`, which reads the register, fails, and
+  no export is ever deleted.
   """
 
   use Supervisor

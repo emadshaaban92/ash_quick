@@ -1331,12 +1331,13 @@ Localize in the same locale, a `DateTime` in the reader's zone (see
 `AshQuick.Scope` below). Localize ships English data alone, so the host lists
 `supported_locales` in `config/config.exs` and runs
 `mix localize.download_locales` in its `setup` alias, CI and release build,
-with `priv/localize` gitignored (README, "Dates, times and money").
+with `priv/localize` gitignored (`guides/localization.md`, "Dates, times and
+money").
 
 ## What the host application provides
 
-AshQuick reaches into the host through these and nothing else. `deps/ash_quick/README.md`
-covers wiring them up.
+AshQuick reaches into the host through these and nothing else.
+`deps/ash_quick/guides/installation.md` covers wiring them up.
 
 - `AshQuick.Scope` — `use` it on the host's scope struct. Generates
   `Ash.Scope.ToOpts` plus the provenance audit needs: real actor behind an
@@ -1526,4 +1527,5 @@ config :ash_quick,
 - `deps/ash_quick/lib/ash_quick/check.ex`, `deps/ash_quick/lib/ash_quick/check/` — every check `mix ash_quick.check` runs
 - `deps/ash_quick/lib/ash_quick.ex` — the extension: every `ash_quick do` section, and `AshQuick.can?/4`
 - `deps/ash_quick/lib/mix/tasks/` — the installer and the two generators
-- `deps/ash_quick/README.md` — installing and wiring it into a host application
+- `deps/ash_quick/guides/` — installing and wiring it into a host application,
+  and a guide per topic

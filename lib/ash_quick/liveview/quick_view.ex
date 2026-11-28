@@ -272,7 +272,7 @@ defmodule AshQuick.LiveView.QuickView do
   hook refuses the clicks and keys that would change a checkbox, a radio, a
   select or a searchable dropdown. A refused run leaves the modal usable again,
   values kept. The hook is a colocated one, which `withAshQuick` registers
-  (see the README).
+  (see the [Installation guide](installation.md)).
 
   A custom `action_<name>.html.heex` gets the ✕'s part for free, whatever its
   form. The controls are the components' part: `simple_form/1` (given an `id`)
@@ -411,22 +411,7 @@ defmodule AshQuick.LiveView.QuickView do
 
   Each row on the details page carries a `data-field` attribute naming the
   field's path, so a test can read one field's value without matching on its
-  label. An atom path is its name (`data-field="licence_holder_name"`); a
-  relationship path joins every segment with `.`
-  (`[vehicle: :chassis_number]` is `data-field="vehicle.chassis_number"`). With
-  PhoenixTest:
-
-      assert_has(session, ~s([data-field="licence_holder_name"] dd), text: value, exact: true)
-      assert_has(session, ~s([data-field="vehicle.chassis_number"] dd), text: vin, exact: true)
-
-  Always quote the name in the selector: a `.` and the `?` or `!` that end
-  many Ash attribute names are not valid in a bare CSS identifier.
-
-  `assert_has/3` compares the row's visible text, so a value holding `'` or `&`
-  is matched as it reads rather than as it is escaped in the HTML, and
-  `exact: true` asserts the value is exactly that rather than contains it. A
-  custom details template can put the same attribute on its own rows with
-  `AshQuick.LiveView.QuickField.data_field/1`.
+  label. The [Testing guide](testing.md) shows how to assert on it.
 
   ## Lifecycle hooks
 
@@ -533,11 +518,12 @@ defmodule AshQuick.LiveView.QuickView do
       Every resource a QuickView names needs it too — a bare relationship's
       destination, a dropdown's option list — not just the one the page is
       about.
-    * **`:id` primary key** — Required. Used for URL routing, row selection,
-      and record fetching.
+    * **An `:id` that addresses one row** — Required. Used for URL routing,
+      row selection, and record fetching. The primary key, or an
+      `identity :unique_id, [:id]` over the key the resource already has.
     * **A lookup action** — Required of every resource a list page reads or a
       BelongsTo/HasMany dropdown searches, which is one read action asked the
-      same question from four places: the list, its export and both dropdowns.
+      same question from three places: the list, its export and the dropdowns.
       It has to take the resource's search argument, accept `nil` for it (an
       unsearched read passes exactly that) and declare `pagination` — the list
       pages the answer and the dropdowns read `.results` off it. `:index` and
@@ -576,20 +562,11 @@ defmodule AshQuick.LiveView.QuickView do
 
   ## Dependencies
 
-  AshQuick requires the following dependencies in your project:
-
-    * `ash` and `ash_phoenix` — Core Ash framework
-    * `phoenix` and `phoenix_live_view` — Phoenix LiveView
-    * Tailwind CSS 4 and daisyUI 5 — All components use Tailwind utility
-      classes and daisyUI's (`btn`, `menu`, `modal`, `bg-base-100`); without
-      the daisyUI plugin they render unstyled
-
-  Optional dependencies (features are hidden when not available):
-
-    * `exceed` + `nimble_csv` + `briefly` — Excel and CSV export
-    * `chromic_pdf` + `merge_pdf` — PDF generation for actions that print
-      (`AshQuick.Print`)
-    * `ex_aws` + `ex_aws_s3` — S3 storage for exports and image uploads
+  AshQuick needs `ash`, `ash_phoenix`, `phoenix` and `phoenix_live_view`, and
+  Tailwind CSS 4 with daisyUI 5: every component uses Tailwind utility classes
+  and daisyUI's (`btn`, `menu`, `modal`, `bg-base-100`), and without the
+  daisyUI plugin they render unstyled. The optional dependencies each turn a
+  feature on; the [Production guide](production.md) lists them.
   """
   alias AshQuick.LiveView.QuickView
   alias AshQuick.LiveView.Liveness

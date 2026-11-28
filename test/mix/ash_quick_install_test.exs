@@ -2,10 +2,10 @@ defmodule Mix.Tasks.AshQuick.InstallTest do
   @moduledoc """
   The installer, against a project shaped like the one it is meant for.
 
-  Each assertion here is one of the steps the README asks an adopter to take by
-  hand, and the two that matter most are the ones that fail silently when they
-  are skipped: configuration landing in `config.exs` rather than `runtime.exs`,
-  and an audit store existing at all.
+  Each assertion here is one of the steps the Installation guide asks an
+  adopter to take by hand, and the two that matter most are the ones that fail
+  silently when they are skipped: configuration landing in `config.exs` rather
+  than `runtime.exs`, and an audit store existing at all.
 
   The generated resources are asserted as source rather than compiled, so the
   DSL calls are matched with their parentheses optional: the harness cannot
