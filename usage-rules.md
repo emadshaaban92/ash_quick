@@ -96,4 +96,5 @@ signature or option:
 - `AshQuick.Config` — every `config :ash_quick` key
 - `AshQuick.Check` — every check `mix ash_quick.check` runs
 - `Mix.Tasks.AshQuick.Install` — what the installer writes, and what it leaves to you
-- `README.md` — installing and wiring it into a host application
+- `guides/installation.md` — installing and wiring it into a host application,
+  and the other guides under `guides/`

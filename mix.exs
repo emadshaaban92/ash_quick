@@ -139,6 +139,7 @@ defmodule AshQuick.MixProject do
         "mix.exs",
         "package.json",
         "README.md",
+        "guides",
         "CHANGELOG.md",
         "LICENSE"
       ]
@@ -148,7 +149,122 @@ defmodule AshQuick.MixProject do
   defp docs do
     [
       main: "readme",
-      extras: ["README.md", "CHANGELOG.md", "usage-rules.md"]
+      extras: [
+        "README.md",
+        "guides/installation.md",
+        "guides/resources.md",
+        "guides/versioning-and-audit.md",
+        "guides/lists.md",
+        "guides/forms.md",
+        "guides/authorization.md",
+        "guides/localization.md",
+        "guides/storage.md",
+        "guides/production.md",
+        "guides/testing.md",
+        "usage-rules.md",
+        "CHANGELOG.md"
+      ],
+      groups_for_extras: [
+        "Getting started": ["guides/installation.md", "guides/resources.md"],
+        Guides: [
+          "guides/versioning-and-audit.md",
+          "guides/lists.md",
+          "guides/forms.md",
+          "guides/authorization.md",
+          "guides/localization.md",
+          "guides/storage.md",
+          "guides/production.md",
+          "guides/testing.md"
+        ],
+        About: ["usage-rules.md", "CHANGELOG.md"]
+      ],
+      groups_for_modules: [
+        "Resource extension": [
+          AshQuick,
+          AshQuick.Info,
+          AshQuick.Labels,
+          AshQuick.Topics,
+          AshQuick.PubSub.Notice,
+          AshQuick.ReadOnlyFields.Info,
+          AshQuick.AshTypes.Attachment,
+          AshQuick.AshTypes.Attachment.Value,
+          AshQuick.AshTypes.Text
+        ],
+        Pages: [
+          AshQuick.LiveView.QuickView,
+          AshQuick.LiveView.Router,
+          AshQuick.LiveView.Mount,
+          AshQuick.LiveView.RouteGate,
+          AshQuick.LiveView.RouteGate.NotAllowedError,
+          AshQuick.LiveView.QuickField,
+          AshQuick.LiveView.EnumOptions,
+          AshQuick.LiveView.FieldErrors,
+          AshQuick.LiveView.StoredMap,
+          AshQuick.LiveView.DownloadUtils,
+          AshQuick.LiveView.PrintUtils,
+          AshQuick.FormState,
+          AshQuick.FormState.Field,
+          AshQuick.Components,
+          AshQuick.LiveView.Components.Sidebar,
+          AshQuick.LiveView.Components.NavGrid,
+          AshQuick.LiveView.Components.ImpersonationBanner
+        ],
+        "Host seams": [
+          AshQuick.Scope,
+          AshQuick.Scope.Provenance,
+          AshQuick.AccessControl,
+          AshQuick.Nav,
+          AshQuick.Nav.Info,
+          AshQuick.Nav.Entry,
+          AshQuick.Nav.Group,
+          AshQuick.Nav.Section,
+          AshQuick.FormInput,
+          AshQuick.FormInput.Money,
+          AshQuick.PrintTemplate,
+          AshQuick.ReadOnlyFields.Check,
+          AshQuick.ReadOnlyFields.Check.Context
+        ],
+        Audit: [
+          AshQuick.Audit.Change,
+          AshQuick.Audit.Preparation,
+          AshQuick.Audit.Store,
+          AshQuick.Audit.ActorError,
+          AshQuick.Audit.WriteError
+        ],
+        Storage: [
+          AshQuick.Storage,
+          AshQuick.Storage.S3,
+          AshQuick.Storage.S3.Proxy,
+          AshQuick.Storage.S3.Proxy.Plug,
+          AshQuick.Storage.Local,
+          AshQuick.Storage.Local.Plug,
+          AshQuick.Storage.Sweeper
+        ],
+        Printing: [AshQuick.Print, AshQuick.PdfRenderer, AshQuick.PdfRenderer.ChromicPDF],
+        Impersonation: [
+          AshQuick.Impersonation,
+          AshQuick.Impersonation.NoOp,
+          AshQuick.Impersonation.NotAllowedError,
+          AshQuick.Impersonation.Revocations,
+          AshQuick.Impersonation.Token,
+          AshQuick.LiveView.Impersonation,
+          AshQuick.LiveView.BrowserSessionsLive,
+          AshQuick.BrowserSession,
+          AshQuick.BrowserSessionPresence
+        ],
+        "Configuration and runtime": [
+          AshQuick.Config,
+          AshQuick.Supervisor,
+          AshQuick.Telemetry,
+          AshQuick.Check,
+          AshQuick.Check.Finding,
+          AshQuick.Check.Report,
+          AshQuick.Gettext,
+          AshQuick.Locale,
+          AshQuick.Timezones,
+          AshQuick.ClientIp
+        ]
+      ]
     ]
   end
 end

@@ -11,11 +11,11 @@ if Code.ensure_loaded?(Igniter) do
     #{@example}
     ```
 
-    Everything here is what the README asks an adopter to do by hand, and it is
-    a task rather than a checklist because two of the steps fail silently when
-    they are skipped: configuration in `runtime.exs` leaves every page dead
-    rather than erroring, and a resource with no audit store compiles clean and
-    then refuses every write.
+    Everything here is what the Installation guide asks an adopter to do by
+    hand, and it is a task rather than a checklist because two of the steps
+    fail silently when they are skipped: configuration in `runtime.exs` leaves
+    every page dead rather than erroring, and a resource with no audit store
+    compiles clean and then refuses every write.
 
     What it does:
 
