@@ -618,7 +618,7 @@ defmodule AshQuick.LiveView.Components.FormView do
           {if @field.name != :attachment, do: @label}
         </label>
         <div :if={@uploads[@upload_name].entries |> Enum.empty?()} class="flex flex-wrap gap-2">
-          <AshQuick.LiveView.Components.FieldValue.attachment_preview
+          <AshQuick.Components.attachment_preview
             :for={value <- @saved_values}
             value={value}
             states={@states}

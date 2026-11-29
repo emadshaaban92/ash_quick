@@ -110,6 +110,15 @@ jobs:
         if: ${{ !cancelled() }}
         run: mix credo
 
+      # A doc that names a function or type that is gone, or a module or
+      # function that is hidden, fails here. ExDoc does not warn about a module
+      # that does not exist. ExDoc is a dev-only dependency.
+      - name: Docs build without warnings
+        if: ${{ !cancelled() }}
+        run: mix docs --warnings-as-errors
+        env:
+          MIX_ENV: dev
+
       - name: Security analysis (Sobelow)
         if: ${{ !cancelled() }}
         run: mix sobelow

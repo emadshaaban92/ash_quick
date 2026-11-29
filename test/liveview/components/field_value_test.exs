@@ -96,7 +96,7 @@ defmodule AshQuick.LiveView.Components.FieldValueTest do
   describe "attachment_preview/1" do
     test "renders an <img> for image attachments" do
       value = %Value{key: "public/products/abc.jpg", file_type: :image}
-      html = render_component(&FieldValue.attachment_preview/1, value: value)
+      html = render_component(&AshQuick.Components.attachment_preview/1, value: value)
 
       assert html =~ "<img"
       assert html =~ "public/products/abc.jpg"
@@ -105,7 +105,7 @@ defmodule AshQuick.LiveView.Components.FieldValueTest do
 
     test "renders a <video> element for video attachments" do
       value = %Value{key: "private/return_requests/abc.mp4", file_type: :video}
-      html = render_component(&FieldValue.attachment_preview/1, value: value)
+      html = render_component(&AshQuick.Components.attachment_preview/1, value: value)
 
       assert html =~ "<video"
       assert html =~ "controls"
@@ -120,7 +120,7 @@ defmodule AshQuick.LiveView.Components.FieldValueTest do
         original_filename: "purchase receipt.pdf"
       }
 
-      html = render_component(&FieldValue.attachment_preview/1, value: value)
+      html = render_component(&AshQuick.Components.attachment_preview/1, value: value)
 
       assert html =~ ~s(href="https://)
       assert html =~ "private/return_requests/receipt.pdf"
@@ -133,7 +133,7 @@ defmodule AshQuick.LiveView.Components.FieldValueTest do
       value = %Value{key: "private/return_requests/receipt.pdf", file_type: :document}
 
       html =
-        render_component(&FieldValue.attachment_preview/1,
+        render_component(&AshQuick.Components.attachment_preview/1,
           value: value,
           states: %{"private/return_requests/receipt.pdf" => :processing}
         )
@@ -143,20 +143,20 @@ defmodule AshQuick.LiveView.Components.FieldValueTest do
     end
 
     test "renders empty span for nil value" do
-      html = render_component(&FieldValue.attachment_preview/1, value: nil)
+      html = render_component(&AshQuick.Components.attachment_preview/1, value: nil)
       assert html =~ "<span></span>"
     end
 
     test "private attachments use signed URLs (with a Signature parameter)" do
       value = %Value{key: "private/return_requests/abc.mp4", file_type: :video}
-      html = render_component(&FieldValue.attachment_preview/1, value: value)
+      html = render_component(&AshQuick.Components.attachment_preview/1, value: value)
 
       assert html =~ "X-Amz-Signature" or html =~ "Signature="
     end
 
     test "public attachments use deterministic HTTPS URLs (no signature)" do
       value = %Value{key: "public/products/abc.jpg", file_type: :image}
-      html = render_component(&FieldValue.attachment_preview/1, value: value)
+      html = render_component(&AshQuick.Components.attachment_preview/1, value: value)
 
       # The configured store's bucket, not `AshQuick.Config.s3_bucket/0`: the
       # component must resolve through `AshQuick.Storage` and not build a URL

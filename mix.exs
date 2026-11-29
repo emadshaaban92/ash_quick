@@ -153,6 +153,9 @@ defmodule AshQuick.MixProject do
   defp docs do
     [
       main: "readme",
+      # The changelog names functions and modules as they were when each entry
+      # was written, so a later rename or removal must not fail the docs build.
+      skip_undefined_reference_warnings_on: ["CHANGELOG.md"],
       extras: [
         "README.md",
         "guides/installation.md",

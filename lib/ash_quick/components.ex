@@ -11,6 +11,8 @@ defmodule AshQuick.Components do
     * `nav_icon/1` — the icon of an `AshQuick.Nav` entry or group
     * `attachment_img/1` — an attachment's image, or a placeholder while the
       host is still holding the object
+    * `attachment_preview/1` — a small preview of one attachment: a
+      thumbnail, a player or a link
     * `attachment_viewer/1` — images at full size, in a dialog that steps
       through them
     * `attachment_row/1` — one stored attachment: a preview, its name and a ✕
@@ -185,15 +187,145 @@ defmodule AshQuick.Components do
   defp processing_placeholder_class, do: "bg-base-200 text-base-content/50 text-xs"
 
   @doc """
+  Renders a small preview of one stored attachment, as AshQuick's own pages
+  draw it.
+
+  A servable image is a thumbnail, a video is a player, and a document is a
+  link that opens in a new tab. An object the host is still holding or has
+  refused is its placeholder, from `attachment_img/1`. A `nil` value renders
+  an empty `<span>`.
+
+  Give `viewer` the `id` of an `attachment_viewer/1` and a servable image
+  becomes a button that opens that viewer at this image.
+
+  ## Examples
+
+      <.attachment_preview value={@product.photo} states={@states} />
+  """
+  attr :value, :any, required: true, doc: "an `AshQuick.AshTypes.Attachment.Value`, or nil"
+
+  attr :states, :map,
+    default: %{},
+    doc: "prefetched states from `AshQuick.Storage.states_for/2`, called with the page's `scope:`"
+
+  attr :viewer, :string,
+    default: nil,
+    doc: "the id of an `attachment_viewer/1` that a servable image opens"
+
+  def attachment_preview(%{value: nil} = assigns) do
+    ~H"""
+    <span></span>
+    """
+  end
+
+  # A servable video gets a player. Everything else falls through to
+  # `attachment_img/1`.
+  def attachment_preview(
+        %{value: %AshQuick.AshTypes.Attachment.Value{file_type: :video}} = assigns
+      ) do
+    assigns =
+      assign(
+        assigns,
+        :resolution,
+        AshQuick.Storage.url_for(assigns.value, states: assigns.states)
+      )
+
+    ~H"""
+    <video :if={match?({:ok, _}, @resolution)} class="max-w-36" controls preload="metadata">
+      <source src={elem(@resolution, 1)} />
+    </video>
+    <.attachment_img
+      :if={not match?({:ok, _}, @resolution)}
+      value={@value}
+      states={@states}
+      class="max-w-36 px-3 py-2"
+    />
+    """
+  end
+
+  # A servable document is a link, opened in a new tab. The object's headers
+  # decide whether the browser shows or downloads it.
+  def attachment_preview(
+        %{value: %AshQuick.AshTypes.Attachment.Value{file_type: :document}} = assigns
+      ) do
+    assigns =
+      assign(
+        assigns,
+        :resolution,
+        AshQuick.Storage.url_for(assigns.value, states: assigns.states)
+      )
+
+    ~H"""
+    <a
+      :if={match?({:ok, _}, @resolution)}
+      href={elem(@resolution, 1)}
+      target="_blank"
+      rel="noopener noreferrer"
+      class="link inline-flex items-center gap-1 text-sm"
+    >
+      <AshQuick.Components.icon name="hero-document" class="w-4 h-4" />
+      {AshQuick.AshTypes.Attachment.Value.display_name(@value)}
+    </a>
+    <.attachment_img
+      :if={not match?({:ok, _}, @resolution)}
+      value={@value}
+      states={@states}
+      class="max-w-36 px-3 py-2"
+    />
+    """
+  end
+
+  # Only a servable image opens the viewer. The thumbnail uses the URL resolved
+  # here.
+  def attachment_preview(
+        %{value: %AshQuick.AshTypes.Attachment.Value{file_type: :image}, viewer: viewer} =
+          assigns
+      )
+      when is_binary(viewer) do
+    assigns =
+      assign(
+        assigns,
+        :resolution,
+        AshQuick.Storage.url_for(assigns.value, states: assigns.states)
+      )
+
+    ~H"""
+    <button
+      :if={match?({:ok, _}, @resolution)}
+      type="button"
+      data-attachment-viewer={@viewer}
+      data-attachment-view={@value.key}
+      class="cursor-zoom-in transition hover:opacity-80"
+      aria-label={
+        gettext("View %{name}", name: AshQuick.AshTypes.Attachment.Value.display_name(@value))
+      }
+    >
+      <img src={elem(@resolution, 1)} alt="" class="max-w-36" />
+    </button>
+    <.attachment_img
+      :if={not match?({:ok, _}, @resolution)}
+      value={@value}
+      states={@states}
+      class="max-w-36"
+    />
+    """
+  end
+
+  def attachment_preview(%{value: %AshQuick.AshTypes.Attachment.Value{}} = assigns) do
+    ~H"""
+    <.attachment_img value={@value} states={@states} class="max-w-36" />
+    """
+  end
+
+  @doc """
   Renders the images of a list of attachments at full size, in a dialog
   that steps through them.
 
   A preview elsewhere on the page opens the dialog at its own image. Any
   element can do this: give it `data-attachment-viewer` with this viewer's
   `id`, and `data-attachment-view` with the attachment's key. Pass the same
-  `id` as `viewer` to
-  `AshQuick.LiveView.Components.FieldValue.attachment_preview/1`, and its
-  image is rendered as such a button. These elements can be anywhere on the
+  `id` as `viewer` to `attachment_preview/1`, and its image is rendered as
+  such a button. These elements can be anywhere on the
   page, so a host keeps its own layout around them.
 
   Only an image that can be served gets a slide. An image the host is still
@@ -217,7 +349,7 @@ defmodule AshQuick.Components do
 
       <.attachment_viewer id="scans-viewer" values={@scans} states={@states} />
 
-      <AshQuick.LiveView.Components.FieldValue.attachment_preview
+      <.attachment_preview
         :for={scan <- @scans}
         value={scan}
         states={@states}
@@ -405,11 +537,11 @@ defmodule AshQuick.Components do
   @doc """
   Renders one stored attachment as a row: a preview, its file name, and a ✕.
 
-  The preview comes from `AshQuick.LiveView.Components.FieldValue`: an image
-  is a thumbnail, a video is a player, a document is a link, and an object
-  the host is still holding is its placeholder. The ✕ is rendered only when
-  `on_remove` is given, and runs that command. The default form widget
-  pushes `"remove-attachment"` with the field and the row's position, and an
+  The preview is `attachment_preview/1`: an image is a thumbnail, a video is
+  a player, a document is a link, and an object the host is still holding is
+  its placeholder. The ✕ is rendered only when `on_remove` is
+  given, and runs that command. The default form widget pushes
+  `"remove-attachment"` with the field and the row's position, and an
   AshQuick form then removes that position from its list.
 
   A host that wants more on each row (alt text, a featured flag,
@@ -445,7 +577,7 @@ defmodule AshQuick.Components do
     ~H"""
     <li data-attachment-row class="flex items-center gap-3 py-2" {@rest}>
       <div class="w-20 shrink-0 overflow-hidden rounded-box">
-        <AshQuick.LiveView.Components.FieldValue.attachment_preview value={@value} states={@states} />
+        <.attachment_preview value={@value} states={@states} />
       </div>
       <span data-attachment-name class="grow truncate text-sm">
         {AshQuick.AshTypes.Attachment.Value.display_name(@value)}
@@ -808,8 +940,7 @@ defmodule AshQuick.Components do
 
   attr :class, :any,
     default: nil,
-    doc:
-      "classes added to the input's own, on every type: a number's alignment from `AshQuick.LiveView.FormInputs`, say"
+    doc: "classes added to the input's own, on every type, such as a number's alignment"
 
   attr :checked, :boolean, doc: "the checked flag for checkbox inputs"
   attr :prompt, :string, default: nil, doc: "the prompt for select inputs"
