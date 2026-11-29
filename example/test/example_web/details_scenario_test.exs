@@ -427,7 +427,8 @@ defmodule ExampleWeb.DetailsScenarioTest do
       |> log_in(viewer)
       |> visit(~p"/products/#{product.id}")
       # Matched on the controls, not on words: "Updated At" is a field label on
-      # this page, so `refute_has("*", text: "Update")` would be wrong.
+      # this page, so `refute_has("*", text: "Update")` would fail even with no
+      # Update control.
       |> assert_has("h1", text: product.name)
       |> refute_has("button", text: "Update")
       |> refute_has("button", text: "Delete")

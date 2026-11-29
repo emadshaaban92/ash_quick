@@ -24,7 +24,8 @@ defmodule ExampleWeb.ListScenarioTest do
 
   # `render_async/1` defaults to 100 ms, which is too short for an export: the
   # suite runs `async: true`, so the task that builds the file competes with
-  # every other test.
+  # every other test. With the default, the test failed about one run in three
+  # under load and passed every time alone.
   @export_timeout to_timeout(second: 5)
 
   setup %{admin: admin} do

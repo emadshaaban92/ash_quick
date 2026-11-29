@@ -10,7 +10,7 @@ defmodule AshQuick.LiveView.ActionErrorsTest do
 
     # The whole string is asserted, not `=~ "is required"`. The dump this module
     # prevents also contains that fragment, wrapped in bread crumbs, a class
-    # header and "Value: nil".
+    # header and "Value: nil", so a `=~` would pass on the dump too.
     test "renders a field-relative validation error as a sentence naming the field" do
       error =
         Ash.Error.Invalid.exception(

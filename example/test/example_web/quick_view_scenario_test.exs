@@ -122,7 +122,8 @@ defmodule ExampleWeb.QuickViewScenarioTest do
     {:ok, view, html} = conn |> log_in(viewer) |> live(~p"/products/#{created.id}")
 
     # Asserted on the controls, not the text: "Updated At" is a field label on
-    # this page, so `refute html =~ "Update"` would be wrong.
+    # this page, so `refute html =~ "Update"` would fail even with no Update
+    # control.
     assert html =~ "Four-season tent"
     refute has_element?(view, "a", "Reprice")
     refute has_element?(view, "button", "Update")
