@@ -8,11 +8,9 @@ defmodule AshQuick.LiveView.ActionErrorsTest do
       assert ActionErrors.user_facing_message("Pick a reason.") == "Pick a reason."
     end
 
-    # This asserts the whole string rather than `=~ "is required"`. The dump
-    # this module exists to prevent *contains* the useful fragment — it is the
-    # bread crumbs, the class header and the "Value: nil" wrapped around it that
-    # make it unreadable — so a `=~` here passes on exactly the output we are
-    # trying to keep out of the UI.
+    # The whole string is asserted, not `=~ "is required"`. The dump this module
+    # prevents also contains that fragment, wrapped in bread crumbs, a class
+    # header and "Value: nil".
     test "renders a field-relative validation error as a sentence naming the field" do
       error =
         Ash.Error.Invalid.exception(
@@ -69,9 +67,9 @@ defmodule AshQuick.LiveView.ActionErrorsTest do
       assert ActionErrors.user_facing_message(error) == "Quantity: must be less than 10"
     end
 
-    # An `:invalid` class is not a promise that the user did something wrong —
-    # Ash puts framework failures like this one in it too, and they have no
-    # message worth showing.
+    # An `:invalid` class does not mean the user did something wrong. Ash puts
+    # framework failures like this one in it too, and they have no message worth
+    # showing.
     test "reduces an internal error wearing an :invalid class to the generic message" do
       error =
         Ash.Error.Invalid.exception(
@@ -86,9 +84,8 @@ defmodule AshQuick.LiveView.ActionErrorsTest do
     end
 
     # `NotFound` renders one sentence per primary-key field, and most carry no
-    # primary key at all — so routing it through the sub-error render produces
-    # nothing, which is indistinguishable from a bug and would report a record
-    # someone deleted to Tower.
+    # primary key. Rendered as a sub-error it would give nothing, and a deleted
+    # record would be reported to Tower as a bug.
     test "reduces a missing record to the friendly not-found message" do
       error =
         Ash.Error.Invalid.exception(
@@ -101,10 +98,9 @@ defmodule AshQuick.LiveView.ActionErrorsTest do
       refute message == ActionErrors.generic_message()
     end
 
-    # A `NotFound` can ride alongside a real validation error — pick a
-    # since-deleted related record AND leave a required field blank. The
-    # validation message is what the user needs to act on, so it wins; the
-    # not-found copy must not swallow it.
+    # A `NotFound` can come with a real validation error: pick a related record
+    # that was deleted and leave a required field blank. The user needs the
+    # validation message, so it wins.
     test "shows the validation message when a missing record rides alongside one" do
       error =
         Ash.Error.Invalid.exception(
@@ -140,10 +136,9 @@ defmodule AshQuick.LiveView.ActionErrorsTest do
                "Quantity: 10 is the most you can order"
     end
 
-    # What `validate match(:code, ~r/^\d+$/), message: "must be digits"` raises:
-    # the Regex rides along as a var whatever the message says, and has no
-    # `String.Chars`. Stringifying every var took the LiveView down with it, so
-    # the person never saw the message the validation was written to show.
+    # What `validate match(:code, ~r/^\d+$/), message: "must be digits"` raises.
+    # The Regex comes along as a var whatever the message says, and has no
+    # `String.Chars`. Turning every var into a string would crash the LiveView.
     test "renders a match/2 message without touching the regex it never names" do
       error =
         Ash.Error.Invalid.exception(
@@ -214,12 +209,10 @@ defmodule AshQuick.LiveView.ActionErrorsTest do
       assert ActionErrors.user_facing_message(error) == ActionErrors.forbidden_message()
     end
 
-    # A validation is free to refuse a value without saying why —
-    # `add_error(field: :price)` is one — and `to_form_error/1` then renders
-    # nothing at all. Which field was refused is the whole of what the error
-    # knows, and it is still something a person can act on; answering a bad
-    # input with "something went wrong on our end" sends them looking in the
-    # wrong place, and reports their typo as our bug.
+    # A validation may refuse a value without a message, as `add_error(field:
+    # :price)` does, and `to_form_error/1` then renders nothing. The error still
+    # knows the field, and the person can act on that. "Something went wrong on
+    # our end" would be wrong, and would report their typo as our bug.
     test "names the field when an input error carries no message of its own" do
       error =
         Ash.Error.Invalid.exception(
@@ -251,9 +244,8 @@ defmodule AshQuick.LiveView.ActionErrorsTest do
                "Borrower National: is required\nReason Code: is invalid"
     end
 
-    # The same for an error that refuses a combination rather than one field —
-    # `InvalidChanges` carries `:fields` where `InvalidAttribute` carries
-    # `:field`.
+    # The same for an error that refuses a combination: `InvalidChanges` has
+    # `:fields` where `InvalidAttribute` has `:field`.
     test "names every field when a message-less error refuses a combination" do
       error =
         Ash.Error.Invalid.exception(
@@ -264,9 +256,9 @@ defmodule AshQuick.LiveView.ActionErrorsTest do
                "Starts At: is invalid\nEnds At: is invalid"
     end
 
-    # A validation returning `{:error, "..."}` refuses the change as a whole:
-    # `InvalidChanges` with no fields at all, which AshPhoenix renders to
-    # nothing. A bulk run that one row refuses arrives exactly like this.
+    # A validation that returns `{:error, "..."}` refuses the whole change:
+    # `InvalidChanges` with no fields, which AshPhoenix renders to nothing. A
+    # bulk run that one row refuses looks like this.
     test "says the message of an error that names no field" do
       error =
         Ash.Error.Invalid.exception(
@@ -281,10 +273,9 @@ defmodule AshQuick.LiveView.ActionErrorsTest do
                "Only an active product can be repriced."
     end
 
-    # The fallback above is for errors that describe *input*. It must not reach
-    # a framework failure that happens to carry a field, and it must not take
-    # the not-found path's place — both of those still answer with their own
-    # copy.
+    # The fallback above is for errors about input. It must not catch a
+    # framework failure that happens to carry a field, or replace the not-found
+    # message.
     test "the field fallback does not swallow the not-found message" do
       error =
         Ash.Error.Invalid.exception(

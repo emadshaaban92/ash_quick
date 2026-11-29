@@ -79,10 +79,9 @@ defmodule AshQuick.LiveView.AttachmentUploadTest do
       {:ok, %{url: url, content_type: "image/png"}, _socket} =
         AttachmentUpload.presign_attachment_upload(entry, socket(), @image_field)
 
-      # `max_file_size` is a browser-side cap. The length and the type are the
-      # server-side ones, and only because they are signed *headers* — S3
-      # ignores a query parameter it does not recognise, so either in the query
-      # string would bind nothing.
+      # `max_file_size` is a browser-side limit. The length and the type are
+      # enforced by the server only because they are signed headers: S3 ignores
+      # an unknown query parameter.
       assert signed_headers(url) == ["content-length", "content-type", "host"]
       refute Map.has_key?(query(url), "Content-Type")
 
@@ -96,8 +95,8 @@ defmodule AshQuick.LiveView.AttachmentUploadTest do
                signature_for(url, content_length: 4_242, content_type: "text/html")
     end
 
-    # The form's upload `:validator` refuses these before any presign; a direct
-    # caller is refused too, rather than handed a URL with no type to bind.
+    # The form's upload `:validator` refuses these before any presign. A direct
+    # caller is refused too, so no URL is handed out with no type to bind.
     test "a name the field does not accept is refused whatever type it declares",
          %{admin: admin} do
       for name <- ["evil.html", "evil.svg", "evil", "evil.jpg.html", "evil.pdf"] do
@@ -131,16 +130,16 @@ defmodule AshQuick.LiveView.AttachmentUploadTest do
       {:ok, %{key: key}, _socket} =
         AttachmentUpload.presign_attachment_upload(entry, socket, @evidence_field)
 
-      # `Path.basename` discards every directory component, so the object stays
-      # under `private/` and never lands in the anonymously-readable `public/` —
-      # nested under `quarantine/` until it is released.
+      # `Path.basename` drops every directory part, so the object stays under
+      # `private/`, inside `quarantine/` until it is released, and never lands
+      # in the public `public/`.
       assert key == "quarantine/private/categories/xyz-789-evil.mp4"
       refute String.contains?(key, "..")
       assert String.starts_with?(key, "quarantine/private/categories/")
     end
 
-    # The host holds only a key afterwards, and a key cannot be asked what its
-    # field accepts — so the field's expectations have to be captured here.
+    # Afterwards the host holds only a key, and a key cannot tell what its field
+    # accepts, so the field's expectations have to be captured here.
     test "the field's expectations and the actor travel with the object", %{admin: admin} do
       product = %Example.Catalog.Product{id: Ash.UUID.generate()}
       socket = socket(record: product, scope: Example.Scope.new(actor: admin))
@@ -177,9 +176,9 @@ defmodule AshQuick.LiveView.AttachmentUploadTest do
     end
 
     test "a host that refuses the object fails the entry rather than signing a URL" do
-      # The same key twice in one presign is fine — custody upserts — so the
-      # refusal is provoked with a key the row cannot hold: `:source` is
-      # constrained to `:upload_form`.
+      # The same key twice in one presign is fine, because custody upserts. So
+      # the refusal is caused with a key the row cannot hold: `:source` only
+      # allows `:upload_form`.
       entry = entry(uuid: "refused-1", client_name: "photo.jpg")
 
       assert {:error, %{error: "upload_refused"}, _socket} =

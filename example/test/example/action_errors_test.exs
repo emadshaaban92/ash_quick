@@ -18,9 +18,8 @@ defmodule Example.ActionErrorsTest do
 
   alias AshQuick.LiveView.ActionErrors
 
-  # The premise the rest of the file rests on. If this app configures a
-  # reporter, nothing lands in `Tower.EphemeralReporter.events/0` and the cases
-  # below fail on that rather than on what they test.
+  # The rest of the file depends on this. If the app configured a reporter,
+  # nothing would reach `Tower.EphemeralReporter.events/0`.
   test "this host leaves Tower at its default reporter" do
     assert Application.get_env(:tower, :reporters) == [Tower.EphemeralReporter]
   end
@@ -35,10 +34,9 @@ defmodule Example.ActionErrorsTest do
 
     assert [%Tower.Event{kind: :error, level: :error}] = reports_of(error)
 
-    # Tower is where it goes, not the log as well: a host whose Tower
-    # `log_level` lets `:error` through would get every one of them twice.
-    # Refuted by this error's own text, because `capture_log/1` also catches
-    # whatever the rest of the async suite logs meanwhile.
+    # The error goes to Tower and not also to the log, or a host whose Tower
+    # `log_level` allows `:error` would get it twice. Checked by this error's
+    # own text, because `capture_log/1` also catches what other async tests log.
     refute log =~ error.message
   end
 

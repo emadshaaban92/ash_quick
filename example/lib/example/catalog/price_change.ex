@@ -67,13 +67,13 @@ defmodule Example.Catalog.PriceChange do
 
   ash_quick do
     liveness do
-      # Append-only: a refetch only refreshes rows already on screen, so a new
-      # row could never appear and publishing would be traffic nothing acts on.
+      # Append-only. A refetch only refreshes rows already on screen, so a new
+      # row could never appear and nothing would act on a broadcast.
       enabled? false
     end
 
     versioning do
-      # Nothing updates a row, so there is no concurrent write to lose.
+      # Nothing updates a row, so there is no concurrent write to protect.
       enabled? false
     end
 
@@ -106,8 +106,8 @@ defmodule Example.Catalog.PriceChange do
   end
 
   calculations do
-    # A row is read as the repricing *of* something; the amounts are Money,
-    # which is not something a label can carry.
+    # A row is the repricing of a product. The amounts are `Money`, which a
+    # label cannot hold.
     calculate :display_name, :string, expr(product.name)
   end
 end

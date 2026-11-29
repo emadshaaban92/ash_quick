@@ -182,8 +182,8 @@ defmodule ExampleWeb.CoreComponents do
                 multiple pattern placeholder readonly required rows size step)
 
   def input(%{field: %Phoenix.HTML.FormField{} = field} = assigns) do
-    # `FieldErrors.for_field/1` rather than `used_input?/1` alone: a field a
-    # refused save left out of its params still shows the error it failed on.
+    # `FieldErrors.for_field/1`, not only `used_input?/1`: a field that a
+    # refused save left out of its params still shows its error.
     assigns
     |> assign(field: nil, id: assigns.id || field.id)
     |> assign(:errors, AshQuick.LiveView.FieldErrors.for_field(field))

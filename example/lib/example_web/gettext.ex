@@ -25,13 +25,12 @@ defmodule ExampleWeb.Gettext do
 
   require Logger
 
-  # On in dev only (`config/dev.exs`): the point while looking at a page,
-  # noise in production logs.
+  # On in dev only (`config/dev.exs`).
   @warn_missing? Application.compile_env(:example, :warn_missing_translations, false)
 
-  # The language the msgids are written in, which has nothing to miss. Not
-  # the default locale: an app defaulting to another language still needs to
-  # hear what that one lacks.
+  # The language the msgids are written in, which cannot be missing a
+  # translation. This is not the default locale: an app whose default is
+  # another language still needs to hear what that language is missing.
   @source_locale "en"
 
   @doc """

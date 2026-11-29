@@ -80,11 +80,11 @@ defmodule ExampleWeb.PickedRowsScenarioTest do
              Enum.sort([{nil, nil}, {:large, bin_b.id}])
   end
 
-  # A row's pickers are named by its index, so removing the row above hands
-  # the survivor's values to the pickers the removed row drew. They name what
-  # they now hold rather than keep the removed row's picks or print raw keys.
-  # The second bin exists only once the first row has searched, so the
-  # picker that takes it over has never seen it, and must look it up.
+  # A row's pickers are named by its index, so removing the row above gives the
+  # remaining row's values to the pickers of the removed row. They must name
+  # what they now hold. The second bin only exists after the first row has
+  # searched, so the picker that takes it over has never seen it and must look
+  # it up.
   test "removing the row above another keeps the survivor's picks named", %{conn: conn} do
     bin_a = Ash.create!(Example.Test.PickedRows.Bin, %{name: unique("Bin A")}, authorize?: false)
     {:ok, view, _html} = live(conn, "/test/picked_rows/create")

@@ -50,11 +50,11 @@ defmodule Example.Test.TwoFileRows do
   actions do
     defaults [:read, create: [:code, :cover, :rows], update: [:code, :cover, :rows]]
 
-    # Photos picked here are folded onto `:rows` by the action, after the
-    # rows the form draws, and the action takes `:rows` itself. The argument
-    # is spent as it folds, so applied twice it adds each photo twice. This
-    # shape is unsupported, and its save drops the photos: the photo's key is
-    # issued for `:new_photos`, and the form posts it under `rows`.
+    # Photos picked here are folded into `:rows` by the action, after the rows
+    # the form draws, and the action also takes `:rows`. Applied twice, the
+    # argument would add each photo twice. This shape is unsupported and its
+    # save drops the photos: the photo's key is issued for `:new_photos`, and
+    # the form posts it under `rows`.
     update :add_photos do
       accept [:rows]
       require_atomic? false

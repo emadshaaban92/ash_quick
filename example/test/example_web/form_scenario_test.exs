@@ -41,11 +41,9 @@ defmodule ExampleWeb.FormScenarioTest do
       |> visit(~p"/products/#{product.id}/update")
       |> fill_in("Name", with: "")
       |> click_button("Save")
-      # Still on the form, with the reason beside the field rather than a flash
-      # that says something went wrong.
-      # An error that names an input renders *at* that input rather than as a
-      # toast — `flash_form_errors/2` flashes only the ones filed under
-      # `:_form`, which name no field to sit beside.
+      # Still on the form. An error that names an input is shown at that input,
+      # not as a flash: `flash_form_errors/2` only flashes errors under
+      # `:_form`.
       |> assert_has("[phx-feedback-for='form[name]'], .text-error", text: "is required")
       |> refute_has("#flash-error")
       |> assert_has("form[id='#{product.id}-form']")
@@ -73,10 +71,9 @@ defmodule ExampleWeb.FormScenarioTest do
   end
 
   describe "a value refused by a match/2 validation" do
-    # Every error `match/2` raises carries its `%Regex{}` as a var, named by the
-    # message or not, and a Regex has no `String.Chars`. Rendering the error
-    # used to stringify every var, so the refusal crashed the LiveView and the
-    # person never saw the message the validation was written to show.
+    # Every error `match/2` raises carries its `%Regex{}` as a var, and a Regex
+    # has no `String.Chars`. Turning every var into a string would crash the
+    # LiveView, and the person would never see the validation's message.
     test "is shown, and the page is still there to correct it", %{conn: conn, admin: admin} do
       code = Integer.to_string(System.unique_integer([:positive]))
 
@@ -121,9 +118,9 @@ defmodule ExampleWeb.FormScenarioTest do
       end)
     end
 
-    # `:quick` sets `ref` itself, to a value the validation refuses, and offers
-    # no input for it: there is nowhere on the form to show the error, so it is
-    # flashed rather than the save failing without a word.
+    # `:quick` sets `ref` itself, to a value the validation refuses, and has no
+    # input for it. There is no place on the form for the error, so it is
+    # flashed.
     test "on a field the form has no input for is flashed", %{conn: conn, admin: admin} do
       conn
       |> log_in(admin)
@@ -136,9 +133,8 @@ defmodule ExampleWeb.FormScenarioTest do
       |> assert_has("button", text: "Save")
     end
 
-    # Refused twice in one submit, both errors show beside their inputs, as one
-    # does: where an error shows depends on its field, not on how many there
-    # are.
+    # Two refusals in one submit both show beside their inputs. Where an error
+    # shows depends on its field, not on how many there are.
     test "is shown beside another refusal in the same submit", %{conn: conn, admin: admin} do
       conn
       |> log_in(admin)
@@ -166,16 +162,16 @@ defmodule ExampleWeb.FormScenarioTest do
         |> log_in(admin)
         |> visit(~p"/products/create?action=quick_add")
 
-      # `:quick_add` accepts sku, name, price and the two relationships — and
-      # not description or tags, which the generic create form does offer.
+      # `:quick_add` accepts sku, name, price and the two relationships. It does
+      # not accept description or tags, which the generic create form offers.
       session
       |> assert_has("label", text: "Sku")
       |> assert_has("label", text: "Price")
       |> refute_has("label", text: "Description")
       |> refute_has("label", text: "Tags")
 
-      # And the generic form does offer them, so the refutals above are about
-      # the action's accept list rather than about those inputs never rendering.
+      # The generic form does offer them, so the refutals above are about the
+      # action's accept list, not about inputs that never render.
       conn
       |> log_in(admin)
       |> visit(~p"/products/create")
@@ -196,8 +192,8 @@ defmodule ExampleWeb.FormScenarioTest do
       assert created.name == "Quick-added tent"
       assert created.brand_id == brand.id
 
-      # Recorded under the action that ran, not under "create" — which is the
-      # reason to have a second create action at all.
+      # Recorded under the action that ran, not under "create". That is the
+      # reason to have a second create action.
       assert audited_actions(created.id) == [:quick_add]
     end
   end
@@ -210,8 +206,8 @@ defmodule ExampleWeb.FormScenarioTest do
         conn
         |> log_in(admin)
         |> visit(~p"/products/#{product.id}/update")
-        # `:text` rather than `:string`, which is a difference entirely about
-        # the surface — a `:string` field beside it is a one-line input.
+        # `:text`, not `:string`. The only difference is the input drawn: a
+        # `:string` field beside it is a one-line input.
         |> assert_has("textarea[name='form[description]']")
         |> assert_has("input[type='text'][name='form[name]']")
         # `:money` is its amount, as the decimal underneath, beside the
@@ -220,7 +216,7 @@ defmodule ExampleWeb.FormScenarioTest do
         |> assert_has("select[name='form[price][currency]'] option[selected]", text: "USD")
 
       # An array of atoms offers exactly the values its `one_of` constraint
-      # names, humanized — nothing spells them out on the view or the form.
+      # names, humanized. Neither the view nor the form spells them out.
       assert dropdown_entries(session, "Tags") == ["New", "Sale", "Clearance", "Staff Pick"]
     end
 
@@ -242,8 +238,7 @@ defmodule ExampleWeb.FormScenarioTest do
       %{conn: conn, admin: admin, editor: editor, product: product} = ctx
 
       # `read_only :price, writable_if: RoleIsAdminOnly, on: [:update]`. The
-      # editor may update the product — every other input is there — and has no
-      # Price to fill in.
+      # editor may update the product and gets every other input, but no Price.
       conn
       |> log_in(editor)
       |> visit(~p"/products/#{product.id}/update")
@@ -251,7 +246,7 @@ defmodule ExampleWeb.FormScenarioTest do
       |> refute_has("label", text: "Price")
 
       # The admin's form of the same action does offer it, so the refutal is
-      # about the check rather than about the field never rendering.
+      # about the check, not about a field that never renders.
       conn
       |> log_in(admin)
       |> visit(~p"/products/#{product.id}/update")
@@ -263,10 +258,9 @@ defmodule ExampleWeb.FormScenarioTest do
 
       was = Ash.reload!(product, authorize?: false).price
 
-      # A missing input stops nobody from putting the key in the payload. The
-      # submit below is exactly what someone adding the field in DevTools would
-      # send, and the name beside it lands — so the save really ran and the one
-      # value that did not change is the read-only one.
+      # A missing input does not stop anyone from adding the key to the payload,
+      # for example in DevTools. The name sent with it is saved, so the save
+      # ran, and only the read-only value did not change.
       conn
       |> log_in(editor)
       |> visit(~p"/products/#{product.id}/update")
@@ -307,9 +301,9 @@ defmodule ExampleWeb.FormScenarioTest do
       assert reloaded.version == 2
     end
 
-    # The same race through a named action that runs atomically, where the
-    # lock is a condition inside PostgreSQL's `UPDATE` rather than a filter set
-    # in memory: a stale save matches no row, and reads the same.
+    # The same race through a named action that runs atomically. There the lock
+    # is a condition inside PostgreSQL's `UPDATE`, not a filter set in memory. A
+    # stale save matches no row and gets the same message.
     test "the second editor is told on the atomic path too", ctx do
       %{conn: conn, admin: admin, brand: brand} = ctx
 
@@ -349,9 +343,9 @@ defmodule ExampleWeb.FormScenarioTest do
       assert AshQuick.Info.versioning?(Brand)
       refute AshQuick.Info.versioning?(PlainBrand)
 
-      # The same row, held twice, written twice — through the resource that
-      # declares no versioning. Both land, and the counter the other resource
-      # locks on is untouched.
+      # The same row, held twice and written twice, through the resource that
+      # declares no versioning. Both writes land, and the other resource's
+      # version counter is untouched.
       held = Ash.get!(PlainBrand, brand.id, authorize?: false)
 
       Ash.update!(held, %{name: "First through the plain resource"}, authorize?: false)
@@ -365,10 +359,9 @@ defmodule ExampleWeb.FormScenarioTest do
     test "a write that only touches bookkeeping does not bump the counter", ctx do
       %{admin: admin, brand: brand} = ctx
 
-      # `AshQuick.Versioning` derives its ignore list from the `bookkeeping`
-      # declaration, so a save that changed nothing a reader would notice leaves
-      # the lock where it was — two tabs that both merely re-saved do not lock
-      # each other out.
+      # `AshQuick.Versioning` ignores the fields in the `bookkeeping`
+      # declaration. A save that changed nothing else leaves the lock alone, so
+      # two tabs that only re-saved do not lock each other out.
       Ash.update!(brand, %{name: brand.name}, actor: admin)
 
       assert Ash.reload!(brand, authorize?: false).version == 1
@@ -376,8 +369,8 @@ defmodule ExampleWeb.FormScenarioTest do
   end
 
   describe "a refused save, in the log" do
-    # The person is shown why a save failed, so the log is told only *what*
-    # failed — resource, action, field names — and never what was submitted.
+    # The person is shown why a save failed, so the log is told only what failed
+    # (resource, action, field names) and never what was submitted.
     test "names the fields that failed, not the values put in them", ctx do
       %{conn: conn, admin: admin} = ctx
       log_saves_at_debug()
@@ -397,9 +390,9 @@ defmodule ExampleWeb.FormScenarioTest do
       assert log =~ "code"
       assert log =~ "name"
       refute log =~ code
-      # capture_log also catches concurrent async tests, whose AshPhoenix
-      # warnings name the `AshPhoenix.FormData.Error` protocol; only a dumped
-      # form struct is a leak.
+      # `capture_log` also catches other async tests, whose AshPhoenix warnings
+      # name the `AshPhoenix.FormData.Error` protocol. Only a dumped form struct
+      # is a leak.
       refute log =~ ~r/AshPhoenix\.Form(?!Data)/
     end
 
@@ -456,9 +449,8 @@ defmodule ExampleWeb.FormScenarioTest do
       refute log =~ brand.name
     end
 
-    # The leak this guards against was a `:warning`, which the suite's own
-    # level lets through — so the submitted value is refuted here too, not
-    # only the new line.
+    # The leak this guards against was logged as a `:warning`, which the suite's
+    # log level lets through. So the submitted value is checked here too.
     test "says nothing at the test suite's own level", %{conn: conn, admin: admin} do
       code = "#{System.unique_integer([:positive])}-not-digits"
 
@@ -477,10 +469,9 @@ defmodule ExampleWeb.FormScenarioTest do
     end
   end
 
-  # Raised for the form's own module rather than globally: `config/test.exs`
-  # holds the suite at `:warning`, and this module is `async`, so a global
-  # `:debug` would pour every concurrent test's debug output — LiveView's own
-  # event log, which carries the params — into the captures of tests beside it.
+  # Raised for the form's own module only. `config/test.exs` holds the suite at
+  # `:warning` and this module is `async`, so a global `:debug` would put every
+  # concurrent test's debug output, with its params, into other tests' captures.
   defp log_saves_at_debug do
     Logger.put_module_level(AshQuick.LiveView.FormUtils, :debug)
     on_exit(fn -> Logger.delete_module_level(AshQuick.LiveView.FormUtils) end)
@@ -492,9 +483,9 @@ defmodule ExampleWeb.FormScenarioTest do
     |> Ash.read_one!(authorize?: false)
   end
 
-  # Sorted: the caller asserts this as a list, and a read that names no sort is
-  # returned in whatever order Postgres finds the rows. `AuditLog` has a
-  # `uuid_v7` primary key, so `id: :asc` is the order the writes happened in.
+  # Sorted, because the caller asserts a list and Postgres returns an unsorted
+  # read in any order. `AuditLog` has a `uuid_v7` primary key, so `id: :asc` is
+  # write order.
   defp audited_actions(record_id) do
     Example.Accounts.AuditLog
     |> Ash.Query.filter(resource_id == ^record_id)

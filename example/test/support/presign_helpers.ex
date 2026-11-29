@@ -57,8 +57,8 @@ defmodule Example.Test.PresignHelpers do
   defp amz_param?("X-Amz-" <> _rest), do: true
   defp amz_param?(_name), do: false
 
-  # "20260819T124411Z" — the instant the URL was signed at, which the signature
-  # depends on and so has to be reproduced exactly.
+  # "20260819T124411Z": the instant the URL was signed at. The signature depends
+  # on it, so it has to be reproduced exactly.
   defp amz_datetime(
          <<y::binary-4, m::binary-2, d::binary-2, "T", h::binary-2, min::binary-2, s::binary-2,
            "Z">>

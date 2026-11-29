@@ -54,10 +54,9 @@ defmodule Example.Uploads.FileObject do
     define :by_keys, action: :by_keys, args: [:keys]
   end
 
-  # Every write after custody is the pipeline's, run with `authorize?: false`:
-  # `public? false` keeps them off this read-only page, whose details view
-  # would otherwise offer each one as a button leading to
-  # `/file_objects/:id/<action>`, a route it does not serve.
+  # Every write after custody is made by the pipeline with `authorize?: false`.
+  # `public? false` keeps those actions off this read-only page, which would
+  # otherwise offer each as a button to a route it does not serve.
   actions do
     defaults [:read]
 
@@ -85,8 +84,9 @@ defmodule Example.Uploads.FileObject do
       filter expr(key in ^arg(:keys))
     end
 
-    # Upserts, because a surface may present the same key twice. State is left
-    # alone on the second pass: a key already settled is not un-settled.
+    # An upsert, because the same key may be presented twice. The state is left
+    # alone the second time: a key that is already settled (released or
+    # rejected) must not go back to processing.
     create :take_custody do
       upsert? true
       upsert_identity :unique_key
@@ -132,10 +132,9 @@ defmodule Example.Uploads.FileObject do
       change set_attribute(:state, :rejected)
     end
 
-    # Stamped when a saved record first names this key, with whoever saved it —
-    # the actor the seam runs this as. Neither is refreshed on a later save:
-    # "was this ever attached to anything" is the question, and the first
-    # answer settles it.
+    # Stamped when a saved record first names this key, with whoever saved it.
+    # Not refreshed on a later save: the question is whether the key was ever
+    # attached to anything.
     update :reference do
       public? false
       accept [:resource_name, :resource_id]
@@ -157,16 +156,14 @@ defmodule Example.Uploads.FileObject do
   end
 
   policies do
-    # The writes after custody are the pipeline's, run with `authorize?:
-    # false`. `public? false` keeps them off the page, but authorizes nothing:
-    # without this, an admin actor calling `FileObject.reference/3` could stamp
-    # `referenced_at`, which the pipeline treats as settled once set.
+    # `public? false` keeps these actions off the page but authorizes nothing.
+    # Without this policy an admin calling `FileObject.reference/3` could stamp
+    # `referenced_at`, which the pipeline treats as final.
     policy action([:release, :reject, :reference, :destroy]) do
       forbid_if always()
     end
 
-    # Custody is taken and settled by the pipeline with `authorize?: false`,
-    # inside whatever transaction is running at the time.
+    # The pipeline takes and settles custody with `authorize?: false`.
     policy action_type([:create, :update, :destroy]) do
       authorize_if Example.Checks.ActorIsAdmin
     end
@@ -187,9 +184,9 @@ defmodule Example.Uploads.FileObject do
     end
 
     bookkeeping do
-      # `:actor` above already records who handed the object over, and custody
-      # is frequently taken with nobody behind it — a second pair of actor
-      # columns would only be a `allow_nil? false` the seam cannot satisfy.
+      # `:actor` already records who handed the object over, and custody is
+      # often taken with no actor, which `allow_nil? false` actor columns would
+      # refuse.
       inserted_by false
       updated_by false
     end
@@ -198,7 +195,7 @@ defmodule Example.Uploads.FileObject do
   attributes do
     uuid_v7_primary_key :id
 
-    # The serving key, never the quarantine key the bytes are at meanwhile.
+    # The serving key, never the quarantine key.
     attribute :key, :string, allow_nil?: false, public?: true
 
     attribute :state, :atom,
@@ -224,28 +221,27 @@ defmodule Example.Uploads.FileObject do
 
     attribute :original_filename, :string, allow_nil?: true, public?: true
 
-    # A hint, and a stale one the moment the record's attachment is replaced:
-    # record → key is the authoritative direction, and this points the other way
-    # for the cold paths only. It cannot be a foreign key, being polymorphic
-    # across every resource that carries an attachment field.
+    # A hint only. It goes stale when the record's attachment is replaced: the
+    # record's key is the source of truth. It cannot be a foreign key, because
+    # any resource with an attachment field can be named here.
     attribute :resource_name, :atom, allow_nil?: true, public?: true
     attribute :resource_id, :uuid, allow_nil?: true, public?: true
 
-    # Set when a saved record first referenced this key. Nil is the
-    # abandoned-upload case.
+    # Set when a saved record first referenced this key. Nil means an abandoned
+    # upload.
     attribute :referenced_at, :utc_datetime_usec, allow_nil?: true, public?: true
   end
 
   relationships do
-    # Nullable: an object can arrive from a surface with nobody behind it.
+    # Nullable: an object can arrive with no actor.
     belongs_to :actor, Example.Accounts.User do
       domain Example.Accounts
       public? true
       allow_nil? true
     end
 
-    # Who saved the record that first referenced this key. Nullable for the
-    # same reason, and because a record can be saved with nobody behind it.
+    # Who saved the record that first referenced this key. Nullable, because a
+    # record can be saved with no actor.
     belongs_to :referenced_by, Example.Accounts.User do
       domain Example.Accounts
       public? true

@@ -122,8 +122,9 @@ defmodule AshQuick.LiveView.BulkActionsTest do
     test "gets every public update and destroy that takes no input" do
       options = Options.new(__MODULE__.SomeQuickView, Crate, resource: Crate)
 
-      # `:rename`, `:attach` and `:relabel` take input; `:retire` is a destroy
-      # that does, which used to be derived and run without its argument.
+      # `:rename`, `:attach` and `:relabel` take input. `:retire` is a destroy
+      # that takes input too, so it is not derived: it would run without its
+      # argument.
       assert options |> BulkActions.menu(socket()) |> Enum.map(& &1.title) == ["Close", "Delete"]
     end
   end

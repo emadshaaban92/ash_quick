@@ -287,9 +287,9 @@ defmodule AshQuick.LiveView.MountTest do
     end
   end
 
-  # The expiry timer is armed straight for the token's max age, which a host
-  # may set to months. Pinned here because this suite runs on every supported
-  # OTP: a refused delay would crash every impersonating mount.
+  # The expiry timer is set for the token's max age, which a host may set to
+  # months. Tested because this suite runs on every supported OTP: a refused
+  # delay would crash every impersonating mount.
   test "a timer months away is accepted on this OTP" do
     ref = Process.send_after(self(), :never, 100 * 24 * 60 * 60 * 1000)
     assert is_integer(Process.cancel_timer(ref))

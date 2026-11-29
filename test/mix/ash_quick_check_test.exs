@@ -55,9 +55,9 @@ defmodule Mix.Tasks.AshQuick.CheckTest do
     assert output =~ "No findings."
   end
 
-  # The whole point of the severity split: an un-adopted resource is reported on
-  # every run and blocks nothing, so a project can watch the number go down
-  # without the number being able to stop a deploy.
+  # A resource without the extension is reported on every run and blocks
+  # nothing. A project can watch the number go down, and it cannot stop a
+  # deploy.
   test "--strict reports advisories and still exits cleanly" do
     Application.put_env(:ash_quick, :nav, nil)
     Application.put_env(:ash_quick, :ash_domains, [AshQuick.Test.Check.AdvisoryDomain])

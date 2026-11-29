@@ -148,9 +148,9 @@ defmodule ExampleWeb.AttachmentArrayScenarioTest do
       assert Ash.reload!(category, authorize?: false).image.original_filename == "second.jpg"
     end
 
-    # `Category.image` may be empty, and its value rides a hidden input, so a ✕
-    # has to empty that input: without one, a stored image could be replaced
-    # but never taken off.
+    # `Category.image` may be empty and its value is in a hidden input. The ✕
+    # must empty that input, or a stored image could be replaced but never
+    # removed.
     test "is cleared by its ✕, and stays cleared through a validate", ctx do
       %{conn: conn, admin: admin} = ctx
       category = category(actor: admin)
@@ -201,9 +201,9 @@ defmodule ExampleWeb.AttachmentArrayScenarioTest do
 
       assert product |> Ash.reload!(authorize?: false) |> image_names() == ["front.jpg"]
 
-      # On a product that has an image already: the argument is not an array
-      # attribute, so nothing stored is seeded into it, and the stored image is
-      # not attached a second time.
+      # On a product that already has an image. The argument is not an array
+      # attribute, so the stored image is not put into it and is not attached a
+      # second time.
       {:ok, view, _html} = live(conn, ~p"/products/#{product.id}/add_images")
       pick(view, "back.jpg", "form[new_images]_upload")
       save(view)
@@ -213,9 +213,9 @@ defmodule ExampleWeb.AttachmentArrayScenarioTest do
     end
   end
 
-  # Here the form also draws the embed the argument folds onto as sub-forms,
-  # so each upload re-seeds them from the changeset, which holds the fold:
-  # handed the argument as well, the re-seed would fold it a second time.
+  # Here the form also draws the embed the argument is folded into, as
+  # sub-forms. Each upload rebuilds them from the changeset, which already holds
+  # the fold. Given the argument too, the rebuild would fold it twice.
   describe "an argument folded onto an embed drawn as sub-forms" do
     test "folds each upload once", %{conn: conn} do
       record = Ash.create!(Example.Test.TwoFileRows, %{code: unique("F")})
@@ -231,9 +231,9 @@ defmodule ExampleWeb.AttachmentArrayScenarioTest do
     end
   end
 
-  # A row added beside it leaves the changeset holding the rows as a change,
-  # so the ✕ re-seeds them: the cleared value has to survive the re-seed, or
-  # the record keeps the file the ✕ took off the page.
+  # A row added beside it leaves the rows in the changeset as a change, so the ✕
+  # rebuilds them. The cleared value must survive that, or the record keeps the
+  # file the ✕ removed.
   describe "a single attachment beside an embed drawn as sub-forms" do
     test "cleared by its ✕ saves without its file", %{conn: conn} do
       cover = %{key: "private/two_file_rows/#{unique("cover")}.jpg", file_type: :image}
@@ -399,9 +399,9 @@ defmodule ExampleWeb.AttachmentArrayScenarioTest do
     end
 
     test "on a form the actor may not see is refused", %{conn: conn} do
-      # A record the actor cannot read — here, one that does not exist — leaves
-      # the form nil and the page on the forbidden panel. An event pushed at it
-      # anyway is refused rather than built on nothing.
+      # A record the actor cannot read (here, one that does not exist) leaves
+      # the form nil and the page on the forbidden panel. An event sent to it
+      # anyway is refused.
       {:ok, view, _html} = live(conn, ~p"/categories/#{Ash.UUIDv7.generate()}/update")
 
       html = render_click(view, "remove-attachment", %{"field" => "documents", "index" => "0"})
@@ -477,8 +477,8 @@ defmodule ExampleWeb.AttachmentArrayScenarioTest do
 
     test "a click on the zone reaches the file input", %{conn: conn, admin: admin} do
       # A label that wraps an input activates it only when its `for` is absent
-      # or names that input. `live_file_input/1` always renders the upload's
-      # ref as its id, so the label must point at the ref.
+      # or names that input. `live_file_input/1` uses the upload's ref as its
+      # id, so the label must point at the ref.
       category = category(actor: admin)
 
       session = conn |> visit(~p"/categories/#{category.id}/update")
@@ -514,9 +514,8 @@ defmodule ExampleWeb.AttachmentArrayScenarioTest do
     view
   end
 
-  # Picks a file the way the browser does. `auto_upload: true`, so this is the
-  # whole interaction, and the progress handler folds the file into the form as
-  # it lands.
+  # Picks a file as the browser does. With `auto_upload: true` this is the whole
+  # interaction, and the progress handler adds the file to the form.
   defp pick(view, filename, upload \\ @upload) do
     type = if Path.extname(filename) == ".pdf", do: "application/pdf", else: "image/jpeg"
     content = if type == "application/pdf", do: @pdf, else: @jpeg

@@ -3,9 +3,9 @@
 # installs; see `ExampleWeb.BrowserCase`.
 ExUnit.start(exclude: [:s3_server, :playwright])
 
-# Only a run that includes the browser cases serves the app over HTTP and
-# starts the browser driver, so a plain `mix test` binds no port and needs no
-# Node.js. The endpoint reads `:server` as it starts, so it is restarted.
+# Only a run that includes the browser tests serves the app over HTTP and starts
+# the browser driver. So a plain `mix test` binds no port and needs no Node.js.
+# The endpoint reads `:server` when it starts, so it is restarted.
 if :playwright in Keyword.get(ExUnit.configuration(), :include, []) do
   endpoint = Application.fetch_env!(:example, ExampleWeb.Endpoint)
   Application.put_env(:example, ExampleWeb.Endpoint, Keyword.put(endpoint, :server, true))
@@ -19,8 +19,8 @@ end
 Ecto.Adapters.SQL.Sandbox.mode(Example.Repo, :manual)
 
 # Ash's Ets data layer registers a table's manager before the manager creates
-# the table, so two async tests that touch it first at once can read the gap as
-# `:table_not_found`. Creating each table up front closes it.
+# the table. Two async tests that touch it first at the same time can get
+# `:table_not_found`. Creating each table up front avoids that.
 for resource <- [
       Example.Test.BulkGuarded,
       Example.Test.CountedLabels.Bin,
@@ -65,8 +65,8 @@ end
 # The bucket exports are written to. See `Example.Test.S3Stub`.
 Example.Test.S3Stub.start()
 
-# Under coverage, also instrument the library — the code under test, exercised
-# only through this app. Plain `mix test` skips this.
+# Under coverage, also instrument the library. It is the code under test, and it
+# runs only through this app. Plain `mix test` skips this.
 if Process.whereis(:cover_server) do
   [Mix.Project.build_path(), "lib", "ash_quick", "ebin"]
   |> Path.join()

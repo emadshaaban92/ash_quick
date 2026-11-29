@@ -83,9 +83,8 @@ defmodule ExampleWeb.PrintScenarioTest do
       assert printed_names(event) == [renamed]
       assert Ash.reload!(first, authorize?: false).name == renamed
 
-      # A role that may not run the action is not offered it, on either page.
-      # Both offer it to the admin above, so the refutals are about the role
-      # rather than about an action that is never drawn.
+      # A role that may not run the action is not offered it on either page.
+      # Both offer it to the admin above, so these checks are about the role.
       {:ok, view, _html} = conn |> log_in(viewer) |> live(@page)
       open_row_actions(view, second.id)
       assert has_element?(view, "tr[id='#{second.id}']", second.name)
@@ -178,8 +177,8 @@ defmodule ExampleWeb.PrintScenarioTest do
   end
 
   # `:print_if_active` prints only what passes its `where:`, and a bulk
-  # selection can mix the two. The print is of the rows it marked, in the
-  # list's order, whichever row comes first.
+  # selection can mix both kinds. The print holds the rows it marked, in the
+  # list's order.
   describe "a print behind a condition" do
     setup do
       %{tag: unique("Cond ")}

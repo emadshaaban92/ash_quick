@@ -18,9 +18,8 @@ defmodule AshQuick.AuditTest.RefusingStore do
   use Ash.Resource, domain: AshQuick.AuditTest.Domain, data_layer: AshPostgres.DataLayer
 
   postgres do
-    # The real store's table. Nothing is ever written to it from here — the
-    # action refuses before the insert — and pointing somewhere else would need
-    # a migration for a row that never lands.
+    # The real store's table. Nothing is written to it from here, because the
+    # action refuses before the insert.
     table "audit_logs"
     repo Example.Repo
   end
@@ -29,10 +28,9 @@ defmodule AshQuick.AuditTest.RefusingStore do
     default_accept :*
     defaults [:read]
 
-    # What refuses in production is a column that is gone, a foreign key to a
-    # deleted actor, or the database being down; a validation stands in for all
-    # of those, because what the store said is what has to reach the caller
-    # either way.
+    # In production a missing column, a foreign key to a deleted actor or a
+    # database that is down would refuse. A validation stands in for those: what
+    # matters is that the store's error reaches the caller.
     create :create do
       validate fn _changeset, _context ->
         {:error, field: :attributes, message: "audit store unreachable"}

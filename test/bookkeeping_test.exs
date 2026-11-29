@@ -34,9 +34,9 @@ defmodule AshQuick.BookkeepingTest do
 
   describe "the derived ignore list" do
     test "covers both halves of a changeset for a resource carrying all four" do
-      # The lock drops from `changeset.attributes` and `changeset.relationships`
-      # separately, so an actor has to appear in both lists — as its column in
-      # one and its relationship in the other.
+      # The lock checks `changeset.attributes` and `changeset.relationships`
+      # separately, so an actor must be in both lists: as its column in one and
+      # its relationship in the other.
       assert Config.versioning_ignored_attributes(AllFour) ==
                [:inserted_at, :updated_at, :inserted_by_id, :updated_by_id]
 
@@ -57,9 +57,8 @@ defmodule AshQuick.BookkeepingTest do
   describe "actor attributes" do
     test "are read off the relationship, not built from its name" do
       # The relationship declares `define_attribute? false` over a hand-written
-      # `:updated_by_id` carrying `always_select?: true`. A `:"#{name}_id"`
-      # guess would land on the same atom here by luck; reading
-      # `source_attribute` is what makes it correct.
+      # `:updated_by_id` with `always_select?: true`. Guessing `:"#{name}_id"`
+      # would be right here by luck. Reading `source_attribute` is correct.
       relationship = Ash.Resource.Info.relationship(HandWrittenActorColumn, :updated_by)
 
       refute relationship.define_attribute?
@@ -86,9 +85,8 @@ defmodule AshQuick.BookkeepingTest do
   end
 
   describe "the updated_by stamp" do
-    # Mona created the record; Ahmed is the one who writes to it afterwards. A
-    # stamp by the creator would match what is already there, so every write
-    # here is by someone else.
+    # Mona created the record and Ahmed writes to it afterwards. A stamp by the
+    # creator would equal what is already there.
     setup do
       mona = actor("Mona")
       ahmed = actor("Ahmed")
@@ -175,7 +173,7 @@ defmodule AshQuick.BookkeepingTest do
     end
 
     # Memory cannot compare an expression with the row, so it counts as a
-    # change: the write is stamped and locked rather than let through as Mona's.
+    # change: the write is stamped and locked, not let through as Mona's.
     test "an in-memory write through an expression stamps the writer and takes the lock",
          %{ahmed: ahmed, record: record} do
       exclaimed = update!(record, :exclaim_in_memory, %{}, ahmed)
@@ -217,9 +215,9 @@ defmodule AshQuick.BookkeepingTest do
   end
 
   describe "the actor columns" do
-    # A client names whoever it likes as the writer when the columns are
-    # writable: an update sending only the column is not meaningful, so the
-    # stamp never replaces it, and nothing ever re-stamps `inserted_by`.
+    # With writable columns a client could name anyone as the writer: an update
+    # that sends only the column is not meaningful, so the stamp never replaces
+    # it, and nothing re-stamps `inserted_by`.
     setup do
       mona = actor("Mona")
 

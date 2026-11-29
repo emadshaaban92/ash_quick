@@ -157,9 +157,9 @@ defmodule ExampleWeb.CreatedLabelsScenarioTest do
 
     {:ok, view, _html} = live(log_in(conn, admin), "/test/created_picks/create")
 
-    # The lookup action takes no search, so typing narrows nothing: what
-    # matters is that nothing typed is offered as new.
-    # The labels are in ETS, shared with every other test running alongside.
+    # The lookup action takes no search, so typing narrows nothing. What matters
+    # is that the typed text is not offered as new. The labels are in ETS,
+    # shared with every other test running at the same time.
     assert label.name in Picker.search(view, "form_picks-picker", "Nothing like it")
     refute has_element?(view, "#form_picks-picker-listbox [data-new]")
   end

@@ -139,8 +139,8 @@ defmodule ExampleWeb.UploadScenarioTest do
       # `:state` is the column the page exists for.
       |> assert_has("td", text: "Processing")
       |> assert_has("td", text: "Ready")
-      # Routed `only: [:index, :show]` — a row appears when a file is picked,
-      # not when somebody fills in a form.
+      # Routed `only: [:index, :show]`. A row appears when a file is picked, not
+      # when somebody fills in a form.
       |> refute_has("button[phx-click*='new_click']")
     end
 
@@ -162,10 +162,10 @@ defmodule ExampleWeb.UploadScenarioTest do
 
       object = file_object(actor: admin)
 
-      # Every write after custody is the pipeline's, run with `authorize?:
-      # false`, so each is private. Public, each would render for an admin as a
-      # button opening `/file_objects/:id/<action>`, a route this read-only page
-      # does not serve — which is exactly what `mix ash_quick.check` reports.
+      # Every write after custody is made by the pipeline with `authorize?:
+      # false`, so each is private. A public one would render for an admin as a
+      # button to `/file_objects/:id/<action>`, a route this read-only page does
+      # not serve, which `mix ash_quick.check` reports.
       session =
         conn
         |> log_in(admin)
@@ -196,16 +196,15 @@ defmodule ExampleWeb.UploadScenarioTest do
 
       assert [object] = uploaded_objects(admin)
 
-      # `take_custody` upserts on the key, because a surface may present the
-      # same one more than once — a re-render, a reconnect — and "the row for
-      # key K" has to stay singular for `object_states/2` to answer at all.
+      # `take_custody` upserts on the key, because the same key can be presented
+      # more than once (a re-render, a reconnect). There must be one row per key
+      # for `object_states/2` to answer.
       assert {:ok, [^object]} = FileObject.by_keys([object.key], authorize?: false)
     end
   end
 
-  # Picks a file the way the browser does. `auto_upload: true`, so this is the
-  # whole interaction — there is no separate "start upload" step, and the
-  # presign happens here.
+  # Picks a file as the browser does. With `auto_upload: true` this is the whole
+  # interaction, and the presign happens here.
   defp pick(view, filename) do
     view
     |> file_input("form[phx-submit=save]", @upload, [

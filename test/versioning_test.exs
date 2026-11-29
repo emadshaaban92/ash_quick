@@ -82,8 +82,8 @@ defmodule AshQuick.VersioningTest do
       {:ok, _} = update(record, :rename, %{name: "Theirs"})
 
       # The in-memory path would drop this as unchanged. The atomic path writes
-      # every accepted input, so it would put "Ledger" back over "Theirs" — the
-      # lock has to catch it.
+      # every accepted input, so it would put "Ledger" back over "Theirs". The
+      # lock must catch it.
       assert {:error, error} = update(record, :rename, %{name: "Ledger"})
       assert stale?(error)
       assert %{name: "Theirs", version: 2} = current(record)

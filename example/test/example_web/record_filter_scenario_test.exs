@@ -191,9 +191,9 @@ defmodule ExampleWeb.RecordFilterScenarioTest do
       assert squashed(picked(view, uuid)) == ["#{red.name} R1", "#{blue.name} B1"]
     end
 
-    # The picker tells records apart by id, so a link's id written in
-    # capitals is held as the record's own: searched for and picked, the
-    # record is unpicked rather than held twice.
+    # The picker tells records apart by id, so a link's id in capitals is held
+    # in the record's own form. Searched for and picked, the record is unpicked,
+    # not held twice.
     test "holds a link's id in capitals as the record's own", %{conn: conn, admin: admin} do
       red = tag(name: unique("Red"), code: "R1")
 
@@ -272,10 +272,9 @@ defmodule ExampleWeb.RecordFilterScenarioTest do
       end
     end
 
-    # The tag's read policy hides it from an editor: the chip and the picker
-    # name it with a placeholder, and no item is kept for it.
-    # Their labels are told apart by id, as any two sharing one are, but
-    # their tags read as the placeholder alone.
+    # The tag's read policy hides it from an editor. The chip and the picker
+    # show a placeholder for it, and no item is kept for it. Two such tags are
+    # told apart by id, but both show only the placeholder.
     test "draws two records the reader may not read as plain placeholders",
          %{conn: conn, editor: editor} do
       one = tag(name: unique("Secret"), hidden: true)

@@ -42,10 +42,9 @@ defmodule Example.Catalog.Category do
     default_accept [:code, :name, :image, :documents, :parent_id]
     defaults [:create, :read, :update, :destroy]
 
-    # A create that brings its children along through `manage_relationship`.
-    # Each child's attachments ride a sub-form for another changeset than the
-    # one being created, so this is the shape a form has to look past its own
-    # fields for when it checks the keys a post names.
+    # A create that also creates its children through `manage_relationship`.
+    # Each child's attachments are in a sub-form for another changeset, so this
+    # is the shape that tests the attachment key check on nested forms.
     create :create_with_children do
       accept [:code, :name]
       argument :children, {:array, :map}, allow_nil?: true, default: []
@@ -88,18 +87,18 @@ defmodule Example.Catalog.Category do
     attribute :code, :string, allow_nil?: false, public?: true
     attribute :name, :string, allow_nil?: false, public?: true
 
-    # Private, so the object is served through a signed URL rather than straight
-    # from the bucket — and so its key lands under `private/categories/`.
+    # Private, so the object is served through a signed URL and its key is under
+    # `private/categories/`.
     attribute :image, :attachment,
       public?: true,
       allow_nil?: true,
       constraints: [visibility: :private, accepts: [:image], max_size_mb: 10]
 
-    # A plain array of attachments, typed on the record rather than wrapped in an
-    # embed the way `Product.images` is. Nothing on the page carries its value,
-    # so the form holds it on the server: an upload appends to it, and a file is
-    # removed by position. Private, so a key that came from anywhere but the
-    # server would be one a signed URL is handed out for.
+    # A plain array of attachments, not wrapped in an embed like
+    # `Product.images`. Nothing on the page posts its value, so the form holds
+    # it on the server: an upload adds to it and a file is removed by position.
+    # The field is private, so a key that came from anywhere but the server
+    # would get a signed URL handed out for it.
     attribute :documents, {:array, :attachment},
       public?: true,
       allow_nil?: true,

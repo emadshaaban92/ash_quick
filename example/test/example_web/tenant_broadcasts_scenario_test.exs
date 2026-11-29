@@ -103,9 +103,9 @@ defmodule ExampleWeb.TenantBroadcastsScenarioTest do
       options = %Options{module: nil, domain: nil, resource: Bin, liveness_options: []}
       action = &Ash.Resource.Info.action(Bin, &1)
 
-      # A reader in a store, through `:bypass`, sees every store's bins; one
-      # with no store, through `:allow_global`, sees them too; through the
-      # primary read, a reader in a store sees only its own.
+      # A reader in a store sees every store's bins through `:bypass`. A reader
+      # with no store sees them through `:allow_global`. Through the primary
+      # read, a reader in a store sees only its own.
       assert list_topics(options, north, action.(:across)) == [Topics.collection(Bin, nil)]
       assert list_topics(options, nil, action.(:anywhere)) == [Topics.collection(Bin, nil)]
       assert list_topics(options, north, action.(:read)) == ["bin:tenant:#{north}"]
@@ -168,9 +168,9 @@ defmodule ExampleWeb.TenantBroadcastsScenarioTest do
       assert notice == %Notice{resource: Product, id: record.id, type: :update}
     end
 
-    # Known gap: the tenant segment is the attribute as written, since reading
-    # it as it was needs the original row, which a fully atomic update does not
-    # read. A page in the store a record left holds it and is not told.
+    # Known gap: the tenant segment is the attribute as written. Reading the old
+    # value needs the original row, which a fully atomic update does not read. A
+    # page in the store a record left still holds it and is not told.
     @tag :skip
     test "announces a record moved to another store in the store it left", ctx do
       %{admin: admin, north: north, south: south} = ctx
@@ -209,7 +209,7 @@ defmodule ExampleWeb.TenantBroadcastsScenarioTest do
       north_product = product(name: "Second north tent", store: north, actor: admin)
       north_id = north_product.id
 
-      # The north write arrives, as a notice and nothing more; the south one
+      # The north write arrives, as a notice and nothing more. The south one
       # never does, so no mailbox on this page ever held its data.
       assert_receive {:trace, _pid, :receive,
                       %Broadcast{payload: %Notice{id: ^north_id, type: :create}}}

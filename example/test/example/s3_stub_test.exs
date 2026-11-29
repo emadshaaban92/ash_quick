@@ -22,20 +22,16 @@ defmodule Example.Test.S3StubTest do
     assert S3Stub.body(key) == "part1-part2-part3-"
   end
 
-  # The property that holds without a lock, and the reason a part is its own row
-  # rather than an entry in a list under the key. Read the list, prepend, write
-  # it back — and two writers that read the same copy keep only one of their
-  # parts, so the object comes back short with nothing reporting an error.
+  # Why a part is its own row and not an entry in a list under the key. With a
+  # list, two writers that read the same copy would keep only one of their
+  # parts, and the object would come back short with no error.
   #
-  # `ExAws.S3.upload/4` is free to send parts concurrently, and does so as soon
-  # as a file is larger than one chunk — which the exports here are not yet, so
-  # this is the case that has to be provoked rather than waited for.
+  # `ExAws.S3.upload/4` may send parts concurrently, and does for a file larger
+  # than one chunk. The exports here are smaller, so the case is forced.
   #
-  # Provoking it takes a barrier: released one at a time, the writers serialize
-  # by luck and the same assertion passes against an implementation that drops
-  # parts. Held until every one of them is ready, a read-modify-write loses at
-  # least one every run. The parts are large for the same reason — the longer
-  # the list being copied, the wider the window.
+  # It needs a barrier: released one at a time, the writers would run in order
+  # by luck. Held until all are ready, a read-modify-write loses a part on every
+  # run. The parts are large to widen the window.
   test "keeps every part when they are written concurrently" do
     key = key("race")
     bodies = Map.new(1..@parts, &{&1, part_body(&1)})

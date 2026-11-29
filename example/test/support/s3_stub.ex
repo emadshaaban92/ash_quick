@@ -177,8 +177,8 @@ defmodule Example.Test.S3Stub do
     {:ok, %{status_code: 200, headers: [{"ETag", ~s("1")}], body: ""}}
   end
 
-  # What `AshQuick.Storage.S3.Proxy.Plug` reads an object with: a `HEAD` for
-  # its size, then ranged `GET`s (`read/2`). The path leads with the bucket, so the key
+  # How `AshQuick.Storage.S3.Proxy.Plug` reads an object: a `HEAD` for its size,
+  # then ranged `GET`s (`read/2`). The path starts with the bucket, so the key
   # here is `<bucket>/<key>`.
   defp respond(:head, key, _query, _body) do
     case body(key) do

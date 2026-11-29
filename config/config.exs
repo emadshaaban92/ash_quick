@@ -1,8 +1,8 @@
 import Config
 
-# Required by Ash; the setting is about how `min_length`/`max_length` count, and
-# `:codepoints` is what a SQL data layer does. A host makes this choice for
-# itself — it is here so this project's own resources compile.
+# Ash requires this setting. `:codepoints` is how a SQL data layer counts
+# `min_length` and `max_length`. It is set here so this project's own resources
+# compile. A host sets its own.
 config :ash, default_string_length_count: :codepoints
 
 # The types this library ships, registered under the short names a host would

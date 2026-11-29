@@ -248,9 +248,9 @@ defmodule Example.Test.HiddenFields do
       argument :salary, :integer
     end
 
-    # A list argument named like a hidden attribute, which it writes back: a
-    # form that sent it, even as the `[]` an emptied list posts, would empty
-    # the hidden `:tags`.
+    # A list argument named like a hidden attribute, which it writes back. A
+    # form that sent it, even as the `[]` of an emptied list, would empty the
+    # hidden `:tags`.
     update :probe_tags do
       accept [:code]
       argument :tags, {:array, :atom}, constraints: [items: [one_of: [:a, :b]]]

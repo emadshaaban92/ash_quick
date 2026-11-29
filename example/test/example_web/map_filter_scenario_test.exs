@@ -63,13 +63,11 @@ defmodule ExampleWeb.MapFilterScenarioTest do
   end
 
   describe "a key path" do
-    # A row holding text where the others hold numbers is the case that breaks
-    # a cast: Postgres raises on it, and the whole list fails. Here it just
-    # does not match.
+    # A row with text where the others hold numbers would break a cast: Postgres
+    # raises and the whole list fails. Here it just does not match.
     #
-    # An audit row holds a decimal as text, `"229.00"`, and that compares as
-    # the number it reads as: `"90.00"` is less than 200, though as text it
-    # sorts after `"200"`.
+    # An audit row holds a decimal as text, `"229.00"`, and it is compared as a
+    # number: `"90.00"` is less than 200, though as text it sorts after `"200"`.
     test "compares numbers as numbers, past a row holding text", %{conn: conn, key: key} do
       high = audit(%{key => %{"from" => 5, "to" => 220}})
       low = audit(%{key => %{"from" => 220, "to" => 5}})
@@ -233,9 +231,9 @@ defmodule ExampleWeb.MapFilterScenarioTest do
   describe "a field policy" do
     alias Example.Test.HiddenChanges
 
-    # Ash reads a hidden field as `nil` where a filter names it, but not
-    # inside the SQL a map row is asked as. Were the row asked of the column
-    # alone, Contains would read a hidden value back a character at a time.
+    # Ash reads a hidden field as `nil` where a filter names it, but not inside
+    # the SQL of a map row. Asked of the column alone, Contains could read a
+    # hidden value back one character at a time.
     test "keeps no row whose map the reader may not see", %{key: key} do
       shown = audit(%{key => "secret"}, ip: "shown")
       hidden = audit(%{key => "secret"}, ip: "hidden")
@@ -258,9 +256,9 @@ defmodule ExampleWeb.MapFilterScenarioTest do
       end
     end
 
-    # Key Missing keeps a map the reader may not see as one holding nothing,
-    # as Is Empty does a hidden field: it gives no value back. The list
-    # refuses it on a map hidden on some rows, as it does Is Empty.
+    # Key Missing treats a map the reader may not see as holding nothing, as Is
+    # Empty does a hidden field. The list refuses it on a map hidden on only
+    # some rows, as it does Is Empty.
     test "reads a hidden map as holding no key", %{key: key} do
       shown = audit(%{key => "secret"}, ip: "shown")
       hidden = audit(%{key => "secret"}, ip: "hidden")

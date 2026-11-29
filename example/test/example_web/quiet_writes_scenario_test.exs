@@ -108,12 +108,11 @@ defmodule ExampleWeb.QuietWritesScenarioTest do
       assert Ash.reload!(record, authorize?: false).version == record.version
     end
 
-    # On the atomic path Ash writes every accepted input, unchanged ones
-    # included, and only the data layer compares them with the row. The
-    # notification is built from the changeset, which cannot say whether the
-    # value differed, so it publishes: a broadcast too many is a wasted
-    # refetch, and one missed is a page showing stale data with no symptom.
-    # The version, which the data layer did compare, stays where it was.
+    # On the atomic path Ash writes every accepted input, changed or not, and
+    # only the data layer compares them with the row. The notification is built
+    # from the changeset, which cannot tell, so it publishes. An extra broadcast
+    # costs one refetch, and a missed one leaves a page stale. The version,
+    # which the data layer did compare, does not change.
     test "on the atomic path, with values equal to the row's, still publishes", %{admin: admin} do
       record = quiet_write(admin)
       listen(record)
@@ -168,9 +167,9 @@ defmodule ExampleWeb.QuietWritesScenarioTest do
   end
 
   describe "an update that is not quiet" do
-    # `:tally` writes nothing of its own record, but adds a note to it, which
-    # the page counts. The note's own publication does not reach a page on
-    # the record, so only the record's own broadcast refreshes it.
+    # `:tally` writes nothing on its own record but adds a note to it, which the
+    # page counts. The note's publication does not reach a page on the record,
+    # so only the record's own broadcast refreshes it.
     test "publishes though it changes nothing of its record", ctx do
       %{conn: conn, admin: admin} = ctx
       record = quiet_write(admin)

@@ -158,9 +158,9 @@ defmodule AshQuick.LiveView.Components.FieldValueTest do
       value = %Value{key: "public/products/abc.jpg", file_type: :image}
       html = render_component(&FieldValue.attachment_preview/1, value: value)
 
-      # The configured seam's bucket, not `AshQuick.Config.s3_bucket/0`: what is
-      # pinned is that the component resolves through `AshQuick.Storage` rather
-      # than building a URL of its own.
+      # The configured store's bucket, not `AshQuick.Config.s3_bucket/0`: the
+      # component must resolve through `AshQuick.Storage` and not build a URL
+      # itself.
       bucket = AshQuick.Test.Uploads.ObjectStore.bucket()
       host = AshQuick.Test.Uploads.ObjectStore.host()
       assert html =~ "https://#{bucket}.#{host}/public/products/abc.jpg"
@@ -190,10 +190,9 @@ defmodule AshQuick.LiveView.Components.FieldValueTest do
   end
 
   describe "field_value/1 on text" do
-    # Text people typed reads in its own direction. One with no letter is a
-    # number, a code or a phone number, and reads left to right on a
-    # right-to-left page too, whatever a browser falls back on for
-    # `dir="auto"` when it finds no letter.
+    # Typed text reads in its own direction. A value with no letter is a number,
+    # a code or a phone number, and reads left to right on a right-to-left page
+    # too.
     for {label, value, dir} <- [
           {"a phone number", "+20 100 123 4567", "ltr"},
           {"a string of digits", "-12345", "ltr"},

@@ -30,13 +30,12 @@ config :phoenix_live_view, enable_expensive_runtime_checks: true
 
 config :phoenix_test, :endpoint, ExampleWeb.Endpoint
 
-# The browser tests (`test/browser`, tagged `:playwright`): Chromium, driven
-# through the Playwright `assets/package.json` installs. One browser at a time,
-# since the pages they drive share ETS tables. Each assertion waits up to 5s
-# for the page. `PW_SCREENSHOT=true` keeps a screenshot of each test's last
-# page under `screenshots/`, and `PW_TRACE=true` a Playwright trace under
-# `traces/`. `PW_CHROMIUM` names a Chromium to run instead of the one
-# Playwright installs, for a machine that cannot download it.
+# The browser tests (`test/browser`, tagged `:playwright`) run Chromium through
+# the Playwright that `assets/package.json` installs. One browser at a time,
+# because the pages share ETS tables. Each assertion waits up to 5s.
+# `PW_SCREENSHOT=true` keeps a screenshot of each test's last page under
+# `screenshots/`, and `PW_TRACE=true` a Playwright trace under `traces/`.
+# `PW_CHROMIUM` names a Chromium to use on a machine that cannot download one.
 config :phoenix_test,
   otp_app: :example,
   playwright:
@@ -48,9 +47,8 @@ config :phoenix_test,
       screenshot: System.get_env("PW_SCREENSHOT", "false") in ~w(t true)
     ] ++ if(path = System.get_env("PW_CHROMIUM"), do: [executable_path: path], else: [])
 
-# Presigning is offline arithmetic, but an export really uploads the file it
-# generated. `Example.Test.S3Stub` is a bucket in ETS, so the bytes a reader
-# would have downloaded are readable from a test.
+# An export really uploads the file it generated. `Example.Test.S3Stub` is a
+# bucket in ETS, so a test can read the bytes a reader would download.
 config :ex_aws, :http_client, Example.Test.S3Stub
 
 # Only the cases that swap `:storage` to `AshQuick.Storage.Local` write here;
@@ -60,8 +58,8 @@ config :ash_quick, AshQuick.Storage.Local,
   endpoint: ExampleWeb.Endpoint,
   at: "/test/files"
 
-# Only the cases that swap `:storage` to `AshQuick.Storage.S3.Proxy` read and
-# write this bucket, through `Example.Test.S3Stub`; the router forwards
+# Only the tests that swap `:storage` to `AshQuick.Storage.S3.Proxy` use this
+# bucket, through `Example.Test.S3Stub`. The router forwards
 # `/test/proxied_files` to its plug.
 config :ash_quick, AshQuick.Storage.S3.Proxy,
   bucket: "ash-quick-example-proxied",
@@ -73,9 +71,9 @@ config :ash_quick, AshQuick.Storage.S3.Proxy,
 config :example, test_routes: true
 
 # The pages `ExampleWeb.Router` serves over `test/support` resources. No role is
-# granted them, which keeps them out of every nav, and their live session runs no
-# `AshQuick.LiveView.RouteGate`, since a test drives each one as whatever actor
-# it needs. Both are what the check reports about a page the router serves.
+# granted them, so no nav shows them. Their live session runs no
+# `AshQuick.LiveView.RouteGate`, because each test drives them as the actor it
+# needs. The check reports both facts.
 test_pages = [
   "/test/actor_rows",
   "/test/atomic_brands",
@@ -163,24 +161,22 @@ config :ash_quick,
     exempt: [
       unreachable_entry: test_pages,
       ungated_quick_view: test_pages,
-      # Tower keeps its default reporter here on purpose: it is the one that
-      # holds events in memory, and `Example.ActionErrorsTest` reads what was
-      # reported back from it.
+      # Tower keeps its default reporter on purpose: it holds events in memory,
+      # and `Example.ActionErrorsTest` reads them back.
       unconfigured_error_reporter: [:tower],
       # A join no page renders, keyed by its pair of ids.
       missing_extension: [Example.Catalog.ProductLabel]
     ]
   ]
 
-# Prints come back as the template's HTML behind a PDF header, read off the
-# pushed event, rather than through a Chrome. Only the test build prints
-# (`Example.Test.Printable`), so only it names a renderer: elsewhere
-# `AshQuick.Print.Verifier` would refuse a print as its resource compiles.
+# A print comes back as the template's HTML behind a PDF header, read from the
+# pushed event, so no Chrome is needed. Only the test build prints
+# (`Example.Test.Printable`), so only it names a renderer. Without one
+# `AshQuick.Print.Verifier` would refuse to compile a resource that prints.
 config :ash_quick, pdf_renderer: Example.Test.PdfRendererDouble
 
-# A type of the host's drawn by an input of its own, as a scalar and as a
-# list, and a `Money` NewType given the plain text input rather than
-# AshQuick's own. See `Example.Test.FormInputs`.
+# A host type drawn by its own input, as a scalar and as a list, and a `Money`
+# NewType given the plain text input. See `Example.Test.FormInputs`.
 config :ash_quick,
   form_inputs: %{
     Example.Test.FormInputs.Phone => Example.Test.FormInputs.PhoneInput,

@@ -23,9 +23,9 @@ defmodule AshQuick.Test.RelationshipArgs.Tag do
     attribute :code, :ci_string, public?: true
   end
 
-  # No lookup action, so a page with a dropdown onto it refuses to compile:
-  # that refusal is how a test sees the dropdown was found. `:unnamed` takes
-  # no field a typed value could fill.
+  # No lookup action, so a page with a picker onto it refuses to compile. That
+  # refusal is how a test sees that the picker was found. `:unnamed` takes no
+  # field a typed value could fill.
   actions do
     defaults [:read]
 

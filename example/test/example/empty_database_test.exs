@@ -21,8 +21,7 @@ defmodule Example.EmptyDatabaseTest do
   is the fix, and `mix test` on its own never re-creates the problem.
   """
   # Not `Example.DataCase`: its setup creates the three role fixtures, and this
-  # test would count them. A sandbox connection is all that is needed, and
-  # nothing is put in it.
+  # test would count them. Only a sandbox connection is needed.
   use ExUnit.Case, async: true
 
   setup tags do

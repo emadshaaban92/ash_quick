@@ -27,8 +27,7 @@ defmodule ExampleWeb.ActivationScenarioTest do
     end
 
     # The dimming is the only thing on the list page that reads the attribute's
-    # *value* rather than the resource's declaration, so it is also what proves
-    # the list query loaded the column at all.
+    # value, so it also proves the list query loaded the column.
     test "dims its deactivated rows and leaves the active ones alone", ctx do
       ctx.conn
       |> log_in(ctx.admin)
@@ -37,9 +36,9 @@ defmodule ExampleWeb.ActivationScenarioTest do
       |> refute_has("tr[id='#{ctx.active_brand.id}'].opacity-50")
     end
 
-    # A deactivated record stays readable — it is listed above — but it can no
-    # longer be picked for a new one. Driven on the product create form, where
-    # both relationships are dropdowns onto resources that declare activation.
+    # A deactivated record can still be read, but it cannot be picked for a new
+    # record. Tested on the product create form, where both relationships are
+    # pickers onto resources that declare activation.
     test "withholds its deactivated records from a dropdown onto it", ctx do
       pickable = category(name: "Tents", actor: ctx.admin)
       retired = category(name: "Lanterns", actor: ctx.admin)
@@ -62,9 +61,9 @@ defmodule ExampleWeb.ActivationScenarioTest do
     test "offers only the transition that means something, and running it flips the row", ctx do
       %{conn: conn, admin: admin, active_brand: active, inactive_brand: inactive} = ctx
 
-      # An active record is offered `Deactivate` and not `Activate`; the
-      # deactivated one the other way round. Both rows are on the same page, so
-      # neither refutal can pass for want of a menu.
+      # An active record is offered `Deactivate` and not `Activate`, and a
+      # deactivated one the reverse. Both rows are on the same page, so neither
+      # check can pass because a menu is missing.
       conn
       |> log_in(admin)
       |> visit(~p"/brands")
@@ -74,8 +73,8 @@ defmodule ExampleWeb.ActivationScenarioTest do
       |> open_row_actions(inactive.id)
       |> assert_has("a[id='#{inactive.id}-action-activate']")
       |> refute_has("a[id='#{inactive.id}-action-deactivate']")
-      # One menu resolves at a time — opening the second put the first back to
-      # its placeholder — so the row to be clicked is opened again.
+      # Only one menu resolves at a time: opening the second put the first back
+      # to its placeholder. So the row to be clicked is opened again.
       |> open_row_actions(active.id)
       # Clicking it asks first; confirming dims the row it was clicked on, on the
       # list it was clicked from.
@@ -113,11 +112,8 @@ defmodule ExampleWeb.ActivationScenarioTest do
   end
 
   describe "a resource that declares no activation" do
-    # A price change is updatable by nobody — the resource defines no update
-    # action at all — so its menu would be empty either way. The product's
-    # brand is the comparison that carries weight, and it is in the describe
-    # above. What is asserted here is the list side: no `Active` column, and no
-    # dimming however the rows sit.
+    # The resource defines no update action, so a price change's menu would be
+    # empty anyway. This checks the list: no `Active` column and no dimming.
     test "has no active column and no dimmed rows", %{conn: conn, admin: admin} do
       product = product(name: "Four-season tent", actor: admin)
       reprice(product, to: Money.new(:USD, "149.00"), actor: admin)
@@ -133,9 +129,8 @@ defmodule ExampleWeb.ActivationScenarioTest do
       |> refute_has("tr[id='#{change.id}'].opacity-50")
       |> refute_has("th", text: "Active")
 
-      # And the resource that did declare it does draw the column, so the
-      # refutal above is about the declaration rather than about the header
-      # never being rendered by anything.
+      # The resource that declares it does draw the column, so the check above
+      # is about the declaration.
       conn
       |> log_in(admin)
       |> visit(~p"/brands")
@@ -144,14 +139,13 @@ defmodule ExampleWeb.ActivationScenarioTest do
   end
 
   describe "a resource carrying an :active column it never declared" do
-    # No resource in this application disagrees with its own column, so the
-    # disagreement is built. `Example.Test.PlainBrand` reads the brands
-    # table and carries the same `:active`, and declares no activation — so one
-    # row, deactivated once, can be read through both.
+    # `Example.Test.PlainBrand` reads the brands table and has the same
+    # `:active` column, but declares no activation. So one deactivated row can
+    # be read through both resources.
     #
-    # Reading the column instead of the declaration is the mistake this pins:
-    # it would drop another extension's rows out of every dropdown onto them,
-    # silently, with the page otherwise healthy.
+    # Reading the column instead of the declaration is the mistake this guards
+    # against: it would drop another extension's rows from every picker onto
+    # them, with no error.
     test "keeps a deactivated record that the declaring resource drops", %{admin: admin} do
       assert Ash.Resource.Info.attribute(PlainBrand, :active),
              "the fixture lost its :active column — this test no longer pins anything"

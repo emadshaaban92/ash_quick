@@ -165,9 +165,9 @@ defmodule ExampleWeb.EnumScenarioTest do
       assert FilterPicker.picked(view, filter_uuid(view)) == ["E-mail"]
     end
 
-    # Any Of picks the values as tags, each named by its label, whatever kind
-    # of fixed set the field holds: an enum, a string-valued one, or a new
-    # type over a constrained atom.
+    # Any Of picks values as tags, each named by its label, for every kind of
+    # fixed set: an enum, a string-valued one, or a new type over a constrained
+    # atom.
     test "picks Any Of values by their labels, and shows them back", %{conn: conn} do
       for {field, offered, pick, kept, dropped, chip} <- [
             {"stage", ["Being written", "On air", "Archived"], ["On air", "Archived"],

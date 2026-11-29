@@ -85,10 +85,9 @@ defmodule ExampleWeb.Browser.S3UploadTest do
     assert uri.host == "#{Example.Uploads.ObjectStore.bucket()}.s3.amazonaws.com"
     assert uri.query =~ "X-Amz-Signature="
     assert uri.query =~ "X-Amz-SignedHeaders=content-length%3Bcontent-type%3Bhost"
-    # Playwright hands a route no body of a file's bytes, so the test reads
-    # the header the signature binds. Chromium would send a `.jpg` as
-    # `image/jpeg` by itself too, so this does not tell the uploader's
-    # header from the browser's.
+    # Playwright gives a route no body for a file, so the test reads the header
+    # the signature binds. Chromium would send a `.jpg` as `image/jpeg` anyway,
+    # so this does not tell the uploader's header from the browser's.
     assert %{name: "Content-Type", value: "image/jpeg"} in put.headers
 
     image = Ash.get!(Category, [code: code], authorize?: false).image

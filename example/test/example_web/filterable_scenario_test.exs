@@ -56,9 +56,9 @@ defmodule ExampleWeb.FilterableScenarioTest do
       refute dropped.code in texts(view, "td")
     end
 
-    # A link written for a page offering every field, or by hand: the row on
-    # a field this list does not offer is dropped, so its table is never read
-    # by that field, and the visitor is told. The rest of the filter stands.
+    # A link written for a page that offers every field, or by hand. The row on
+    # a field this list does not offer is dropped, so the table is never read by
+    # that field, and the visitor is told. The rest of the filter is kept.
     test "leave out a link's row on any other field, saying so", %{conn: conn, admin: admin} do
       code = unique("FN")
       row = filter_field(code: code, active: false)
@@ -196,9 +196,8 @@ defmodule ExampleWeb.FilterableScenarioTest do
     end
   end
 
-  # A host's own list template, which draws AshQuick's list with the
-  # attributes it names and leaves `filterable` unsaid: the list still offers
-  # what the QuickView says.
+  # A host's own list template that draws AshQuick's list and does not pass
+  # `filterable`. The list still offers what the QuickView says.
   describe "a list template of the host's own" do
     test "leaves the filter button out where no field is named", %{conn: conn, admin: admin} do
       {:ok, view, _html} = live(log_in(conn, admin), "/test/filter_fields_drawn_none")

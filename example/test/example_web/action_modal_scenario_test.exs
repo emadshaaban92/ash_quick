@@ -150,10 +150,9 @@ defmodule ExampleWeb.ActionModalScenarioTest do
     refute has_element?(view, @modal)
   end
 
-  # LiveView disables the buttons of a form it is waiting on, and nothing
-  # outside it. So both ways out sit where a running submit reaches them:
-  # Cancel inside the form, and the ✕, which is outside, beside a disabled
-  # twin that stands in for it while a form in the modal loads.
+  # LiveView disables the buttons of the form it waits on and nothing outside
+  # it. So Cancel is inside the form, and the ✕, which is outside, is swapped
+  # for a disabled copy while a form in the modal loads.
   test "neither way out of the modal is left live while the action runs", ctx do
     %{conn: conn, admin: admin, product: product} = ctx
 
@@ -172,9 +171,9 @@ defmodule ExampleWeb.ActionModalScenarioTest do
     assert has_element?(view, "#{@modal} button[disabled][aria-label=Close]")
   end
 
-  # The keys and clicks a read-only control still answers are refused by a
-  # hook bundled into the host's app.js. An inline handler would be refused
-  # instead, by any CSP that does not allow inline script.
+  # A hook bundled into the host's app.js refuses the keys and clicks a
+  # read-only control still answers. An inline handler would be blocked by a CSP
+  # that allows no inline script.
   test "the controls are locked by the form's hook, not by inline script", ctx do
     %{conn: conn, admin: admin, product: product} = ctx
     conn = log_in(conn, admin)
@@ -255,11 +254,10 @@ defmodule ExampleWeb.ActionModalScenarioTest do
   end
 
   describe "an event sent to the page under the modal" do
-    # The page under the modal is drawn inert, so a click cannot reach it, but
-    # its events still arrive: on a reconnect LiveView's form recovery replays
-    # the list's `phx-change` forms, and anything can be sent by hand. Each is
-    # dropped rather than handed to the QuickView module, which has no clause
-    # for it and would crash the view (issue #127).
+    # The page under the modal is inert, but its events still arrive: on a
+    # reconnect LiveView's form recovery replays the list's `phx-change` forms,
+    # and anything can be sent by hand. Each is dropped. The QuickView module
+    # has no clause for them and would crash (issue #127).
     test "a reconnect replaying the list's search keeps the modal open", ctx do
       %{conn: conn, admin: admin, product: product} = ctx
       search = product.name

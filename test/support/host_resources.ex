@@ -29,9 +29,8 @@ defmodule AshQuick.Test.AuditLog do
   end
 
   attributes do
-    # Time-ordered, as a host's own audit table is: a trail is read in the order
-    # it was written, and a v4 key would sort the entries for one record
-    # arbitrarily — an update's row ahead of the create that preceded it.
+    # Time-ordered, like a host's own audit table: a trail is read in write
+    # order. A v4 key could sort an update's row before its create.
     uuid_v7_primary_key :id
     attribute :resource_name, :atom, public?: true
     attribute :resource_id, :uuid, public?: true

@@ -16,9 +16,8 @@ defmodule AshQuick.ScopeTest do
   alias AshQuick.Test.Scopes.{DerivedScope, FullScope, LegacyScope, MinimalScope, NotAScope}
   alias AshQuick.Test.Tenant
 
-  # A scope module is only ever written once per project, so a name that fails
-  # to compile fails forever — silently returning `nil` for it is the outcome
-  # the macro exists to prevent.
+  # A scope module is written once per project. A wrong field name that returned
+  # `nil` would never be noticed, so the macro refuses it at compile time.
   describe "declaring a scope" do
     test "a field the struct does not have is refused at compile time" do
       assert_raise ArgumentError,
@@ -109,9 +108,9 @@ defmodule AshQuick.ScopeTest do
       assert Scope.ip(%LegacyScope{user: %{id: 5}}) == nil
     end
 
-    # A host seam taking one `:scope` reads both the actor and the tenant off
-    # it, so a subject the actor answers for and the tenant does not files the
-    # work under nobody.
+    # A host function that takes one `:scope` reads both the actor and the
+    # tenant from it. A subject that answers for the actor and not the tenant
+    # would file the work under no tenant.
     test "a changeset, a query and an action input answer for the tenant too" do
       tenant = "seller-#{:erlang.unique_integer([:positive])}"
       actor = %{id: :erlang.unique_integer([:positive])}

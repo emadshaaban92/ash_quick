@@ -68,25 +68,20 @@ defmodule Example.Accounts.User do
   end
 
   policies do
-    # Impersonation is an admin's, and only from `/browser_sessions`. Starting
-    # one means minting the tab's token and pushing it to the browser, which
-    # `AshQuick.LiveView.BrowserSessionsLive` does and a QuickView has no hook
-    # to do: a QuickView runs the action from its modal and the page moves on.
-    # Offered on a QuickView the button would write an audit entry for an
-    # impersonation that never happened, and then nothing else — so no
-    # QuickView surface is allowed to reach it, and neither is the modal a
-    # pushed event or a typed URL would open.
+    # Only an admin may impersonate, and only from `/browser_sessions`. Starting
+    # an impersonation means minting the tab's token and pushing it to the
+    # browser. `AshQuick.LiveView.BrowserSessionsLive` does that and a QuickView
+    # cannot. Run from a QuickView, the action would write an audit entry for an
+    # impersonation that never happened. So no QuickView surface may run it.
     #
-    # All three surfaces, not just the two a button is drawn on. `:impersonate`
-    # takes no input, which is exactly what a bulk menu derives an action from,
-    # so the list would offer it over a selection as well; the
-    # `:ash_quick_list_bulk` clause keeps it out of the menu. What refuses the
-    # run, from any modal and however it was opened, is the `:ash_quick_form`
-    # clause: every run is stamped with that source. Without it the audit entry
-    # this policy exists to prevent would be written once per selected row.
+    # All three surfaces are refused. `:impersonate` takes no input, so the list
+    # would also offer it as a bulk action: the `:ash_quick_list_bulk` clause
+    # keeps it out of that menu. The `:ash_quick_form` clause refuses the run
+    # from any modal, however it was opened, because every run is stamped with
+    # that source. Without it, the audit entry for an impersonation that never
+    # happened would be written once per selected row.
     #
-    # Nobody stands in for themselves, which would be an entry for a session
-    # that did not change hands.
+    # Nobody impersonates themselves.
     policy action(:impersonate) do
       forbid_if context_equals(:action_source, :ash_quick_list)
       forbid_if context_equals(:action_source, :ash_quick_details)
@@ -100,15 +95,15 @@ defmodule Example.Accounts.User do
       authorize_if Example.Checks.ActorIsAdmin
     end
 
-    # Everyone signed in can read users: the details header of every other page
-    # renders an actor's name through this action.
+    # Everyone signed in can read users: every details header shows an actor's
+    # name through this action.
     policy action_type(:read) do
       authorize_if actor_present()
     end
 
-    # The Live Users register is narrower than that. It shows where each person
-    # is and what they searched for, so a store's admin sees their own store's
-    # people there, while platform staff, who belong to no store, see everyone.
+    # The Live Users page is narrower. It shows where each person is and what
+    # they searched for, so a store's admin sees only their own store's people.
+    # Platform staff, who belong to no store, see everyone.
     policy [
       action_type(:read),
       context_equals(:action_source, :ash_quick_browser_sessions)
@@ -121,29 +116,28 @@ defmodule Example.Accounts.User do
   ash_quick do
     display do
       label :name
-      # Names are not unique; the email tells two people sharing one apart.
-      # It is the tooltip on the link to this user in every details header
-      # they wrote, so only a reader granted `/users` sees it. A field policy
-      # on `:email` would narrow that further.
+      # Names are not unique, so the email tells two people apart. It is the
+      # tooltip on every link to this user, so only a reader granted `/users`
+      # sees it. A field policy on `:email` would narrow that further.
       hint :email
     end
 
     activation do
-      # Adds `:active` plus the `:activate` / `:deactivate` row actions. A
-      # deactivated user is dimmed in the list and offered by no dropdown.
+      # Adds `:active` and the `:activate` / `:deactivate` row actions. A
+      # deactivated user is dimmed in the list and not offered by any picker.
       enabled? true
     end
 
     bookkeeping do
-      # Seeded and administered; there is no "who created this user" to record
-      # that the audit trail does not already hold.
+      # Users are seeded and administered. The audit trail already records who
+      # created one.
       inserted_by false
       updated_by false
     end
 
     read_only_fields do
-      # Only an admin may hand out a role — and the field is left out of
-      # everyone else's form rather than merely refused on submit.
+      # Only an admin may set a role. For everyone else the field is left out of
+      # the form, not only refused on submit.
       read_only :role, writable_if: Example.Checks.RoleIsAdminOnly, on: [:create, :update]
     end
   end
@@ -160,9 +154,8 @@ defmodule Example.Accounts.User do
       default: :viewer,
       constraints: [one_of: [:admin, :editor, :viewer]]
 
-    # The language this person's pages render in. Not read-only, unlike `:role`:
-    # choosing your own language is not a privilege, and `/users` is an admin's
-    # page only because everything else on it is.
+    # The language this person's pages use. Not read-only, unlike `:role`:
+    # anyone may choose their own language.
     attribute :locale, Example.Accounts.Locale,
       allow_nil?: false,
       public?: true,
@@ -170,8 +163,8 @@ defmodule Example.Accounts.User do
   end
 
   relationships do
-    # The tenant every action this person takes runs under. Nullable: platform
-    # staff belong to no store and see every store's catalogue.
+    # The tenant this person's actions run under. Nullable: platform staff
+    # belong to no store and see every store's catalogue.
     belongs_to :store, Example.Catalog.Store do
       public? true
       allow_nil? true

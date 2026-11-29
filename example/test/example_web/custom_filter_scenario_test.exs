@@ -55,9 +55,8 @@ defmodule ExampleWeb.CustomFilterScenarioTest do
       {:ok, conn: log_in(conn, admin)}
     end
 
-    # The example shows times in UTC, so the instant held is the one typed; the
-    # conversion to another zone is pinned in the library's
-    # `AshQuick.LiveView.LocalDatetimeTest`.
+    # The example shows times in UTC, so the stored instant is the one typed.
+    # `AshQuick.LiveView.LocalDatetimeTest` tests the conversion to other zones.
     test "is held as a UTC instant and shown back as it was typed", %{conn: conn} do
       code = unique("TS")
       later = filter_field(code: "#{code}-later", stamped_at: ~U[2026-10-22 11:00:00.000000Z])
@@ -82,9 +81,8 @@ defmodule ExampleWeb.CustomFilterScenarioTest do
       {:ok, conn: log_in(conn, admin)}
     end
 
-    # Yes and No each keep only their own rows. A row never set is neither:
-    # No compares `== false`, which a nil does not equal, so an unanswered
-    # flag is not read as a no.
+    # Yes and No each keep only their own rows. A row never set is neither: No
+    # compares `== false`, which nil does not equal.
     test "is picked as Yes or No, and each keeps only its own rows", %{conn: conn} do
       code = unique("YN")
       yes = filter_field(code: "#{code}-yes", active: true)
@@ -129,10 +127,9 @@ defmodule ExampleWeb.CustomFilterScenarioTest do
     end
   end
 
-  # Before, a value its field could not take reached the data layer, which
-  # refused the whole tree: the list came back unfiltered under a flash that
-  # named no row. Ash casts a filter's values by the field's type, so the form
-  # asks the same question on Apply.
+  # Ash casts a filter's values by the field's type, so the form checks the same
+  # way on Apply. Otherwise the data layer would refuse the whole filter and the
+  # list would come back unfiltered, with a flash that names no row.
   describe "a value its field cannot take" do
     setup %{conn: conn, admin: admin} do
       {:ok, conn: log_in(conn, admin)}
@@ -300,9 +297,9 @@ defmodule ExampleWeb.CustomFilterScenarioTest do
       assert applied(view) == [{"fee", "gt", "USD 10.5"}]
     end
 
-    # With no default currency, ex_money reads a bare amount in the currency
-    # of Localize's locale, which a host may set per reader: the pound for an
-    # Arabic one. Held with it, the row reads the same for an English one.
+    # With no default currency, ex_money reads a bare amount in the currency of
+    # Localize's locale, which a host may set per reader. The row is held with
+    # that currency, so it reads the same for another reader.
     test "holds the currency a bare amount was read in on a field with no default" do
       fields = CustomFilter.filterable_fields(FilterFields, [:deposit])
 
@@ -345,9 +342,9 @@ defmodule ExampleWeb.CustomFilterScenarioTest do
       refute_patched(view)
     end
 
-    # AshMoney's Postgres operators raise when two currencies meet, so
-    # comparing whole `Money` values refused the filter on any table holding
-    # a price in another currency.
+    # AshMoney's Postgres operators raise when two currencies meet, so comparing
+    # whole `Money` values would refuse the filter on any table with a price in
+    # another currency.
     test "compares prices on Postgres with another currency in the table", %{
       conn: conn,
       admin: admin
@@ -395,9 +392,9 @@ defmodule ExampleWeb.CustomFilterScenarioTest do
       assert "Salary" in texts(view, "select[name^='field_name-'] option")
     end
 
-    # A link written for an admin, opened by someone else: the row on the
-    # field they may not see is dropped before the read, which Ash would
-    # otherwise answer with an empty list, and they are told.
+    # A link written for an admin, opened by someone else. The row on the field
+    # they may not see is dropped before the read, and they are told. Ash would
+    # otherwise return an empty list.
     test "drop a row from a link that names a field the actor may not see", %{
       conn: conn,
       editor: editor
@@ -439,9 +436,8 @@ defmodule ExampleWeb.CustomFilterScenarioTest do
       assert length(kept.children) == 2
     end
 
-    # A real field the form cannot filter on, from a link written by hand: the
-    # list does not offer it, so the row is dropped before the read, as one
-    # through a relationship the list does not offer is, and never reaches
+    # A real field the form cannot filter on, from a hand-written link. The list
+    # does not offer it, so the row is dropped before the read and never reaches
     # the form.
     test "drop a link's row on a field the form does not offer", %{conn: conn, admin: admin} do
       filter = encode_filter([%{"field_name" => "tags", "operator" => "equals", "value" => "x"}])
@@ -491,11 +487,11 @@ defmodule ExampleWeb.CustomFilterScenarioTest do
       assert has_element?(view, "#ash-quick-filter-modal-title", "Custom Filter")
     end
 
-    # Both ways out wait on the submit: Cancel is a button in the form, which
-    # LiveView disables, and the live ✕ hides for its disabled twin while a
+    # Both ways out wait for the submit: Cancel is a button in the form, which
+    # LiveView disables, and the ✕ is hidden behind its disabled copy while a
     # form in the box loads. That swap is a CSS variant LiveViewTest cannot
-    # trigger, so this pins what it hangs on: the box is the `group/modal`
-    # the variant names, the form is inside it, and the live ✕ carries it.
+    # trigger. So this checks what the variant depends on: the box is the
+    # `group/modal` it names, the form is inside it, and the live ✕ carries it.
     test "leaves neither way out live while Apply runs", %{conn: conn} do
       {:ok, view, _html} = live(conn, "/test/filter_fields?show_custom_filter=true")
       box = ~s(#{@modal} [class~="group/modal"])
@@ -570,9 +566,9 @@ defmodule ExampleWeb.CustomFilterScenarioTest do
       assert has_element?(view, "a[title='Advanced filters'] > .sr-only", "Advanced filters")
     end
 
-    # A timestamp is held as a UTC instant; the chip shows it the way the list
-    # shows one, in the list's zone, not as the `Z` string in the URL. The
-    # field is named as its column is, not as the form humanizes it.
+    # A timestamp is held as a UTC instant. The chip shows it as the list does,
+    # in the list's zone, not as the `Z` string in the URL. The field is named
+    # by its column's label.
     test "reads a timestamp as the list shows one, under its column's name", %{conn: conn} do
       filter =
         encode_filter([
@@ -589,9 +585,8 @@ defmodule ExampleWeb.CustomFilterScenarioTest do
       assert texts(view, "select[name^='field_name-'] option[selected]") == ["Stamped"]
     end
 
-    # A filter casts an atom's value as Ash compares it, as the string it was
-    # picked as, and the chip still reads it as the select offered it: by the
-    # label the resource declares for that value.
+    # A filter holds an atom's value as the string it was picked as. The chip
+    # still shows the label the resource declares for that value.
     test "reads an atom's value by the label the resource declares", %{conn: conn} do
       code = unique("CL")
       failed = filter_field(code: "#{code}-failed", ocr_status: :failed)
@@ -629,8 +624,8 @@ defmodule ExampleWeb.CustomFilterScenarioTest do
       refute Enum.any?(chips(view), &String.contains?(&1, "Failed"))
     end
 
-    # A value with no letter, such as a phone number, reads left to right on
-    # an Arabic page too, in the chip and in the list; one with letters takes
+    # A value with no letter, such as a phone number, reads left to right on an
+    # Arabic page too, in the chip and in the list. A value with letters takes
     # its own direction.
     test "reads a value with no letter left to right", %{conn: conn} do
       code = "+20 #{System.unique_integer([:positive])}"
@@ -831,9 +826,9 @@ defmodule ExampleWeb.CustomFilterScenarioTest do
       assert has_element?(view, "[data-filter-chip] span[hidden]", "Remove filter")
     end
 
-    # A link can hand Any Of to a field the form offers it on only for a fixed
-    # set. Its values read one by one as the field renders them, rather than
-    # rendering a list as iodata, which raised and took the page down.
+    # A link can use Any Of on a field where the form only offers it for a fixed
+    # set. Its values are shown one by one as the field renders them. Rendering
+    # the list as iodata would raise.
     test "shows a list value from a link, each as its field renders one", %{conn: conn} do
       code = unique("IN")
       row = filter_field(code: code, salary: 1000)
@@ -1132,9 +1127,9 @@ defmodule ExampleWeb.CustomFilterScenarioTest do
       assert picked(view, uuid) == ["Archived"]
     end
 
-    # A link can name a value the set does not hold. It shows as a tag, so it
-    # can be seen and removed, and is applied as before: an atom's `one_of`
-    # is not checked by the cast, so it matches no row.
+    # A link can name a value the set does not hold. It is shown as a tag, so it
+    # can be seen and removed. It is still applied: the cast does not check an
+    # atom's `one_of`, so it matches no row.
     test "shows a link's value outside the set as a tag", %{conn: conn} do
       code = unique("AX")
       draft = filter_field(code: "#{code}-draft", stage: :draft)
@@ -1187,9 +1182,8 @@ defmodule ExampleWeb.CustomFilterScenarioTest do
       assert picked(view, filter_uuid(view)) == ["Live"]
     end
 
-    # A value its Ash.Type.Enum does not hold is refused under the row, though
-    # only a forged event can post one, and the picker's box and text box
-    # carry the error as the other rows' inputs do.
+    # A value its Ash.Type.Enum does not hold is refused under the row. Only a
+    # forged event can post one. The picker's box and text box carry the error.
     test "marks the picker holding a value its enum refuses", %{conn: conn} do
       {:ok, view, _html} = live(conn, "/test/enum_picks?show_custom_filter=true")
       uuid = filter_uuid(view)
@@ -1268,9 +1262,9 @@ defmodule ExampleWeb.CustomFilterScenarioTest do
       assert picked(view, filter_uuid(view)) == ["Couldn't read"]
     end
 
-    # After a reconnect the form's recovery posts the values the picker's
-    # hidden inputs held, and the picker names them again from the field's
-    # set: they still read by label, and opening the list offers every value.
+    # After a reconnect the form's recovery posts the values in the picker's
+    # hidden inputs, and the picker names them again from the field's set. They
+    # still show their labels, and opening the list offers every value.
     test "keeps its tags' labels across a reconnect", %{conn: conn} do
       filter =
         encode_filter([
@@ -1312,9 +1306,9 @@ defmodule ExampleWeb.CustomFilterScenarioTest do
       assert focus_values(view, uuid) == ["Pending", "Done", "Couldn't read"]
     end
 
-    # A link can name Any Of on a field without a fixed set. The form shows
-    # its values typed in, one after another, rather than crashing on a list
-    # in a text input, and splits them again at each comma.
+    # A link can use Any Of on a field without a fixed set. The form shows its
+    # values as typed text and splits them again at each comma. A list in a text
+    # input would crash.
     test "from a link on a field without a fixed set is typed in", %{conn: conn} do
       code = unique("AT")
       kept = filter_field(code: "#{code}-kept", salary: 3000)
@@ -1513,9 +1507,9 @@ defmodule ExampleWeb.CustomFilterScenarioTest do
       refute log =~ "re-reading #{inspect(Example.Test.FilterFields)}"
     end
 
-    # A list of strings has no fixed set to pick from, so the form offers it
-    # nothing, and the list does not offer it either: a link's row on it is
-    # dropped, with the refused-filter flash.
+    # A list of strings has no fixed set to pick from, so neither the form nor
+    # the list offers it. A link's row on it is dropped, with the refused-filter
+    # flash.
     test "from a link on a list without a fixed set is dropped", %{conn: conn} do
       code = unique("HT")
       # Seeded: no form could save the list, so no action takes it.
@@ -1688,13 +1682,11 @@ defmodule ExampleWeb.CustomFilterScenarioTest do
     |> Enum.map(&String.replace_prefix(&1, "field_name-", ""))
   end
 
-  # The rows the URL the form just applied carries, as written there.
+  # The rows in the URL the form just applied.
   #
-  # Apply is the filter form's: it sends the list a message, and the list
-  # patches once it has read the filtered rows, after `render_submit/1` has
-  # returned. `render/1` waits for the view to work through that message, and
-  # so for the patch, rather than racing the read against `assert_patch/1`'s
-  # timeout.
+  # Apply sends the list a message, and the list patches after it has read the
+  # filtered rows, which is after `render_submit/1` returns. `render/1` waits
+  # for the view to handle that message, and so for the patch.
   defp applied(view) do
     render(view)
     %URI{query: query} = view |> assert_patch() |> URI.parse()

@@ -8,9 +8,8 @@ defmodule AshQuick.CheckTowerConfigTest do
   them.
   """
   # Not async: these stop and unload `:tower` and set its app env, which is
-  # global. An async test reporting through Tower in that window would find no
-  # reporters configured and raise. `on_exit` puts the default back and starts
-  # Tower again.
+  # global. An async test reporting through Tower at that time would find no
+  # reporters and raise. `on_exit` restores the default and starts Tower again.
   use ExUnit.Case, async: false
 
   alias AshQuick.Check

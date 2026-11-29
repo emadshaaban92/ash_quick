@@ -37,10 +37,10 @@ defmodule ExampleWeb.LivenessScenarioTest do
   @modal "#ash-quick-action-modal"
 
   setup do
-    # Deleted rather than restored as `nil` on the way out: the key is not in
-    # `config.exs` at all and `AshQuick.Config.refetch_window/0` reads its
-    # default through `Application.get_env/3`, which an explicit `nil` would
-    # satisfy — leaving every later test in the run with no window.
+    # Deleted on exit, not set back to `nil`. The key is not in `config.exs`,
+    # and `AshQuick.Config.refetch_window/0` reads its default through
+    # `Application.get_env/3`. An explicit `nil` would leave every later test
+    # with no window.
     previous = Application.fetch_env(:ash_quick, :refetch_window)
     Application.put_env(:ash_quick, :refetch_window, 0)
 
@@ -67,9 +67,9 @@ defmodule ExampleWeb.LivenessScenarioTest do
 
       renamed = rename_behind_the_view(on_screen)
 
-      # A real write to a record this page is not holding. The page hears it on
-      # the resource's topic, but only asks whether it belongs on the page — it
-      # does not re-read the rows it holds.
+      # A real write to a record this page does not hold. The page hears it on
+      # the resource's topic, but only checks whether it belongs on the page. It
+      # does not re-read its rows.
       Ash.update!(off_screen, action: :deactivate, actor: admin)
 
       session
@@ -233,9 +233,9 @@ defmodule ExampleWeb.LivenessScenarioTest do
 
       product(name: "Something else", actor: admin)
 
-      # The create reached the page; the reader's own first-page read is what
-      # says it does not belong on it. Renaming the shown row proves the page
-      # has refetched since.
+      # The create reached the page, and the reader's own first-page read says
+      # it does not belong there. Renaming the shown row proves the page has
+      # refetched since.
       renamed = rename_behind_the_view(shown)
       Ash.update!(shown, action: :deactivate, actor: admin)
 
@@ -246,9 +246,9 @@ defmodule ExampleWeb.LivenessScenarioTest do
   end
 
   describe "a list's related records" do
-    # A row can show a record of the list's own resource: a category's
-    # parent. The bare topic alone would make it a record off screen, so the
-    # list also holds that record's own topic.
+    # A row can show a record of the list's own resource: a category's parent.
+    # On the collection topic alone it would count as a record off screen, so
+    # the list also listens on that record's own topic.
     test "a row showing a same-resource parent follows the parent's rename", ctx do
       %{conn: conn, admin: admin} = ctx
 
@@ -372,7 +372,7 @@ defmodule ExampleWeb.LivenessScenarioTest do
       refute_has(session, "#list-news")
 
       # The same page does hear a create it may read, so the refutal above is
-      # about the policy rather than a deaf page.
+      # about the policy, not about a page that hears nothing.
       Ash.create!(Example.Test.LiveRows, %{name: "A visible one"}, authorize?: false)
 
       assert_has(session, "#list-news")
@@ -482,11 +482,11 @@ defmodule ExampleWeb.LivenessScenarioTest do
       |> assert_has("td", text: third.name, exact: true)
     end
 
-    # A notification inside `:refetch_window` is not dropped but deferred: the
+    # A notification inside `:refetch_window` is deferred, not dropped: the
     # list's `keep_live` sends itself `{:refetch, :data, ...}` for later. A form
-    # runs no `keep_live` of its own and leaves the list's message hook in
-    # place, so a refetch deferred before the visitor clicked New arrives on the
-    # form. Sent by hand here, exactly as `Process.send_after/3` would.
+    # runs no `keep_live` and keeps the list's message hook, so a refetch
+    # deferred before the visitor clicked New arrives on the form. Sent by hand
+    # here, as `Process.send_after/3` would.
     test "a refetch deferred before a form opened leaves the form alone", ctx do
       %{conn: conn, admin: admin} = ctx
 
@@ -504,10 +504,10 @@ defmodule ExampleWeb.LivenessScenarioTest do
       assert Process.alive?(view.pid)
       assert html =~ "ash-quick-action-modal"
 
-      # Nor does it re-read the list under the modal, which would also listen
-      # again on the topics `Liveness.unsubscribe_all/2` let go of. Closing the
-      # modal reads the list afresh. The list drawn behind the modal is a
-      # snapshot, so the page's own `:data` is what shows whether it was read.
+      # It does not re-read the list under the modal either, which would also
+      # subscribe again to the topics `Liveness.unsubscribe_all/2` released.
+      # Closing the modal reads the list fresh. The list behind the modal is a
+      # snapshot, so the page's own `:data` shows whether it was read.
       %{ash_live_config: config, data: data} = :sys.get_state(view.pid).socket.assigns
       assert %{subscribed_topics: []} = config.data
       assert Enum.map(data.results, & &1.name) == [product.name]
@@ -524,9 +524,8 @@ defmodule ExampleWeb.LivenessScenarioTest do
       first = product(name: "First", actor: admin)
       second = product(name: "Second", actor: admin)
 
-      # A second page on the same two rows, opened before the action. Nothing
-      # on it is ever clicked, so anything it ends up showing arrived over a
-      # topic.
+      # A second page on the same two rows, opened before the action. Nothing on
+      # it is clicked, so anything it shows arrived over a topic.
       watching =
         conn
         |> log_in(admin)
@@ -544,9 +543,8 @@ defmodule ExampleWeb.LivenessScenarioTest do
       |> click_button("#{@modal} button", "Confirm")
       |> assert_has("tr[id='#{first.id}'].opacity-50")
 
-      # One publication per row written, the same as a row action's — a bulk
-      # write is a write, and a page holding the row has no way to tell which
-      # menu it came from.
+      # One publication per written row, as for a row action. A page that holds
+      # the row cannot tell which menu the write came from.
       assert_receive %Broadcast{topic: ^first_topic, payload: %AshQuick.PubSub.Notice{}}
       assert_receive %Broadcast{topic: ^second_topic, payload: %AshQuick.PubSub.Notice{}}
 
@@ -576,12 +574,11 @@ defmodule ExampleWeb.LivenessScenarioTest do
       assert_receive %Broadcast{topic: ^second_topic, payload: %AshQuick.PubSub.Notice{}}
     end
 
-    # The failure below is `:reprice` refusing an inactive row rather than the
-    # optimistic lock, and that is a finding rather than a convenience. A
-    # selected row that moved behind the page does not fail a bulk update at
-    # all — see the test after these two. A row the action itself refuses does,
-    # and it fails the whole run: `transaction: :all` rolls back the rows that
-    # went through before it.
+    # The failure below is `:reprice` refusing an inactive row, not the
+    # optimistic lock. A selected row that changed behind the page does not fail
+    # a bulk update (see the test after these two). A row the action refuses
+    # does, and it fails the whole run: `transaction: :all` rolls back the rows
+    # written before it.
     test "that fails writes nothing and tells nobody", ctx do
       %{conn: conn, admin: admin} = ctx
 
@@ -607,9 +604,8 @@ defmodule ExampleWeb.LivenessScenarioTest do
       assert Money.to_string!(Ash.reload!(second, authorize?: false).price) =~ "10"
       assert PriceChange |> Ash.read!(authorize?: false) == []
 
-      # And nothing was announced about either row. A notification for a write
-      # that did not happen is worse than none: every page holding the row
-      # re-reads it to find it unchanged.
+      # Nothing was announced about either row. A notification for a write that
+      # did not happen makes every page holding the row re-read it for nothing.
       refute_receive %Broadcast{topic: ^first_topic}
       refute_receive %Broadcast{topic: ^second_topic}
 
@@ -635,9 +631,9 @@ defmodule ExampleWeb.LivenessScenarioTest do
           |> tick_rows([first.id, second.id])
           |> reprice_selection("5.00")
           |> assert_has("#flash-error", text: "Only an active product can be repriced.")
-          # A notification held back rather than dropped sits in the LiveView's
-          # own state, and the next thing that process sends carries it out. So
-          # the page goes on to do something that does publish.
+          # A notification that is held back sits in the LiveView's state, and
+          # the next thing that process sends carries it out. So the page then
+          # does something that does publish.
           |> force_row_action(unrelated.id, :deactivate)
           |> click_button("#ash-quick-action-modal button", "Confirm")
         end)
@@ -652,10 +648,9 @@ defmodule ExampleWeb.LivenessScenarioTest do
       refute Ash.reload!(unrelated, authorize?: false).active
     end
 
-    # `Product` is versioned, so the moved row no longer matches the lock and the
-    # bulk write skips it without an error. The page says so and keeps that row
-    # selected; the row that was written still publishes, the skipped one stays
-    # quiet.
+    # `Product` is versioned, so the changed row no longer matches the lock and
+    # the bulk write skips it without an error. The page says so and keeps that
+    # row selected. The written row publishes, the skipped one does not.
     test "over a row that moved behind the page skips it rather than failing", ctx do
       %{conn: conn, admin: admin} = ctx
 
@@ -747,10 +742,10 @@ defmodule ExampleWeb.LivenessScenarioTest do
   end
 
   describe "a not-found page reached from the list" do
-    # A patch to a URL the page cannot serve leaves the list's hooks behind
-    # unless something takes them off. A refetch the list had already scheduled
-    # then read through a nil action and took the view down, and the list's
-    # events still acted on a selection the page no longer shows.
+    # A patch to a URL the page cannot serve must remove the list's hooks.
+    # Otherwise a refetch the list had scheduled would read through a nil action
+    # and crash the view, and the list's events would act on a selection the
+    # page no longer shows.
     test "drops the list's refetch, events and selection", %{conn: conn, admin: admin} do
       product = product(name: "Four-season tent", actor: admin)
 
@@ -773,8 +768,8 @@ defmodule ExampleWeb.LivenessScenarioTest do
   describe "a resource that publishes nothing" do
     test "leaves its pages inert, however much is written to it", %{conn: conn, admin: admin} do
       # `Example.Accounts.AuditLog` declares `liveness enabled? false`: every
-      # write in the app appends to it, so a live list would offer its readers
-      # "new records" all the time.
+      # write in the app adds to it, so a live list would offer "new records"
+      # all the time.
       refute AshQuick.Topics.enabled?(AuditLog)
       refute AshQuick.Topics.enabled?(PriceChange)
       assert AshQuick.Topics.enabled?(Product)
@@ -793,8 +788,8 @@ defmodule ExampleWeb.LivenessScenarioTest do
 
       refute_has(session, "td", text: "Reprice")
 
-      # And they are really in the table — the refutal is about the page not
-      # being told, not about the write not happening.
+      # They are really in the table. The refutal is about the page not being
+      # told, not about the write not happening.
       conn
       |> log_in(admin)
       |> visit(~p"/audit_logs")
@@ -804,11 +799,10 @@ defmodule ExampleWeb.LivenessScenarioTest do
 
   describe "the two sides of a topic" do
     test "are derived from the same place, so they cannot disagree" do
-      # The publishing half is `AshQuick.PubSub.Transformer`, which writes the
-      # resource's `pub_sub` prefix; the listening half is
-      # `AshQuick.LiveView.Liveness`. Both read `AshQuick.Topics`, and a prefix
-      # spelled out on either side could drift from the other with no symptom —
-      # the page would simply never update.
+      # `AshQuick.PubSub.Transformer` writes the resource's `pub_sub` prefix and
+      # `AshQuick.LiveView.Liveness` listens. Both read `AshQuick.Topics`. A
+      # prefix written out on either side could drift from the other, and the
+      # page would just never update.
       for resource <- [Product, Brand] do
         assert AshQuick.Topics.enabled?(resource)
 
@@ -818,9 +812,8 @@ defmodule ExampleWeb.LivenessScenarioTest do
     end
 
     test "and no two publishing resources share one" do
-      # A shared prefix would make two resources' records indistinguishable on
-      # the wire: a page holding `brand:<uuid>` would wake for a product that
-      # happened to have the same id.
+      # With a shared prefix, a page holding `brand:<uuid>` would wake for a
+      # product with the same id.
       publishing =
         for domain <- Application.fetch_env!(:example, :ash_domains),
             resource <- Ash.Domain.Info.resources(domain),
@@ -837,30 +830,27 @@ defmodule ExampleWeb.LivenessScenarioTest do
     end
   end
 
-  # Bumps the version column and tells nobody, which leaves the row the page is
-  # holding a copy the optimistic lock no longer matches.
+  # Bumps the version column and tells nobody, so the row the page holds no
+  # longer matches the optimistic lock.
   #
-  # A real `Ash.update!` would move the row too, but not past this page: the
-  # file zeroes `:refetch_window`, so the notification that write publishes
-  # reaches the page before the next click does and the page refetches itself
-  # back into step. `Ash.Seed` runs no action, so it fires no notification — the
-  # same reason `rename_behind_the_view/1` uses it.
+  # A real `Ash.update!` would not do: this file sets `:refetch_window` to zero,
+  # so its notification would reach the page before the next click and the page
+  # would refetch. `Ash.Seed` runs no action and sends no notification.
   defp move_behind_the_view(record) do
     Ash.Seed.update!(record, %{version: record.version + 1})
   end
 
-  # Subscribes the test process to one record's topic — the same topic a page
-  # holding that row listens on, derived through `AshQuick.Topics` rather than
-  # spelled out, for the reason that module exists.
+  # Subscribes the test process to one record's topic, the one a page holding
+  # that row listens on. Built through `AshQuick.Topics`.
   defp watch(%resource{id: id}) do
     topic = AshQuick.Topics.record(resource, id, nil)
     :ok = ExampleWeb.Endpoint.subscribe(topic)
     topic
   end
 
-  # Writes the column and tells nobody. Ash's notifications come from the
-  # action, and `Ash.Seed` runs none — so the new name sits in the table,
-  # invisible to the page, until something else makes it refetch.
+  # Writes the column and tells nobody: Ash's notifications come from the
+  # action, and `Ash.Seed` runs none. The page does not see the new name until
+  # something else makes it refetch.
   defp rename_behind_the_view(record) do
     Ash.Seed.update!(record, %{name: "Renamed behind the view #{unique("")}"})
   end

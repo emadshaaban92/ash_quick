@@ -9,9 +9,9 @@ defmodule AshQuick.LiveView.LocalDatetimeTest do
 
   alias AshQuick.LiveView.LocalDatetime
 
-  # Two zones, enough to pin the conversion without a real time zone database:
-  # one three hours ahead all year, and one that springs forward at 02:00 on
-  # 2026-03-29 and falls back at 03:00 on 2026-10-25.
+  # Two zones, enough to test the conversion without a real time zone database:
+  # one three hours ahead all year, and one that moves forward at 02:00 on
+  # 2026-03-29 and back at 03:00 on 2026-10-25.
   defmodule Zones do
     @behaviour Calendar.TimeZoneDatabase
 

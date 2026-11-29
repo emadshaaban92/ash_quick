@@ -30,9 +30,8 @@ defmodule AshQuick.IdentityVerifierTest do
     end
   end
 
-  # A resource built from `body`. Bookkeeping is disclaimed wholesale so that a
-  # probe about identity reports on identity — the generated `inserted_by` would
-  # otherwise be the only thing a reader saw.
+  # A resource built from `body`. Bookkeeping is declared absent, so a probe
+  # about identity only reports on identity.
   defp probe(body) do
     name = "IdentityProbe#{:erlang.unique_integer([:positive])}"
 
@@ -72,9 +71,8 @@ defmodule AshQuick.IdentityVerifierTest do
   end
 
   test "a composite primary key and no :id does not compile" do
-    # A join resource whose key is the pair of columns it joins, with a real
-    # label so the display side has nothing to say and the failure is
-    # identity's alone.
+    # A join resource keyed by the two columns it joins. It has a real label, so
+    # only identity fails.
     message =
       message("""
       attributes do
@@ -98,9 +96,8 @@ defmodule AshQuick.IdentityVerifierTest do
 
     assert message =~ "carries the AshQuick extension and has no `:id` attribute"
 
-    # The reason has to be row addressing and not labelling: a reader told this
-    # was about the display label would "fix" it with a `label` declaration and
-    # get the same error back.
+    # The message must be about row addressing, not labelling. Otherwise a
+    # reader would add a `label` declaration and get the same error.
     assert message =~ "AshQuick addresses a row by `:id`"
     assert message =~ "about identity and not about labelling"
 
@@ -111,9 +108,8 @@ defmodule AshQuick.IdentityVerifierTest do
   end
 
   test "a primary key by another name is still no :id" do
-    # The row-action events push `%{id: record.id}`, so the requirement is the
-    # field and not the key — a resource keyed on `:code` has nothing to put in
-    # that value.
+    # The row-action events push `%{id: record.id}`, so the field is required,
+    # not the key. A resource keyed on `:code` has no such value.
     assert message("""
            attributes do
              attribute :code, :string, primary_key?: true, allow_nil?: false, public?: true
@@ -123,9 +119,9 @@ defmodule AshQuick.IdentityVerifierTest do
   end
 
   test "an :id that is not the primary key satisfies it, once it is unique" do
-    # Deliberately not tightened to the primary key: the views read the
-    # attribute and never `Ash.Resource.Info.primary_key/1`, so a resource
-    # keyed on something else qualifies by declaring what its `:id` already is.
+    # Not tightened to the primary key on purpose. The views read the attribute
+    # and never `Ash.Resource.Info.primary_key/1`, so a resource keyed on
+    # something else passes by declaring that its `:id` is unique.
     assert verifier_errors("""
            attributes do
              attribute :code, :string, primary_key?: true, allow_nil?: false, public?: true
@@ -140,11 +136,10 @@ defmodule AshQuick.IdentityVerifierTest do
   end
 
   test "an :id nothing makes unique does not compile" do
-    # The same probe without the identity. Presence alone is not the
-    # requirement: `load_record!/3` filters `id == ^id` and reads it through
-    # `Ash.read_one/2`, and a row action takes the first matching `:id` on the
-    # page — a repeated one is a not-found details page and an arbitrary row
-    # acted on.
+    # The same probe without the identity. Presence alone is not enough:
+    # `load_record!/3` filters `id == ^id` through `Ash.read_one/2`, and a row
+    # action takes the first matching `:id` on the page. A repeated id gives a
+    # not-found details page and an action on the wrong row.
     message =
       message("""
       attributes do
@@ -156,15 +151,13 @@ defmodule AshQuick.IdentityVerifierTest do
 
     assert message =~ "nothing makes its `:id` unique"
 
-    # Both ways out, and the one a reader of the message is most likely to reach
-    # for — the resource already has its own key, so adding the identity is the
-    # answer rather than restructuring it.
+    # Both fixes are named. The resource already has its own key, so adding the
+    # identity is the likely one.
     assert message =~ "identity :unique_id, [:id]"
     assert message =~ "uuid_primary_key :id"
 
-    # The failure has to be nameable as its own thing: told only that the
-    # resource "has no :id", whoever hits this would go looking for the
-    # attribute that is right there.
+    # The failure must have its own message. Told only that the resource "has no
+    # :id", the reader would look for an attribute that is there.
     refute message =~ "has no `:id` attribute"
   end
 

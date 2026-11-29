@@ -132,9 +132,8 @@ defmodule Example.Test.FilterFields do
     # Kept as typed, so a row can hold `""`, which Is Empty counts as empty.
     attribute :note, :string, public?: true, constraints: [allow_empty?: true]
     attribute :memo, :string, public?: true
-    # A list of values from a fixed set, which Has Any Of asks about.
-    # Never `nil`, as a list usually is declared: Is Empty still finds the
-    # rows holding nothing.
+    # A list of values from a fixed set, for Has Any Of. Never `nil`, as a list
+    # is usually declared: Is Empty still finds the rows with an empty list.
     attribute :topics, {:array, :atom},
       allow_nil?: false,
       public?: true,

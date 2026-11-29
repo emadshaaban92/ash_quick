@@ -109,9 +109,9 @@ defmodule ExampleWeb.PrivateActionsScenarioTest do
     end
   end
 
-  # A create is offered from the list's New button rather than a menu. With
-  # no authorizer `Ash.can?` allows it, so only `public?` keeps the button off a
-  # list whose create page would refuse the action.
+  # A create is offered by the list's New button, not a menu. With no authorizer
+  # `Ash.can?` allows it, so only `public?` keeps the button off a list whose
+  # create page would refuse the action.
   describe "a private :create" do
     test "gets no New button, though /create is routed", %{conn: conn, admin: admin} do
       conn = log_in(conn, admin)

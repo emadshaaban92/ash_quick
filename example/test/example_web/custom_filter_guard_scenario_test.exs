@@ -35,9 +35,8 @@ defmodule ExampleWeb.CustomFilterGuardScenarioTest do
       assert length(chips(view)) == rows
     end
 
-    # Each chip drew a link holding the rest of the filter, so the page grew
-    # with the square of its rows, and any visitor could send one over the
-    # live socket.
+    # A filter costs the page and the database for each row, and any visitor can
+    # send one over the live socket.
     test "past its bounds, is refused whole, with the refused-filter flash", %{conn: conn} do
       %{rows: rows} = CustomFilter.bounds()
       code = unique("B")
@@ -296,10 +295,9 @@ defmodule ExampleWeb.CustomFilterGuardScenarioTest do
   end
 
   describe "a read too slow to answer" do
-    # Slow on purpose, whatever the machine: within this test's transaction
-    # the filter's `@?` is one that sleeps on each row it is asked of, so
-    # Postgres cancels the filtered read at its `statement_timeout`. The
-    # unfiltered read, a page and a count, asks no row by `@?`.
+    # Slow on purpose, on any machine: inside this test's transaction the
+    # filter's `@?` sleeps on each row, so Postgres cancels the filtered read at
+    # its `statement_timeout`. The unfiltered read does not use `@?`.
     test "says so, and opens the form holding the filter", %{conn: conn} do
       Ecto.Adapters.SQL.query!(Example.Repo, """
       insert into audit_logs

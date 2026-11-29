@@ -140,8 +140,8 @@ defmodule AshQuick.Test.Tally do
       change atomic_update(:count, expr(count + ^arg(:by)))
     end
 
-    # The same with a sensitive argument, which Ash puts in as a literal too —
-    # and on a bulk update folds `1 + ^arg(:bonus)` into a single one.
+    # The same with a sensitive argument, which Ash puts in as a literal too. On
+    # a bulk update it folds `1 + ^arg(:bonus)` into a single literal.
     update :bump_secretly do
       accept []
       argument :bonus, :integer, allow_nil?: false, sensitive?: true
@@ -174,7 +174,7 @@ defmodule AshQuick.Test.Tally do
       change atomic_update(:name, expr(name <> "/" <> ^atomic_ref(:pin)))
     end
 
-    # The same expression on the in-memory path: the anonymous change has no
+    # The same expression on the in-memory path. The anonymous change has no
     # `atomic/3`, so the update cannot run atomically, and the expression still
     # reaches the data layer through `changeset.atomics`.
     update :bump_in_memory do
@@ -371,7 +371,7 @@ defmodule AshQuick.Test.RefusingStore do
   ash_quick do
     audit do
       # Configured as the store only while a test swaps it in, so the library
-      # cannot tell it is one — it says so itself.
+      # cannot tell it is one. It says so itself.
       enabled? false
     end
 
@@ -934,9 +934,9 @@ defmodule AshQuick.Test.CaseFile do
     attribute :hidden?, :boolean, public?: true, default: false, allow_nil?: false
   end
 
-  # A host's own hook that drops records after the data layer returned them,
-  # as a resource-wide preparation: the read does not return a hidden case file,
-  # so it must not be recorded as read either.
+  # A host's own hook that drops records after the data layer returned them, as
+  # a resource-wide preparation. The read does not return a hidden case file, so
+  # it must not be recorded as read.
   preparations do
     prepare fn query, _context ->
       Ash.Query.after_action(query, fn _query, records ->

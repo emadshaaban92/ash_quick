@@ -72,8 +72,8 @@ defmodule Example.Uploads.ObjectStore do
       {:ok, _file_object} ->
         {:ok, Quarantine.key(serving_key)}
 
-      # Nothing has been written yet, so refusing is honest: the browser shows
-      # the error and the form has no key to save.
+      # Nothing was written yet, so refusing is safe: the browser shows the
+      # error and the form has no key to save.
       {:error, error} ->
         Logger.error("""
         failed to take custody of #{serving_key}, refusing the upload:
@@ -84,8 +84,8 @@ defmodule Example.Uploads.ObjectStore do
     end
   end
 
-  # Read as the viewer, but not authorized as them: a key absent from the answer
-  # is served, so a read their policies filtered would hand them every object
+  # Read as the viewer but not authorized as them. A key missing from the answer
+  # is served, so a read filtered by their policies would hand them every object
   # still in quarantine.
   @impl true
   def object_states(keys, opts) do

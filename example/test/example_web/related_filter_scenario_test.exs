@@ -56,9 +56,9 @@ defmodule ExampleWeb.RelatedFilterScenarioTest do
                ["Code", "Owner › Name", "Owner › Level", "Owner › Note", "Steward › Motto"]
     end
 
-    # The motto's field policy shows it only to the owner's `:index` read:
-    # `steward` names that read, `owner` names none, so the owner's primary
-    # read is asked.
+    # The motto's field policy shows it only to the owner's `:index` read.
+    # `steward` names that read and `owner` names none, so for `owner` the
+    # primary read is asked.
     test "asks a related field's policy of the read the relationship names",
          %{conn: conn, admin: admin} do
       {:ok, view, _html} =
@@ -154,9 +154,9 @@ defmodule ExampleWeb.RelatedFilterScenarioTest do
       assert chips(view) == ["Owner › Level = Gold member"]
     end
 
-    # Ash applies the owner's read policy to the path: an item is never kept
-    # for an owner its reader may not read, so a filter cannot tell them one
-    # exists.
+    # Ash applies the owner's read policy to the path. An item is never matched
+    # through an owner its reader may not read, so a filter cannot reveal that
+    # one exists.
     test "never matches an owner the reader may not read",
          %{conn: conn, admin: admin, editor: editor} do
       name = unique("Hidden")
@@ -177,10 +177,9 @@ defmodule ExampleWeb.RelatedFilterScenarioTest do
       assert row.code in texts(view, "td")
     end
 
-    # Whoever reads it, and whatever the owner's read policy asks of them: a
-    # policy that is a filter for the editor must not turn a missing owner
-    # into a refused one. An owner the reader may not read is empty to them,
-    # as its column shows it.
+    # For any reader and any read policy on the owner: a policy that is a filter
+    # for the editor must not turn a missing owner into a refused one. An owner
+    # the reader may not read is empty to them, as its column shows.
     test "is empty on an item with no owner, for any reader",
          %{conn: conn, admin: admin, editor: editor} do
       code = unique("RF")
@@ -319,9 +318,9 @@ defmodule ExampleWeb.RelatedFilterScenarioTest do
     end
   end
 
-  # A vault's read and code are allowed through an item's `vault` only, so an
+  # A vault's read and code are allowed only through an item's `vault`. So an
   # editor sees both in the vault's column and never on a read of the vault
-  # itself. The filter asks as the column does, through the relationship.
+  # itself. The filter asks through the relationship, as the column does.
   describe "a row on a destination read only through the relationship" do
     test "is offered as its column shows it, and a destination no route reaches is not",
          %{conn: conn, admin: admin, editor: editor} do
@@ -642,13 +641,11 @@ defmodule ExampleWeb.RelatedFilterScenarioTest do
     view
   end
 
-  # The rows the URL the form just applied carries, as written there.
+  # The rows in the URL the form just applied.
   #
-  # Apply is the filter form's: it sends the list a message, and the list
-  # patches once it has read the filtered rows, after `render_submit/1` has
-  # returned. `render/1` waits for the view to work through that message, and
-  # so for the patch, rather than racing the read against `assert_patch/1`'s
-  # timeout.
+  # Apply sends the list a message, and the list patches after it has read the
+  # filtered rows, which is after `render_submit/1` returns. `render/1` waits
+  # for the view to handle that message, and so for the patch.
   defp applied(view) do
     render(view)
     %URI{query: query} = view |> assert_patch() |> URI.parse()

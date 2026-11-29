@@ -233,10 +233,10 @@ defmodule ExampleWeb.ManagedRowsScenarioTest do
     %{rows: rows, tags: tags}
   end
 
-  # AshPhoenix matches a posted row to a stored one by its primary key when
-  # the row posts it, wherever it is posted: row "1" alone, naming the second
-  # record, updates that record, keeping the note the page disables and the
-  # secret its sub-form does not draw; the first is removed.
+  # AshPhoenix matches a posted row to a stored one by primary key when the row
+  # posts it, at any position. Row "1" alone, naming the second record, updates
+  # that record and keeps the note the page disables and the secret its sub-form
+  # does not draw. The first record is removed.
   test "a row posting its key updates its own record wherever it is posted", ctx do
     %{conn: conn, editor: editor, record: record, stored: [_first, second]} = ctx
     {:ok, view, _html} = conn |> log_in(editor) |> live("/test/managed_rows/#{record.id}/update")
@@ -291,9 +291,9 @@ defmodule ExampleWeb.ManagedRowsScenarioTest do
     refute id in [first.id, second.id]
   end
 
-  # AshPhoenix matches a row by primary key only when it posts every key
-  # field: a new row drawing one field of a composite key is a new row, and
-  # its recovery is taken.
+  # AshPhoenix matches by primary key only when the row posts every key field. A
+  # new row that draws one field of a composite key is a new row, and its
+  # recovery is taken.
   test "a recovery brings back a new row posting part of a composite key", ctx do
     record =
       KeyedRows
@@ -344,9 +344,9 @@ defmodule ExampleWeb.ManagedRowsScenarioTest do
     assert [%{team: "alpha", note: "kept"}, %{team: "beta", note: "new"}] = saved.members
   end
 
-  # Rows with a primary key post it, so a recovery after the page removed a
-  # stored row names the rows left by key: the one it leaves out is gone
-  # again, and every other row keeps its record.
+  # Rows with a primary key post it. So a recovery after the page removed a
+  # stored row names the remaining rows by key: the removed one stays removed,
+  # and every other row keeps its record.
   test "a recovery after a stored row was removed keeps the page as it was", ctx do
     %{conn: conn, editor: editor, record: record, stored: [_first, second]} = ctx
     conn = log_in(conn, editor)
@@ -384,11 +384,10 @@ defmodule ExampleWeb.ManagedRowsScenarioTest do
     assert id == second.id
   end
 
-  # A row keyed by its parent's id and a field of its own posts only that
-  # field, the parent's id being private: part of its key. It is matched by
-  # that part, so the row left after a ✕ and a reconnect is its own stored
-  # row, with the secret its sub-form does not draw, and the one removed is
-  # the one destroyed.
+  # A row keyed by its parent's id and a field of its own posts only that field,
+  # because the parent's id is private. It is matched by that part of the key.
+  # So the row left after a ✕ and a reconnect is its own stored row, with the
+  # secret its sub-form does not draw, and the removed one is the one destroyed.
   test "a row whose key holds the parent's id keeps its record after a reconnect", ctx do
     record =
       Ash.create!(

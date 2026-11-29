@@ -15,8 +15,8 @@ defmodule Example.Test.PdfRendererDouble do
   def printed_pdf(%{data: data}), do: Base.decode64!(data)
 
   # The page rescues whatever a render raises and says the PDF could not be
-  # produced, so a source this double cannot read would pass for the
-  # template's failure. The logged error says whose limit it was.
+  # made. So a source this double cannot read would look like the template's
+  # failure. The logged error says which it was.
   defp html!(%{source: {:html, html}}), do: html
 
   defp html!(other) do

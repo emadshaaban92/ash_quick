@@ -50,9 +50,9 @@ defmodule ExampleWeb.ProductLive.Quick do
         :store,
         :active
       ],
-      # Every field the filter offers by itself, and the brand's and the
-      # category's names, which the Brand and Category columns show: a cell
-      # of either then offers to filter the list by its name too.
+      # The filter's default fields, plus the brand's and category's names,
+      # which the Brand and Category columns show. Their cells then offer to
+      # filter by name too.
       filterable: [:defaults, {:brand, :name}, {:category, :name}],
       new_action_label: "Add Product"
     ],
@@ -130,9 +130,9 @@ defmodule ExampleWeb.ProductLive.Quick do
         |> Product.reprice(Money.mult!(product.price, @discount), scope: socket.assigns.scope)
         |> case do
           {:ok, _repriced} -> {[product.id | repriced], errors}
-          # Not a bang call. The link is rendered only for an actor who may run
-          # the action, so an event arriving without it was forged — and a forged
-          # event is a refusal to show rather than a page to crash.
+          # Not a bang call. The link is drawn only for an actor who may run the
+          # action, so an event without that right was forged. It is refused,
+          # not raised.
           {:error, error} -> {repriced, [error | errors]}
         end
       end)
@@ -144,10 +144,8 @@ defmodule ExampleWeb.ProductLive.Quick do
          |> assign(selected_rows: %{})
          |> put_flash(:info, "Repriced #{length(repriced)} products.")}
 
-      # The selection keeps exactly the rows that were not repriced, so running
-      # it again discounts each row once instead of compounding the discount on
-      # the rows that already took it. `ActionErrors` is what turns the error
-      # into a sentence.
+      # The selection keeps the rows that were not repriced, so running it again
+      # does not discount a row twice. `ActionErrors` words the error.
       [error | _] ->
         {:noreply,
          socket
@@ -156,8 +154,7 @@ defmodule ExampleWeb.ProductLive.Quick do
     end
   end
 
-  # A page with no selection to reprice — the details view. Nothing drew the
-  # control there, so there is nothing to tell the reader about it either.
+  # The details view has no selection to reprice and draws no control for it.
   def handle_event("discount", _params, socket), do: {:noreply, socket}
 
   defp discount_error([], _products, error), do: ActionErrors.user_facing_message(error)

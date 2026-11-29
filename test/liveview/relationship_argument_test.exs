@@ -96,8 +96,8 @@ defmodule AshQuick.LiveView.RelationshipArgumentTest do
     widget = fn assigns -> assigns end
 
     # `Tag` has no lookup action, so the page refuses to compile only if it
-    # found a dropdown onto `Tag`. Every other id-list argument renders through
-    # a widget, which leaves `:create`'s `:tags` as the only dropdown there is.
+    # found a picker onto `Tag`. Every other id-list argument renders through a
+    # widget, so `:create`'s `:tags` is the only picker.
     message =
       Exception.message(
         assert_raise(ArgumentError, fn ->

@@ -99,9 +99,9 @@ defmodule ExampleWeb.Browser.MenusTest do
 
     test "opened by ↓ or ↑ asks the server for its entries", ctx do
       %{conn: conn, admin: admin, row: row} = ctx
-      # ↓ first, on a row whose entries were never sent: once a menu has
-      # been opened the server keeps its entries, so ↑ after it would pass
-      # without asking. The cell's test below covers ↑ on a fresh menu.
+      # ↓ first, on a row whose entries were never sent. Once a menu was opened
+      # the server keeps its entries, so a later ↑ would pass without asking.
+      # The cell's test below covers ↑ on a fresh menu.
       conn = conn |> open_list(admin) |> press(trigger(row), "ArrowDown") |> assert_open(row)
       [first | _] = items = entries(conn, row)
 
@@ -240,9 +240,9 @@ defmodule ExampleWeb.Browser.MenusTest do
   end
 
   describe "layout" do
-    # The left and right of each open menu's box, and of the part of the
-    # page that shows it: the window, narrowed by every ancestor that clips
-    # what overflows it, such as the list's card.
+    # The left and right of each open menu's box, and of the area that shows it:
+    # the window, narrowed by every ancestor that clips overflow, such as the
+    # list's card.
     defp box(conn, menu) do
       read(conn, """
       (() => {
@@ -311,11 +311,9 @@ defmodule ExampleWeb.Browser.MenusTest do
       end
     end
 
-    # A button narrower than its box leaves less room on the side the box
-    # grows toward than the box needs: a label's width hangs on the language
-    # and the font. Actions, between Export and Filter, is narrowed here, so
-    # its box runs past the card's start, in English its left and in Arabic
-    # its right, unless it slides back.
+    # A button narrower than its box leaves too little room beside it. Actions,
+    # between Export and Filter, is narrowed here, so its box would run past the
+    # card's start (left in English, right in Arabic) unless it slides back.
     @tag browser_context_opts: [viewport: %{width: 390, height: 844}]
     test "on a phone, a box wider than the room beside its button slides into view", ctx do
       %{conn: conn, admin: admin, product: product} = ctx

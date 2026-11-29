@@ -34,9 +34,8 @@ defmodule ExampleWeb.ImpersonationScenarioTest do
     test "the console lists a live tab, and opening it hands back a token", ctx do
       %{conn: conn, admin: admin, editor: editor} = ctx
 
-      # The editor is sitting on a page. That connection is the whole of what
-      # puts them in the register — no row anywhere records who is looking at
-      # what, so the register tracks it on the LiveView process itself.
+      # The editor is on a page. That connection alone puts them in the
+      # register, which tracks the LiveView process itself.
       editor_tab = new_tab()
 
       {:ok, _editor_view, _html} =
@@ -51,8 +50,8 @@ defmodule ExampleWeb.ImpersonationScenarioTest do
       |> element("#session-#{editor_tab["id"]} button", "Open as them")
       |> render_click()
 
-      # The token is pushed to the client rather than redirected to, because
-      # only the browser can put it where the next connection will replay it.
+      # The token is pushed to the client, not put in a redirect, because only
+      # the browser can store it where the next connection will replay it.
       assert_push_event(console, "impersonate", %{token: token, to: to})
       assert to == "/products"
       assert is_binary(token)
@@ -71,10 +70,9 @@ defmodule ExampleWeb.ImpersonationScenarioTest do
       |> assert_has("[data-ash-quick-impersonating]", text: "You're impersonating #{editor.name}")
       |> assert_has("[data-ash-quick-impersonating] button", text: "End")
 
-      # And on the next page too. A fresh conn rather than a second `visit/2` on
-      # the same session, because the token is a *connect param*: the browser
-      # replays it on every connection, and a tab that only said so once would
-      # be the exact failure this banner exists to prevent.
+      # And on the next page too. A new conn is used, not a second `visit/2`,
+      # because the token is a connect param: the browser sends it on every
+      # connection.
       conn
       |> log_in(admin)
       |> impersonating(token)
@@ -90,7 +88,7 @@ defmodule ExampleWeb.ImpersonationScenarioTest do
       after_ = Ash.reload!(editor, authorize?: false)
 
       # `AshQuick.Impersonation.NoOp` hands the record straight back, so the
-      # action writes nothing — not even the optimistic lock moves.
+      # action writes nothing. Even the optimistic lock does not move.
       assert after_.version == before.version
       assert after_.updated_at == before.updated_at
 
@@ -109,8 +107,8 @@ defmodule ExampleWeb.ImpersonationScenarioTest do
       %{conn: conn, admin: admin, editor: editor} = ctx
 
       # The router serves `//products` as `/products`, and the tab reports the
-      # path as it was typed. A browser reads `//products` as a host, so the
-      # console's link and "Open as them" would both have left the site.
+      # path as typed. A browser reads `//products` as a host, so the console's
+      # link and "Open as them" would leave the site.
       editor_tab = new_tab()
 
       {:ok, _editor_view, _html} =
@@ -222,16 +220,16 @@ defmodule ExampleWeb.ImpersonationScenarioTest do
 
       token = impersonation_token(conn, admin, viewer)
 
-      # A viewer writes nothing, so neither does an admin standing in for one —
-      # the scope's actor is who the policies are asked about.
+      # A viewer writes nothing, so an admin standing in for one writes nothing
+      # either. The policies are asked about the scope's actor.
       conn
       |> log_in(admin)
       |> impersonating(token)
       |> visit(~p"/products/#{product.id}")
       |> refute_has("button", text: "Update")
 
-      # Reaching past the missing control lands on the refusal rather than the
-      # form, and the record is untouched.
+      # Going around the missing control lands on the refusal, not the form, and
+      # the record is untouched.
       conn
       |> log_in(admin)
       |> impersonating(token)
@@ -247,9 +245,8 @@ defmodule ExampleWeb.ImpersonationScenarioTest do
       token = impersonation_token(conn, admin, viewer)
 
       # Not a 403. The dead render ran as the admin, who can reach `/users`, so
-      # only the connected mount fails — and the reload the client answers with
-      # would land on the same page and fail again. The gate takes them home and
-      # says why instead.
+      # only the connected mount fails, and a reload would fail the same way.
+      # The gate sends them home and says why.
       impersonating_conn = conn |> log_in(admin) |> impersonating(token)
 
       assert {:ok, _view, html} =
@@ -268,9 +265,8 @@ defmodule ExampleWeb.ImpersonationScenarioTest do
 
       token = impersonation_token(conn, admin, editor)
 
-      # Same signed-in admin, second window. Impersonation is per tab, so this
-      # one is still themselves — the property that makes support work possible
-      # without giving up your own session.
+      # The same signed-in admin in a second window. Impersonation is per tab,
+      # so this one is still the admin.
       conn
       |> log_in(admin)
       |> visit(~p"/products")
@@ -303,8 +299,8 @@ defmodule ExampleWeb.ImpersonationScenarioTest do
 
       assert html =~ "You&#39;re impersonating #{editor.name}"
 
-      # The console sees it as an impersonation rather than as an ordinary
-      # session, which is what makes it revokable at all.
+      # The console sees it as an impersonation, not an ordinary session. That
+      # is what lets it be revoked.
       {:ok, console, _html} = live(log_in(conn, admin), ~p"/browser_sessions")
       row = "#session-#{impersonating_tab["id"]}"
 
@@ -384,9 +380,8 @@ defmodule ExampleWeb.ImpersonationScenarioTest do
       assert has_element?(console, "#{row} button", "Open as them")
       refute has_element?(console, "#{row} button", "End")
 
-      # Ending somebody's *login* is not an act this library performs, so the
-      # forged event is refused rather than merely unoffered — and the editor's
-      # tab is still registered afterwards.
+      # The library does not end a login, so the forged event is refused, and
+      # the editor's tab is still registered afterwards.
       render_click(console, "revoke", %{"id" => editor_tab["id"]})
 
       {:ok, reloaded, _html} = live(log_in(conn, admin), ~p"/browser_sessions")
@@ -415,8 +410,8 @@ defmodule ExampleWeb.ImpersonationScenarioTest do
     test "a role the policy refuses holds no route to the console either", ctx do
       %{conn: conn, admin: admin, editor: editor, viewer: viewer} = ctx
 
-      # Two boundaries, and each is worth its own: the policy refuses the act,
-      # and the access control refuses the page that offers it.
+      # Two boundaries, each checked on its own: the policy refuses the act, and
+      # the access control refuses the page that offers it.
       refute Ash.can?({editor, :impersonate}, viewer)
       refute Ash.can?({admin, :impersonate}, editor)
 
@@ -431,10 +426,9 @@ defmodule ExampleWeb.ImpersonationScenarioTest do
       %{conn: conn, admin: admin, editor: editor} = ctx
 
       # Starting an impersonation means minting the tab's token, which only
-      # `/browser_sessions` does. A QuickView button would run the action —
-      # writing an audit entry for an impersonation that never happened — and
-      # then leave the page exactly where it was, so the policy forbids both
-      # surfaces by their `action_source`.
+      # `/browser_sessions` does. A QuickView button would run the action and
+      # write an audit entry for an impersonation that never happened. So the
+      # policy forbids both surfaces by their `action_source`.
       conn
       |> log_in(admin)
       |> visit(~p"/users/#{editor.id}")
@@ -452,14 +446,14 @@ defmodule ExampleWeb.ImpersonationScenarioTest do
       |> refute_has("a[id='#{editor.id}-action-impersonate']")
       |> assert_has("a[id='#{editor.id}-action-update']")
 
-      # Forged from the list anyway, it is refused rather than merely unoffered:
-      # the modal the event opens asks as the form the run is stamped with, so
-      # it shows the refusal instead of a confirmation the run would refuse.
+      # Forged from the list anyway, it is refused: the modal the event opens
+      # checks with the form's source, so it shows the refusal and no
+      # confirmation.
       |> force_row_action(editor.id, :impersonate)
       |> assert_has("#ash-quick-action-modal", text: "Access Forbidden")
       |> refute_has("#ash-quick-action-modal button", text: "Confirm")
-      # The missing button is UI. Pushing the save it withheld proves the run
-      # itself refuses, rather than merely going unoffered a second time.
+      # The missing button is only UI. Pushing the save it withheld proves the
+      # run itself refuses.
       |> force_confirm()
       |> assert_has("#flash-error", text: "You don't have permission to do that.")
 
@@ -469,11 +463,10 @@ defmodule ExampleWeb.ImpersonationScenarioTest do
     test "nor the bulk menu, which derives it without the page naming it", ctx do
       %{conn: conn, admin: admin, editor: editor} = ctx
 
-      # The third surface, and the one no button had to be drawn for. A page
-      # that names no bulk actions derives its menu from every input-less
-      # update the actor may run, and `:impersonate` takes no input. The
-      # `:ash_quick_list_bulk` clause keeps it out of that menu, so an event
-      # naming it is one the menu never offered: it opens nothing.
+      # The third surface. A page that names no bulk actions derives its menu
+      # from every update with no input the actor may run, and `:impersonate`
+      # takes no input. The `:ash_quick_list_bulk` clause keeps it out of that
+      # menu, so an event naming it opens nothing.
       session =
         conn
         |> log_in(admin)
@@ -484,9 +477,9 @@ defmodule ExampleWeb.ImpersonationScenarioTest do
         |> refute_has("#ash-quick-action-modal")
         |> assert_has("#flash-error", text: AshQuick.LiveView.ActionErrors.forbidden_message())
 
-      # Nor does a run pushed without the modal: there is nothing open to run.
-      # Were it ever opened, the run is stamped with the form's source, which
-      # the `:ash_quick_form` clause refuses.
+      # A run sent without the modal does nothing either: nothing is open to
+      # run. If it were open, the run would carry the form's source, which the
+      # `:ash_quick_form` clause refuses.
       session
       |> force_bulk_save()
       |> assert_has("#flash-error", text: AshQuick.LiveView.ActionErrors.forbidden_message())
@@ -499,10 +492,9 @@ defmodule ExampleWeb.ImpersonationScenarioTest do
     end
   end
 
-  # Runs exactly what the console runs when its button is clicked, and hands
-  # back the token it pushed. Used by the tests that are about what a tab
-  # holding one *does*, rather than about how it came by it — which the first
-  # `describe` drives through the page.
+  # Runs what the console runs when its button is clicked, and returns the token
+  # it pushed. For the tests about what a tab with a token does. The first
+  # `describe` tests how a tab gets one.
   defp impersonation_token(conn, real_actor, target) do
     target_tab = new_tab()
 

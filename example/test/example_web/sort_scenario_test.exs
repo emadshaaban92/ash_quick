@@ -56,9 +56,8 @@ defmodule ExampleWeb.SortScenarioTest do
     test "unsaid, are the columns Ash sorts, through relationships too", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/test/sorted_rows")
 
-      # Not the list, the Elixir calculation, a sensitive field, of its own
-      # or through a relationship, nor the path through a relationship marked
-      # `sortable? false`.
+      # Not the list, the Elixir calculation, a sensitive field (its own or
+      # related), or the path through a relationship marked `sortable? false`.
       assert sort_links(view) == ["code", "rank", "negated", "owner.name"]
     end
 
@@ -287,7 +286,7 @@ defmodule ExampleWeb.SortScenarioTest do
     |> Enum.map(&(&1 |> LazyHTML.text() |> String.trim()))
   end
 
-  # Exports are keyed by the actor, and every test makes its own users — so this
+  # Exports are keyed by the actor, and every test makes its own users, so this
   # finds exactly the file this test's click produced.
   defp exported_csv(actor) do
     key = "exports/#{actor.id}/"

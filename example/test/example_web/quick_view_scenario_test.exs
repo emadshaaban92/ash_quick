@@ -17,17 +17,15 @@ defmodule ExampleWeb.QuickViewScenarioTest do
 
   alias Example.Catalog.Product
 
-  # `/audit_logs` is routed `only: [:index, :show]`, and `Example.Accounts.AuditLog`
-  # authorizes `:create` for everyone — AshQuick's own change writes it with
-  # `authorize?: false` from inside the transaction being recorded. So the create
-  # policy alone would put a New button on the page, and it would patch to
-  # `/audit_logs/create`, which the router does not serve. The route is what
-  # decides, which is what `quick_view/3` has always documented.
+  # `/audit_logs` is routed `only: [:index, :show]`, and
+  # `Example.Accounts.AuditLog` authorizes `:create` for everyone, because
+  # AshQuick's own change writes it with `authorize?: false`. So the create
+  # policy alone would put a New button on the page, leading to
+  # `/audit_logs/create`, which the router does not serve. The route decides.
   test "a page with no create route offers no New button, whatever the policy says",
        %{conn: conn, admin: admin} do
-    # Matched on the event the button pushes rather than on its label, which
-    # defaults to a generic "Create" — a refute over the wrong text would pass
-    # whether or not the button is there.
+    # Matched on the event the button pushes, not on its label, which defaults
+    # to "Create". A refute on the wrong text would always pass.
     new_button = "button[phx-click*=\"new_click\"]"
 
     {:ok, products, _html} = conn |> log_in(admin) |> live(~p"/products")
@@ -49,17 +47,15 @@ defmodule ExampleWeb.QuickViewScenarioTest do
 
     {:ok, view, _html} = conn |> log_in(editor) |> live(~p"/products")
 
-    # The control is there because `Example.Checks.ActorCanWrite` says yes —
+    # The control is there because `Example.Checks.ActorCanWrite` says yes.
     # QuickView renders no button for an action the actor could not run.
     assert has_element?(view, "button", "Add Product")
 
     view |> element("button", "Add Product") |> render_click()
 
-    # The two relationships are pickers, whose hidden input a `form/3` cannot
-    # be given a value for until something is picked: its options are
-    # searched by the component's own `phx-target`. They are passed at submit
-    # instead, which is exactly what the browser sends once the user has
-    # picked one.
+    # The two relationships are pickers. A `form/3` cannot set their hidden
+    # inputs until something is picked, so the values are passed at submit,
+    # which is what the browser sends after a pick.
     view
     |> form("#product-create", %{
       "form" => %{
@@ -78,9 +74,8 @@ defmodule ExampleWeb.QuickViewScenarioTest do
     # Stamped by the extension's bookkeeping, not by anything the form sent.
     assert created.inserted_by_id == editor.id
 
-    # The list shows it, with both relationships rendered by name rather than
-    # by uuid. The brand's id is in its link's href, so it is the cells' text
-    # that must not carry it.
+    # The list shows both relationships by name, not by uuid. The brand's id is
+    # in its link's href, so only the cells' text is checked.
     {:ok, view, html} = conn |> log_in(editor) |> live(~p"/products")
     assert html =~ "Four-season tent"
     assert html =~ brand.name
@@ -96,13 +91,13 @@ defmodule ExampleWeb.QuickViewScenarioTest do
     assert has_element?(view, "header", "Created by #{editor.name}")
 
     # `:reprice` is offered because the resource defines it and the policy
-    # allows it — nothing in `ExampleWeb.ProductLive.Quick` mentions it.
+    # allows it. Nothing in `ExampleWeb.ProductLive.Quick` mentions it.
     view |> element("a", "Reprice") |> render_click()
 
     {:ok, reprice_view, html} = conn |> log_in(admin) |> live(~p"/products/#{created.id}/reprice")
 
     # `accept []` on the action, so the form offers the argument and nothing
-    # else — a reprice form is not an edit form.
+    # else. A reprice form is not an edit form.
     assert html =~ "form[price]"
     refute html =~ "form[sku]"
 
@@ -126,9 +121,8 @@ defmodule ExampleWeb.QuickViewScenarioTest do
 
     {:ok, view, html} = conn |> log_in(viewer) |> live(~p"/products/#{created.id}")
 
-    # Asserted against the controls rather than the text: "Updated At" is a
-    # field label on this very page, so a bare `refute html =~ "Update"` would
-    # pass for the wrong reason on any page that renders one.
+    # Asserted on the controls, not the text: "Updated At" is a field label on
+    # this page, so `refute html =~ "Update"` would be wrong.
     assert html =~ "Four-season tent"
     refute has_element?(view, "a", "Reprice")
     refute has_element?(view, "button", "Update")
@@ -141,8 +135,8 @@ defmodule ExampleWeb.QuickViewScenarioTest do
     assert html =~ "Forbidden"
     refute has_element?(view, "form")
 
-    # And a route the role does not hold at all is a 403 rather than an empty
-    # page, however they arrive at it.
+    # A route the role does not hold at all is a 403, not an empty page, however
+    # they arrive at it.
     assert_raise AshQuick.LiveView.RouteGate.NotAllowedError, fn ->
       conn |> log_in(viewer) |> live(~p"/users")
     end

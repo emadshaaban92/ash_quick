@@ -36,9 +36,9 @@ defmodule Example.S3ServerTest do
   @bucket "ash-quick-s3"
   @secret String.duplicate("s3-proxy-secret-", 4)
 
-  # The characters a filename brings into a key that each layer encodes its
-  # own way: a space, `+` (which S3 once read as a space), parentheses, `&`,
-  # `=`, `;`, `,`, `'`, `!`, `~`, `*`, `%` and a non-ASCII letter.
+  # Characters in a filename that each layer encodes in its own way: a space,
+  # `+` (which S3 once read as a space), parentheses, `&`, `=`, `;`, `,`, `'`,
+  # `!`, `~`, `*`, `%` and a non-ASCII letter.
   @odd "a b+c (1) &=;,'!~*%25 ü.txt"
 
   setup_all do

@@ -35,9 +35,9 @@ defmodule ExampleWeb.SelectErrorsScenarioTest do
     for {field, message} <- @fields, do: assert(errors(view, field) == [message])
   end
 
-  # A cleared select posts the same blank as one never touched. What tells
-  # them apart is the change event the picker fires from the field's own
-  # hidden input, so each step here posts the `_target` the browser would.
+  # A cleared select posts the same blank as an untouched one. The change event
+  # the picker fires from the field's hidden input tells them apart, so each
+  # step here posts the `_target` the browser would.
   test "say what is missing once a pick is taken back, and keep saying it", %{conn: conn} do
     {:ok, view, _html} = live(conn, "/test/required_picks/create")
     owner = Ash.create!(RequiredAttachments, %{code: unique("R"), name: "Owner"})

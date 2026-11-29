@@ -60,9 +60,8 @@ defmodule Mix.Tasks.AshQuick.Gen.ResourceTest do
       assert notice(unadopted()) =~ "a reference to AshQuick.Test.Actor"
     end
 
-    # Add-if-absent: a resource that already declares the column keeps what it
-    # wrote, and reporting it would send someone looking for a migration that is
-    # not there.
+    # Added only if absent. A column the resource already declares is not
+    # reported, because there is no migration to look for.
     test "leaves out a column the resource already declares" do
       notice = notice(named())
 
@@ -79,9 +78,8 @@ defmodule Mix.Tasks.AshQuick.Gen.ResourceTest do
     end
   end
 
-  # The extension refuses to compile a resource it cannot name a record by, and
-  # that error arrives on the next `mix compile` rather than here — so it is
-  # said here.
+  # The extension refuses to compile a resource without a label, and that error
+  # only shows on the next `mix compile`. So it is said here.
   describe "the display label" do
     test "is asked for when the resource has neither :name nor :display_name" do
       assert_has_warning(unadopted(), &(&1 =~ "no field to name a record by"))

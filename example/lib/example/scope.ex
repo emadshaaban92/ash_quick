@@ -62,12 +62,11 @@ defmodule Example.Scope do
       real_user: real_user,
       impersonating_mode: impersonating_mode,
       ip: Keyword.get(opts, :ip),
-      # The tab's, not the actor's: an admin standing in for a shopkeeper in
-      # another country still reads the clock on their own wall.
+      # The tab's zone, not the actor's: an admin impersonating a shopkeeper in
+      # another country still sees their own local time.
       timezone: Keyword.get(opts, :timezone),
-      # Both read off whoever the tab is *acting as*, not whoever is at it. An
-      # admin standing in for a shopkeeper sees that shop's catalogue in that
-      # shopkeeper's language, which is the point of standing in for them.
+      # Both come from the user the tab is acting as. An admin impersonating a
+      # shopkeeper sees that shop's catalogue in that shopkeeper's language.
       locale: locale(current_user),
       tenant: tenant(current_user)
     }

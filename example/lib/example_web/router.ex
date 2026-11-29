@@ -1,15 +1,13 @@
 defmodule ExampleWeb.Router do
   use ExampleWeb, :router
 
-  # `quick_view/3` comes from here. The macro writes each view's base path into
-  # the route metadata, which is where the view reads it back at request time —
-  # so a path is stated once and cannot drift from its module.
+  # For `quick_view/3`. The macro writes each view's base path into the route
+  # metadata, where the view reads it at request time.
   import AshQuick.LiveView.Router
   import ExampleWeb.UserAuth
 
-  # Ahead of every other mount stage in the test build, so a browser test's
-  # LiveView reads inside the test's database transaction. See
-  # `ExampleWeb.SqlSandbox`.
+  # First mount stage in the test build, so a browser test's LiveView reads
+  # inside the test's database transaction. See `ExampleWeb.SqlSandbox`.
   @sandbox if Application.compile_env(:example, :sql_sandbox),
              do: [ExampleWeb.SqlSandbox],
              else: []
@@ -32,9 +30,9 @@ defmodule ExampleWeb.Router do
   scope "/", ExampleWeb do
     pipe_through :browser
 
-    # No token can resolve without a session, but AshQuick's mount stage is
-    # still here for the address it reads: `:assign_scope` builds the same scope
-    # on both sides of the sign-in page.
+    # No token resolves without a session, but AshQuick's mount still runs here
+    # to read the address. `:assign_scope` builds the same scope on both sides
+    # of the sign-in page.
     live_session :no_user,
       layout: {ExampleWeb.Layouts, :app},
       on_mount:
@@ -56,7 +54,7 @@ defmodule ExampleWeb.Router do
     pipe_through [:browser, :user_required]
 
     # AshQuick's mount goes first: it resolves the tab's impersonation and reads
-    # the connection's address, and `:assign_scope` is what consumes both.
+    # the connection's address, and `:assign_scope` uses both.
     live_session :authenticated,
       layout: {ExampleWeb.Layouts, :app},
       on_mount:
@@ -75,7 +73,7 @@ defmodule ExampleWeb.Router do
       quick_view "/categories", CategoryLive.Quick
       quick_view "/products", ProductLive.Quick
 
-      # Written only by `Product.reprice`, so there is no create form to offer.
+      # Only `Product.reprice` writes these, so there is no create form.
       quick_view "/price_changes", PriceChangeLive.Quick, except: [:create]
 
       quick_view "/users", UserLive.Quick
@@ -84,33 +82,29 @@ defmodule ExampleWeb.Router do
       quick_view "/audit_logs", AuditLogLive.Quick, only: [:index, :show]
       quick_view "/file_objects", FileObjectLive.Quick, only: [:index, :show]
 
-      # The library's own page over `AshQuick.BrowserSessionPresence`. It
-      # belongs to AshQuick, so it needs its own scope — the enclosing one
-      # prefixes `ExampleWeb.` onto every module it is handed.
+      # AshQuick's own page over `AshQuick.BrowserSessionPresence`. It needs its
+      # own scope, because the outer one prefixes `ExampleWeb.` to every module.
       scope "/", alias: false do
         live "/browser_sessions", AshQuick.LiveView.BrowserSessionsLive, :index
       end
     end
   end
 
-  # Pages over resources that exist only in the test build (`test/support`),
-  # for the cases no resource in this application can show. Behind the same
-  # session and sign-in as every other page, but no role is granted them: the
-  # access gate would refuse each one, so they skip it — and nobody's nav or
-  # grid offers them.
+  # Pages over resources that only exist in the test build (`test/support`).
+  # They are behind the same session and sign-in as every other page. No role is
+  # granted them, so they skip the access gate, and no nav or grid offers them.
   if Application.compile_env(:example, :test_routes) do
-    # Where `AshQuick.Storage.Local` serves its objects, for the cases that
-    # swap `:storage` to it (`config/test.exs` sets its `:at`). Outside every
-    # pipeline: a link's token is what opens a private object, not the session.
-    # And where `AshQuick.Storage.S3.Proxy` serves its objects, for the cases
-    # that swap `:storage` to that.
+    # Where `AshQuick.Storage.Local` and `AshQuick.Storage.S3.Proxy` serve their
+    # objects, for the tests that swap `:storage` (`config/test.exs` sets
+    # `:at`). Outside every pipeline: a link's token opens a private object, not
+    # the session.
     scope "/test", alias: false do
       forward "/files", AshQuick.Storage.Local.Plug
       forward "/proxied_files", AshQuick.Storage.S3.Proxy.Plug
     end
 
-    # The picker on its own, under a policy that allows no inline script or
-    # style. Its page reads no record, so it needs no sign-in.
+    # The picker alone, under a policy that allows no inline script or style.
+    # Its page reads no record, so it needs no sign-in.
     scope "/test", alias: false do
       pipe_through [:browser, ExampleWeb.StrictCsp]
 

@@ -44,10 +44,9 @@ defmodule ExampleWeb.FeatureCase do
       import ExampleWeb.Sessions
       import PhoenixTest
 
-      # For the boundary tests `unwrap/2` hands back a LiveView to, and for the
-      # `live/2` mount a test asserts raises before any page exists. `live/2`
-      # expands to a `get/2` in the caller, which is why `Phoenix.ConnTest`
-      # comes with it.
+      # For the boundary tests that `unwrap/2` gives a LiveView to, and for a
+      # `live/2` mount a test expects to raise. `live/2` expands to a `get/2` in
+      # the caller, so `Phoenix.ConnTest` is imported too.
       import Phoenix.ConnTest, only: [build_conn: 0, get: 2]
 
       import Phoenix.LiveViewTest, except: [open_browser: 1, open_browser: 2]

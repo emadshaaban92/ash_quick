@@ -233,12 +233,11 @@ defmodule ExampleWeb.FormRowsWalkTest do
     findings
   end
 
-  # Two gaps are known. A list the page emptied posts nothing, so its stored
-  # rows come back. And rows that post no primary key (an embed without
-  # one) are matched by their place, so once a stored one was removed the
-  # rows after it take the stored rows above them. Both are recorded with
-  # their right outcome as skipped tests under "after a reconnect" in
-  # `nested_form_state_scenario_test.exs`.
+  # Two known gaps. A list the page emptied posts nothing, so its stored rows
+  # come back. And rows that post no primary key (an embed without one) are
+  # matched by position, so after a stored one was removed the rows after it
+  # take the stored rows above them. Both are recorded as skipped tests under
+  # "after a reconnect" in `nested_form_state_scenario_test.exs`.
   defp recovery(conn, path, held, history, keyless?) do
     {:ok, fresh, _html} = live(conn, path)
 

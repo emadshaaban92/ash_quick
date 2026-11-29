@@ -36,9 +36,8 @@ defmodule AshQuick.AuditTest do
 
   describe "a store that refuses the batch" do
     setup do
-      # The store is read per write rather than baked into the resource, so
-      # swapping the application environment is enough to point it at one that
-      # refuses.
+      # The store is read on every write, so changing the application
+      # environment is enough to point at one that refuses.
       previous = Application.get_env(:ash_quick, :audit_resource)
       Application.put_env(:ash_quick, :audit_resource, AshQuick.AuditTest.RefusingStore)
       on_exit(fn -> Application.put_env(:ash_quick, :audit_resource, previous) end)
@@ -49,8 +48,8 @@ defmodule AshQuick.AuditTest do
     test "fails the write, naming the resource and itself", %{admin: admin} do
       code = unique("B")
 
-      # Ash wraps what a hook raises, which is what carries the reason out to
-      # the caller — the entry could not be written, so neither could the brand.
+      # Ash wraps what a hook raises, so the reason reaches the caller: the
+      # entry could not be written, so the brand was not written either.
       error =
         assert_raise Ash.Error.Unknown, fn ->
           Brand.create!(%{code: code, name: unique("Brand ")}, actor: admin, authorize?: false)
@@ -63,19 +62,18 @@ defmodule AshQuick.AuditTest do
       assert message =~ inspect(Brand)
       assert message =~ inspect(AshQuick.AuditTest.RefusingStore)
 
-      # The store's own reason, rather than a MatchError on the bulk result.
+      # The store's own reason, not a MatchError on the bulk result.
       assert message =~ "audit store unreachable"
 
-      # The brand was inserted and then rolled back with the refused entry, so
-      # nothing is there — the property a non-transactional store cannot show.
+      # The brand was inserted, then rolled back with the refused entry, so
+      # nothing is there. A store outside the transaction could not show this.
       assert [] = Brand |> Ash.Query.filter(code == ^code) |> Ash.read!(authorize?: false)
     end
   end
 
   describe "a write with no actor" do
-    # A background job: no scope, no conn, no LiveView — nothing but the write.
-    # A user stamps no `updated_by`, so the write is not refused for wanting an
-    # actor before the audit change ever sees it.
+    # A background job: no scope, no conn, no LiveView. A user stamps no
+    # `updated_by`, so the write is not refused for lacking an actor.
     test "is recorded with a NULL actor, and the write goes through", %{admin: admin} do
       updated =
         admin
@@ -117,16 +115,16 @@ defmodule AshQuick.AuditTest do
 
       assert [_created, entry] = entries(brand)
 
-      # JSONB, so the keys come back as strings — the same map a host's
-      # `/audit_logs` renders.
+      # JSONB, so the keys come back as strings. A host's `/audit_logs` page
+      # renders the same map.
       assert entry.changes["name"] == %{"from" => brand.name, "to" => "Renamed"}
 
       # The code was submitted unchanged, as an edit form submits every field
       # the person did not touch, and says nothing here.
       refute Map.has_key?(entry.changes, "code")
 
-      # The optimistic lock is an attribute the write changed like any other,
-      # and the entry says so rather than pretending it did not.
+      # The optimistic lock is an attribute the write changed like any other, so
+      # the entry records it.
       assert entry.changes["version"] == %{"from" => 1, "to" => 2}
     end
 
@@ -137,8 +135,8 @@ defmodule AshQuick.AuditTest do
 
       assert [_created, entry] = entries(brand)
 
-      # A destroy sets nothing, so the entry is every attribute rather than the
-      # ones some action named.
+      # A destroy sets nothing, so the entry holds every attribute, not only the
+      # ones an action named.
       assert entry.changes["code"] == %{"from" => brand.code}
       assert entry.changes["name"] == %{"from" => brand.name}
       assert entry.changes["id"] == %{"from" => brand.id}
@@ -164,9 +162,8 @@ defmodule AshQuick.AuditTest do
       # claim from not knowing what it was called.
       assert entry.changes["name"] == %{"from_unknown" => true, "to" => "Renamed"}
 
-      # And it is per key rather than per row: `version` is selected whatever
-      # the query asked for, because the optimistic lock needs it, so its
-      # previous value is known on the same write.
+      # `version` is always selected, because the optimistic lock needs it, so
+      # its previous value is known on the same write.
       assert entry.changes["version"] == %{"from" => 1, "to" => 2}
     end
 
@@ -198,8 +195,8 @@ defmodule AshQuick.AuditTest do
 
       assert [_created, _imaged, entry] = entries(product)
 
-      # Dumped the way the column would hold them, applied identically to both
-      # sides — not `inspect/1` of a `Money` struct, and not the struct itself.
+      # Dumped the way the column holds them, the same on both sides: not
+      # `inspect/1` of a `Money` struct, and not the struct itself.
       assert %{"from" => from_price, "to" => to_price} = entry.changes["price"]
       assert from_price == dumped(product.price)
       assert to_price == dumped(Money.new(:USD, "12.50"))
@@ -212,9 +209,9 @@ defmodule AshQuick.AuditTest do
     end
   end
 
-  # `FileObject` is audited and unversioned, and its pipeline updates keep
-  # Ash's default `require_atomic? true` — so on Postgres they run as one
-  # `UPDATE ... RETURNING`, and the entry is built from what that returned.
+  # `FileObject` is audited and unversioned, and its updates keep Ash's default
+  # `require_atomic? true`. On Postgres they run as one `UPDATE ... RETURNING`,
+  # and the entry is built from the returned row.
   describe "an atomic write" do
     test "an update records what changed, read off the row it returned", %{admin: admin} do
       assert Ash.Resource.Info.action(FileObject, :release).require_atomic?
@@ -231,9 +228,8 @@ defmodule AshQuick.AuditTest do
       assert entry.attributes["state"] == "ready"
       assert entry.changes["state"] == %{"from" => "processing", "to" => "ready"}
 
-      # On this path `updated_at` is an expression the data layer evaluates.
-      # The in-memory path records it as a value, and so does this one, read
-      # off the row the update returned.
+      # On this path `updated_at` is an expression the data layer evaluates. The
+      # entry records it as a value, read from the returned row.
       assert entry.attributes["updated_at"] == DateTime.to_iso8601(released.updated_at)
     end
 
@@ -256,9 +252,8 @@ defmodule AshQuick.AuditTest do
 
       assert [_created, bumped, measured, named] = entries(tally)
 
-      # By the time the entry is written Ash has wrapped each of these in a
-      # required check and a check for `min: 0`, and the string in a trim and a
-      # check for an empty result. The entry keeps them as written.
+      # By the time the entry is written, Ash has wrapped each expression in
+      # constraint checks. The entry keeps them as written.
       assert bumped.changes["byte_size"] == %{"from" => 0, "to" => 1, "expr" => "byte_size + 1"}
 
       assert measured.changes["byte_size"] == %{
@@ -273,8 +268,8 @@ defmodule AshQuick.AuditTest do
                "expr" => ~s(key <> ".pdf")
              }
 
-      # `updated_at` is an expression on this path too — `now()` when anything
-      # changed — and a value on the other, so it keeps none.
+      # `updated_at` is an expression on this path too (`now()` when anything
+      # changed) and a value on the other, so it keeps none.
       refute Map.has_key?(bumped.changes["updated_at"], "expr")
     end
 
