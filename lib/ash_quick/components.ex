@@ -1,41 +1,39 @@
 defmodule AshQuick.Components do
   @moduledoc """
-  Core UI components used by AshQuick views.
+  The UI components AshQuick pages are built from.
 
-  These are self-contained versions of the standard Phoenix CoreComponents
-  that AshQuick needs. They use DaisyUI component classes for styling.
+  They are AshQuick's own copies of the standard Phoenix CoreComponents, and
+  a few more. They are styled with daisyUI classes.
 
-  ## Components provided
+  ## Components
 
-  * `icon/1` — Heroicon via CSS class
-  * `attachment_img/1` — Attachment image, or a placeholder while the host
-    is still holding the object
-  * `attachment_viewer/1` — Images at full size, stepped through in a dialog
-  * `attachment_row/1` — One stored attachment: a preview, its name, and a ✕
-  * `attachment_dropzone/1` — A drop zone over an upload, with the files on
-    their way in
-  * `label/1` — Form label
-  * `error/1` — Error message
-  * `button/1` — Button
-  * `header/1` — Page header with title and actions
-  * `simple_form/1` — Form wrapper with submit button
-  * `input/1` — Form input (text, checkbox, select, textarea, etc.)
-  * `zoned_datetime_input/1` — A timestamp input beside the zone it is typed in
+    * `icon/1` — a Heroicon
+    * `nav_icon/1` — the icon of an `AshQuick.Nav` entry or group
+    * `attachment_img/1` — an attachment's image, or a placeholder while the
+      host is still holding the object
+    * `attachment_viewer/1` — images at full size, in a dialog that steps
+      through them
+    * `attachment_row/1` — one stored attachment: a preview, its name and a ✕
+    * `attachment_dropzone/1` — a drop zone over an upload, with the files
+      being uploaded
+    * `label/1` — a form label
+    * `error/1` — an error message
+    * `button/1` — a button
+    * `header/1` — a page header with a title and actions
+    * `simple_form/1` — a form with a submit button
+    * `input/1` — a form input (text, checkbox, select, textarea and more)
+    * `zoned_datetime_input/1` — a timestamp input beside the zone it is
+      typed in
 
-  ## Error translation
+  `translate_error/1` turns an error tuple into text.
 
-  * `translate_error/1` — Translates changeset error tuples to strings.
-    By default does simple string interpolation. Configure a custom
-    translator via `:error_translator` in the AshQuick config if you
-    need i18n support.
+  ## Every QuickView imports this module
 
-  ## Every public function here is imported into every QuickView
-
-  `use AshQuick.LiveView.QuickView` imports this module whole. A host
-  QuickView with a local function of the same name and arity as a public one
-  here fails to compile once it calls it unqualified, so adding a public
-  function is a potentially breaking change for hosts. Helpers that are not
-  components go in a module QuickView does not import, such as
+  `use AshQuick.LiveView.QuickView` imports every public function here. A
+  host QuickView that has its own function with the same name and arity as
+  one here does not compile once it calls it without the module name. So a
+  new public function here can break hosts. Helpers that are not components
+  go in a module QuickView does not import, such as
   `AshQuick.LiveView.FieldErrors`.
   """
   use Phoenix.Component
@@ -65,14 +63,12 @@ defmodule AshQuick.Components do
   @doc """
   Renders an icon declared on an `AshQuick.Nav` entry or group.
 
-  A string is a heroicon class; `{module, function}` and a one-argument
-  function are function components, called with the `:class` this rendering
-  wants and free to draw anything. Nothing is rendered for an icon that is
-  not there — a group heading without one is a heading, not a gap.
+  A string is a Heroicon class. `{module, function}` and a one-argument
+  function are function components. They are called with the `:class` given
+  here, and can draw anything. With no icon, nothing is rendered.
 
-  The class belongs to the caller rather than to the declaration, which is
-  what lets one icon serve a sidebar, a grid tile and a menu at three
-  different sizes.
+  The caller sets the class, not the nav entry. So one icon can be drawn at
+  different sizes in a sidebar, a grid tile and a menu.
   """
   attr :icon, :any, default: nil
   attr :class, :string, default: nil
@@ -98,38 +94,33 @@ defmodule AshQuick.Components do
   ## Attachments
 
   @doc """
-  Renders an attachment as an `<img>`, or a placeholder in its place when the
-  host is not serving that object yet.
+  Renders an attachment as an `<img>`, or as a placeholder when the host is
+  not serving the object yet.
 
-  An object the host has taken custody of has no bytes at its serving key until
-  it releases it, so pointing an `<img>` at one would render as broken.
-  `AshQuick.Storage.url_for/2` says which case this is; the placeholder inherits
-  `class` so the surrounding layout does not shift.
+  While the host holds an object, there are no bytes at its serving key, so
+  an `<img>` pointed at it would show as broken. `AshQuick.Storage.url_for/2`
+  tells the two cases apart. The placeholder takes the same `class`, so the
+  layout around it does not move.
 
-  Pass `states` — one `AshQuick.Storage.states_for/2` call for the whole page,
-  with the page's `scope:` — wherever more than one attachment is rendered.
-  The scope is what lets the host read states as the person viewing; see
-  `c:AshQuick.Storage.object_states/2`.
+  Where a page renders more than one attachment, pass `states`: the result
+  of one `AshQuick.Storage.states_for/2` call for the whole page, made with
+  the page's `scope:`. The scope lets the host read the states as the person
+  viewing the page. See `c:AshQuick.Storage.object_states/2`.
 
   ## The processing placeholder names its object
 
-  Nothing is scanned when it is picked: the host takes custody, the bytes go to
-  a holding area, and the work is enqueued only once a save references the key.
-  So between picking a file and saving the form there is nothing to serve, and
-  this renders "Processing" over an object that will not resolve however long
-  the page waits — the browser that read the file is the only party that can
-  see it.
+  A file a host holds is not served between the moment it is picked and the
+  moment the form is saved. In that time this renders "Processing", and
+  waiting does not change it. Only the browser that read the file has it.
 
-  So the placeholder carries `data-attachment-key`, and a host may show that
-  browser its own copy underneath. Just a name: nothing here reads it, no id is
-  taken, and a page with no local file for the key renders exactly as it would
-  have. This host does it from `assets/js/local_previews.js`.
+  So the placeholder carries `data-attachment-key`, and a host can use it to
+  show that browser its own local copy. Nothing in AshQuick reads the
+  attribute.
 
-  Beside it, `data-attachment-placeholder-class` names the classes that make it
-  *look* like a placeholder, which a host putting an image in its place has to
-  take back off. Stating them is what keeps the two in step: a host that kept
-  its own copy would leave the grey behind the picture the day this markup
-  changed, and nothing would say so.
+  The placeholder also carries `data-attachment-placeholder-class`. It lists
+  the classes that make it look like a placeholder. A host that puts an
+  image in its place removes these classes, and so does not need its own
+  copy of the list.
 
   ## Examples
 
@@ -194,32 +185,33 @@ defmodule AshQuick.Components do
   defp processing_placeholder_class, do: "bg-base-200 text-base-content/50 text-xs"
 
   @doc """
-  Renders a set of attachments' images at full size, in a dialog that steps
-  through them.
+  Renders the images of a list of attachments at full size, in a dialog
+  that steps through them.
 
-  A thumbnail is too small to read a scanned paper or a photographed plate
-  from, so a preview elsewhere on the page opens this at its own image: any
-  element carrying `data-attachment-viewer` with this viewer's `id` and
-  `data-attachment-view` with the attachment's key. Pass the same `id` to
-  `AshQuick.LiveView.Components.FieldValue.attachment_preview/1` as `viewer`
-  and its image renders as such a button. The triggers can sit anywhere on the
+  A preview elsewhere on the page opens the dialog at its own image. Any
+  element can do this: give it `data-attachment-viewer` with this viewer's
+  `id`, and `data-attachment-view` with the attachment's key. Pass the same
+  `id` as `viewer` to
+  `AshQuick.LiveView.Components.FieldValue.attachment_preview/1`, and its
+  image is rendered as such a button. These elements can be anywhere on the
   page, so a host keeps its own layout around them.
 
-  Only an image that can be served gets a slide: one the host is still
-  holding, one it refused, a video or a document has nothing to show here,
-  and its preview opens nothing. With no such image the dialog is not
-  rendered at all.
+  Only an image that can be served gets a slide. An image the host is still
+  holding or has refused, a video and a document get none, and their
+  previews open nothing. With no image to show, the dialog is not rendered.
 
-  Previous and next wrap around, as do the arrow keys, which follow the page's
-  reading direction; a slide swipes too. Each slide links its image in a new
-  tab, for the original resolution. The dialog is opened in the browser, so a
-  re-render keeps it open on the image it showed, wherever that slide moved.
-  It closes without a form, so it can sit inside the host's own.
+  Previous and next wrap around. So do the arrow keys, which follow the
+  page's reading direction. A slide can also be swiped. Each slide has a
+  link that opens its image in a new tab, at its original size. The dialog
+  is opened in the browser, so a re-render keeps it open on the same image,
+  even if that slide moved. It closes without a form, so it can be placed
+  inside a form of the host.
 
-  A slide's image is fetched when it is first shown, from the URL signed when
-  the page rendered: on a page left open past the signature's lifetime, a
-  slide not yet seen fails to load, as its Open link and every other signed
-  link on the page do, until the page renders again.
+  A slide's image is fetched when the slide is first shown, from the URL
+  signed when the page rendered. On a page left open after the signature
+  ends, a slide not yet seen does not load until the page renders again.
+  The same is true of its Open link and every other signed link on the
+  page.
 
   ## Examples
 
@@ -232,8 +224,8 @@ defmodule AshQuick.Components do
         viewer="scans-viewer"
       />
 
-  The `caption` slot is handed each attachment, for a host with more to say
-  about it than its file name:
+  The `caption` slot gets each attachment. Use it to show more than the
+  file name:
 
       <.attachment_viewer id="scans-viewer" values={@scans} states={@states}>
         <:caption :let={scan}>{scan.original_filename}, uploaded by {uploader(scan)}</:caption>
@@ -413,15 +405,16 @@ defmodule AshQuick.Components do
   @doc """
   Renders one stored attachment as a row: a preview, its file name, and a ✕.
 
-  The preview is `AshQuick.LiveView.Components.FieldValue`'s, so an image is a
-  thumbnail, a video a player, a document a link, and an object the host is
-  still holding its placeholder. The ✕ renders only when `on_remove` is given,
-  and does whatever that command says: the default form widget pushes
-  `"remove-attachment"` with the field and the row's position, which an AshQuick
-  form handles by dropping that position from the list it holds.
+  The preview comes from `AshQuick.LiveView.Components.FieldValue`: an image
+  is a thumbnail, a video is a player, a document is a link, and an object
+  the host is still holding is its placeholder. The ✕ is rendered only when
+  `on_remove` is given, and runs that command. The default form widget
+  pushes `"remove-attachment"` with the field and the row's position, and an
+  AshQuick form then removes that position from its list.
 
-  A host that wants more on each row (alt text, a featured flag, reordering)
-  keeps its own row and reuses `attachment_dropzone/1` beside it.
+  A host that wants more on each row (alt text, a featured flag,
+  reordering) writes its own row, and can still use `attachment_dropzone/1`
+  beside it.
 
   Render rows inside a `<ul>`.
 
@@ -471,29 +464,28 @@ defmodule AshQuick.Components do
   end
 
   @doc """
-  Renders a drop zone over an upload, and the files on their way in through it.
+  Renders a drop zone over an upload, and the files being uploaded through
+  it.
 
-  The zone is a `<label>` around a visually hidden `live_file_input/1`: the
-  input stays in the page because the upload is addressed through it, and the
-  label is what a click, a tap or the keyboard reaches. The label's `for` is the
-  upload's ref, because `live_file_input/1` always renders the ref as the
-  input's id (LiveView's upload hook finds the input by it); a label whose
-  `for` names any other id activates nothing. So the zone takes no `id`.
+  The zone is a `<label>` around a visually hidden `live_file_input/1`. A
+  click, a tap or the keyboard reaches the label. The label's `for` is the
+  upload's ref, because `live_file_input/1` always uses the ref as the
+  input's id. A label whose `for` names another id opens nothing. So the
+  zone takes no `id`.
 
-  Put `phx-drop-target` on whatever should take a drop — the whole card,
-  usually:
+  Put `phx-drop-target` on the element that should take a drop. This is
+  usually the whole card:
 
       <section phx-drop-target={@uploads.documents.ref}>
         <ul>...</ul>
         <.attachment_dropzone upload={@uploads.documents} prompt="Add more documents" />
       </section>
 
-  Under the prompt it states the upload's own limits — how many files at once,
-  how large, which extensions — so the person learns them before a pick is
-  refused. Below it, each entry in flight: an icon for its kind, its name, its
-  progress, a ✕ that pushes `cancel_event` with `entry` (the upload's name)
-  and `ref`, and anything wrong with it. An AshQuick form handles
-  `"cancel-upload"` itself.
+  Under the prompt, the zone shows the upload's limits: how many files at
+  once, how large, and which extensions. Below that it lists each file
+  being uploaded: an icon for its kind, its name, its progress, its errors,
+  and a ✕. The ✕ pushes `cancel_event` with `entry` (the upload's name) and
+  `ref`. An AshQuick form handles `"cancel-upload"` itself.
   """
   attr :upload, Phoenix.LiveView.UploadConfig, required: true
   attr :prompt, :string, required: true, doc: "what the zone offers, e.g. \"Add more documents\""
@@ -637,7 +629,7 @@ defmodule AshQuick.Components do
   ## Header
 
   @doc """
-  Renders a header with title.
+  Renders a page header with a title, and optional subtitle and actions.
   """
   attr :class, :string, default: nil
 
@@ -779,16 +771,15 @@ defmodule AshQuick.Components do
   @doc """
   Renders an input with label and error messages.
 
-  A `Phoenix.HTML.FormField` may be passed as argument,
-  which is used to retrieve the input name, id, and values.
-  Otherwise all attributes may be passed explicitly.
+  Pass a `Phoenix.HTML.FormField` as `field`, and the input takes its name,
+  id and value from it. Or pass these attributes yourself.
 
   ## Types
 
-  This function accepts all HTML input types, considering that:
+  This function accepts every HTML input type. Also:
 
-    * You may also set `type="select"` to render a `<select>` tag
-    * `type="checkbox"` is used exclusively to render boolean values
+    * `type="select"` renders a `<select>` tag
+    * `type="checkbox"` is only for boolean values
 
   ## Examples
 
@@ -951,20 +942,20 @@ defmodule AshQuick.Components do
   @doc """
   A timestamp input that says which zone its time is typed in.
 
-  A `datetime-local` input names no zone, and Ash casts its bare value as UTC.
-  This draws one beside a zone picker, and posts neither: a hook composes the
-  two into the instant they mean, with its offset, in a hidden input under the
-  field's own name, which Ash casts as it casts any timestamp. So it drops into
-  any form, a custom template's or a page of the host's own, and the action
-  needs nothing of it.
+  A `datetime-local` input names no zone, and Ash casts its value as UTC.
+  This component draws one beside a zone picker. A JS hook joins the two
+  into one timestamp with its offset, in a hidden input that has the
+  field's own name. Ash casts it like any other timestamp. So the component
+  works in any form, including a custom template or a page of the host, and
+  the action needs no change.
 
-  The picker starts at `timezone`, the reader's
-  (`AshQuick.Scope.timezone(@scope)`), and offers the zones
+  The picker starts at `timezone`, which is normally the reader's zone
+  (`AshQuick.Scope.timezone(@scope)`). It offers the zones that
   `config :ash_quick, timezones:` allows (`AshQuick.Timezones.options/1`).
-  When that is one zone, as it is by default, there is nothing to pick and no
-  picker is drawn: the time is typed in that zone. The hidden input starts at
-  the held value to the microsecond, so a field nobody touches posts back
-  exactly what the record holds.
+  With only one zone, which is the default, no picker is drawn, and the
+  time is typed in that zone. The hidden input starts at the form's value,
+  to the microsecond. So a field nobody touches posts back exactly what the
+  record holds.
 
       <.zoned_datetime_input
         field={@form[:starts_at]}
@@ -972,10 +963,11 @@ defmodule AshQuick.Components do
         label="Starts at"
       />
 
-  The time and the zone post as `<field>__local` and `<field>__zone` beside
-  the field, which an Ash form leaves out of the action's input. A QuickView
-  reads them back to keep what was picked across a re-render, and marks the
-  field used when either changes (`AshQuick.LiveView.FieldErrors`).
+  The time and the zone are posted as `<field>__local` and `<field>__zone`
+  beside the field. An Ash form leaves these two out of the action's input.
+  A QuickView reads them to keep what was picked across a re-render, and
+  marks the field as used when one of them changes
+  (`AshQuick.LiveView.FieldErrors`).
   """
   attr :field, Phoenix.HTML.FormField, required: true
   attr :timezone, :string, required: true, doc: "the zone the picker starts at"
@@ -1155,12 +1147,16 @@ defmodule AshQuick.Components do
   ## Error translation
 
   @doc """
-  Translates an error message tuple into a human-readable string.
+  Turns an error tuple into text.
 
-  By default, performs simple string interpolation (e.g. `{"should be at least %{count} characters", [count: 3]}`
-  becomes `"should be at least 3 characters"`).
+  With no translator configured, it puts the values into the message:
 
-  For i18n support, configure a custom error translator:
+      iex> AshQuick.Components.translate_error(
+      ...>   {"should be at least %{count} characters", [count: 3]}
+      ...> )
+      "should be at least 3 characters"
+
+  To translate messages, configure an error translator:
 
       config :ash_quick,
         error_translator: {MyAppWeb.CoreComponents, :translate_error}

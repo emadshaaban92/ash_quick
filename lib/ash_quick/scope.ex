@@ -1,14 +1,12 @@
 defmodule AshQuick.Scope do
   @moduledoc """
-  The actor-provenance contract: who really did this, and where from.
+  The contract for a host's scope: who really did this, and from where.
 
-  `Ash.Scope.ToOpts` answers *which actor* an action runs as. It has nothing to
-  say about the human behind that actor when someone is impersonating, the IP
-  the request arrived on, or the actor's own timezone and locale. AshQuick
-  needs all four — audit records the first two on every row, and an
-  impersonation banner and a localised UI need the rest — so it declares them
-  itself, additively, and generates the wiring rather than documenting a
-  convention and hoping.
+  `Ash.Scope.ToOpts` says which actor an action runs as. It does not say
+  who the person behind that actor is during an impersonation, which IP the
+  request came from, or the actor's timezone and locale. AshQuick needs all
+  four. Audit records the first two on every row, and the impersonation
+  banner and the translated UI need the rest.
 
       defmodule MyApp.Scope do
         use AshQuick.Scope,
@@ -20,64 +18,57 @@ defmodule AshQuick.Scope do
         defstruct [:current_user, :current_tenant, :real_user, :ip, :theme]
       end
 
-  That generates the `Ash.Scope.ToOpts` implementation *and*
-  `AshQuick.Scope.ToProvenance`, and it fails the compile if any name given
-  above is not a field of the struct below. The struct itself stays the host's:
-  AshQuick names a floor of fields it can read, and `:theme` above is none of
-  its business.
+  This generates the `Ash.Scope.ToOpts` implementation and the
+  `AshQuick.Scope.ToProvenance` one. The module does not compile if a name
+  given to `use` is not a field of the struct. The struct is the host's
+  own, and can have other fields, such as `:theme` above.
 
   ## Options
 
   Each option names a **struct field**, not a value.
 
     * `:actor` — required. The actor `Ash.Scope.ToOpts.get_actor/1` returns.
-    * `:tenant` — the tenant. Omit it in a single-tenant application.
-    * `:real_actor` — the human behind the actor. **Defaults to the actor
-      field.** A host with no impersonation is not a special case: the two are
-      simply always equal, and the audit column is ready for the day they are
-      not.
-    * `:impersonating?` — a boolean field saying an impersonation is in
-      progress. Omitted, it is derived by comparing the actor with the real
-      actor.
-    * `:ip` — the address the request came from. Omitted, provenance carries
-      `nil` — correct for a scope built off a request, which has no IP.
-    * `:timezone` — the reader's zone, whichever the host decides on: one kept
-      on the user, one for the organisation, or the one their browser reports.
-      Read through `timezone/1`; omitted, or not one
+    * `:tenant` — the tenant. Leave it out in a single-tenant app.
+    * `:real_actor` — the person behind the actor. **Defaults to the actor
+      field.** In a host with no impersonation the two are always equal.
+    * `:impersonating?` — a boolean field that says an impersonation is in
+      progress. Without it, the answer comes from comparing the actor with
+      the real actor.
+    * `:ip` — the address the request came from. Without it, the IP is
+      `nil`, which is right for a scope built outside a request.
+    * `:timezone` — the reader's zone. The host decides where it comes
+      from: the user, the organisation, or the browser. Read it with
+      `timezone/1`. When it is left out, or is not a zone
       `config :ash_quick, timezones:` allows, `AshQuick.Config.timezone/0`
-      applies. A QuickView shows timestamps in it, and a form's timestamp
-      input starts at it as the zone a typed time is in.
-    * `:locale` — the actor's own, read through `locale/1`. Omitted,
-      `AshQuick.Config.locale/0` applies. An export, written in a task of its
-      own, is in it; a page is in the locale of the host's Gettext backend.
+      is used. A QuickView shows timestamps in this zone, and a form's
+      timestamp input starts with it as the zone the time is typed in.
+    * `:locale` — the actor's locale. Read it with `locale/1`. When it is
+      left out, `AshQuick.Config.locale/0` is used. An export is written in
+      a task of its own, and uses this locale. A page uses the locale of
+      the host's Gettext backend.
 
-  ## Why a macro over a protocol
+  ## Why a macro and a protocol
 
-  A behaviour would need configuration naming the one module to call, which
-  breaks the moment a host has more than one scope shape (web, job, API), and
-  it would sit crosswise to `Ash.Scope.ToOpts`, which is already a protocol. A
-  bare protocol dispatches correctly but enforces nothing: a missing `defimpl`
-  first shows up as a `Protocol.UndefinedError` inside audit, in production.
+  The protocol lets a host have more than one scope module (web, job,
+  API), like `Ash.Scope.ToOpts`. But a protocol alone checks nothing: a
+  missing `defimpl` would first show as a `Protocol.UndefinedError` inside
+  audit, in production. So the macro generates the implementations and
+  checks the fields at compile time.
 
-  So the protocol is the dispatch and the macro is the enforcement — the same
-  split `use Ash.Resource` already is. `contract_violations/1` describes a
-  scope that satisfies neither, for a host that wants to assert the contract
-  over its own scope modules in a test.
+  `contract_violations/1` lists what a scope module is missing. A host can
+  assert in a test that it is empty for each of its scope modules.
 
-  ## The context is the larger half
+  ## The action context
 
-  Exposing the real actor on the scope alone solves nothing, because the code
-  that needs it holds a changeset, not a scope. The generated `get_context/1`
-  therefore puts an `AshQuick.Scope.Provenance` struct into the action's
-  **shared** context under a library-owned key, and Ash carries shared context
-  down through nested and related actions. `provenance/1` reads it back off a
-  changeset, a query, or a hook's context — so the whole path, scope to context
-  to changeset to audit row, belongs to the library instead of being
-  reproduced from memory in each project.
+  Code that needs the real actor often has a changeset, not a scope. So the
+  generated `get_context/1` puts an `AshQuick.Scope.Provenance` struct into
+  the action's **shared** context, under AshQuick's own key. Ash passes
+  shared context down to nested and related actions. `provenance/1` reads
+  it back from a changeset, a query or a hook's context.
 
-  The generated `get_context/1` owns `shared.#{inspect(:ash_quick)}` and
-  nothing else, so a per-call `context: %{shared: %{...}}` deep-merges
-  alongside it as usual.
+  The generated `get_context/1` sets only `shared.#{inspect(:ash_quick)}`.
+  A `context: %{shared: %{...}}` given to a call is deep-merged beside it
+  as usual.
   """
 
   alias AshQuick.Scope.Provenance
@@ -207,15 +198,14 @@ defmodule AshQuick.Scope do
   The `AshQuick.Scope.Provenance` for a scope, a changeset, a query, an action
   input, or a hook's context.
 
-  Given a scope, it is read through `AshQuick.Scope.ToProvenance`. Given
-  anything carrying an action's context, it is read back out of the shared
-  context the generated `get_context/1` put it in.
+  For a scope, it is read through `AshQuick.Scope.ToProvenance`. For
+  anything that carries an action's context, it is read from the shared
+  context, where the generated `get_context/1` put it.
 
-  Never returns `nil`, and never raises on a subject that knows nothing about
-  the contract: a scope implementing only `Ash.Scope.ToOpts` yields its actor
-  as its own real actor, which is what a host without impersonation means
-  anyway. That is a documented default rather than a silent one — the columns
-  fill in correctly, and `contract_violations/1` is what reports the gap.
+  It never returns `nil`, and does not raise for a subject without the
+  contract. A scope that implements only `Ash.Scope.ToOpts` gives its actor
+  as its real actor, which is right for a host without impersonation.
+  `contract_violations/1` reports what such a scope is missing.
   """
   def provenance(subject) do
     case ToProvenance.impl_for(subject) do
@@ -250,7 +240,7 @@ defmodule AshQuick.Scope do
 
   @doc """
   The actor of a scope, a changeset, a query, an action input, or a hook's
-  context — `nil` when there is none.
+  context. `nil` when there is none.
   """
   # Ash implements `ToOpts` for scopes and hook contexts but not for these three
   # structs.
@@ -267,7 +257,7 @@ defmodule AshQuick.Scope do
 
   @doc """
   The tenant of a scope, a changeset, a query, an action input, or a hook's
-  context — `nil` when there is none.
+  context. `nil` when there is none.
   """
   def tenant(%Ash.Changeset{tenant: tenant}), do: tenant
   def tenant(%Ash.Query{tenant: tenant}), do: tenant
@@ -281,8 +271,8 @@ defmodule AshQuick.Scope do
   end
 
   @doc """
-  The human behind the actor. Equal to the actor unless an impersonation is in
-  progress.
+  The person behind the actor. It is the actor, unless an impersonation is
+  in progress.
   """
   def real_actor(subject), do: provenance(subject).real_actor
 
@@ -292,15 +282,16 @@ defmodule AshQuick.Scope do
   def impersonating?(subject), do: provenance(subject).impersonating?
 
   @doc """
-  The IP the request came from, or `nil` off a request.
+  The IP the request came from, or `nil` outside a request.
   """
   def ip(subject), do: provenance(subject).ip
 
   @doc """
-  The reader's timezone: the scope's, when `AshQuick.Timezones.allowed?/1`,
-  and `AshQuick.Config.timezone/0` otherwise. So a scope naming none, a zone
-  the time zone database cannot load (a browser reports whatever it says), or
-  one the configuration does not offer, reads as the configured zone.
+  The reader's timezone. It is the scope's zone when
+  `AshQuick.Timezones.allowed?/1` accepts it, and
+  `AshQuick.Config.timezone/0` otherwise. So the configured zone is used
+  when the scope names no zone, names one the time zone database cannot
+  load, or names one the configuration does not allow.
   """
   def timezone(subject) do
     zone = provenance(subject).timezone
@@ -308,19 +299,18 @@ defmodule AshQuick.Scope do
   end
 
   @doc """
-  The actor's locale, falling back to `AshQuick.Config.locale/0`.
+  The actor's locale, or `AshQuick.Config.locale/0` when the scope has none.
   """
   def locale(subject), do: provenance(subject).locale || AshQuick.Config.locale()
 
   @doc """
-  The ways `module` falls short of the provenance contract, as a list of
-  sentences — empty when it satisfies it.
+  What `module` is missing from the contract, as a list of sentences. The
+  list is empty when nothing is missing.
 
-  A scope that implements only `Ash.Scope.ToOpts` still *works* (see
-  `provenance/1`), so this is the thing that says the real actor and IP columns
-  are going to be the actor and `nil` forever rather than leaving that to be
-  discovered from the data. Nothing calls it on a host's behalf: assert it is
-  empty over each scope module in a test.
+  A scope that implements only `Ash.Scope.ToOpts` still works (see
+  `provenance/1`). But its real actor is always the actor, and its IP is
+  always `nil`. This function reports that. AshQuick never calls it: assert
+  in a test that it is empty for each scope module.
   """
   def contract_violations(module) when is_atom(module) do
     cond do

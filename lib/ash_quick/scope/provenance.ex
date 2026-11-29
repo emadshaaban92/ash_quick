@@ -1,26 +1,24 @@
 defmodule AshQuick.Scope.Provenance do
   @moduledoc """
-  What AshQuick knows about *who* is acting, beyond the actor Ash already
-  carries.
+  What AshQuick knows about who is acting, besides the actor Ash already
+  has.
 
-  One struct, produced from a scope by `AshQuick.Scope.provenance/1` and
-  carried into every action's shared context by the `get_context/1` that
-  `use AshQuick.Scope` generates. Audit reads it back off a changeset, an
-  impersonation banner reads it off the scope, and both get the same shape.
+  `AshQuick.Scope.provenance/1` builds this struct from a scope. The
+  `get_context/1` that `use AshQuick.Scope` generates puts it into the
+  shared context of every action. Audit reads it from a changeset, and the
+  impersonation banner reads it from the scope.
 
   ## Fields
 
-    * `:real_actor` — the human behind the actor. Equal to the actor unless
-      someone is impersonating, which is why it is never `nil` when the actor
-      isn't: a host with no impersonation has the two always equal rather than
-      one of them empty.
+    * `:real_actor` — the person behind the actor. It is the actor unless
+      someone is impersonating. So it is never `nil` when the actor is set.
     * `:impersonating?` — whether the two differ.
-    * `:ip` — where the request came from, or `nil` off a request (a job, a
-      console).
-    * `:timezone` / `:locale` — the actor's own, or `nil` to mean the host
-      states none and the application-wide `AshQuick.Config` values apply.
-      Read them through `AshQuick.Scope.timezone/1` and
-      `AshQuick.Scope.locale/1`, which apply that fallback.
+    * `:ip` — where the request came from, or `nil` outside a request (a
+      job, a console).
+    * `:timezone` and `:locale` — the actor's own. `nil` means the host
+      gives none, and the app-wide `AshQuick.Config` values are used. Read
+      them with `AshQuick.Scope.timezone/1` and `AshQuick.Scope.locale/1`,
+      which apply that default.
   """
 
   defstruct [:real_actor, :ip, :timezone, :locale, impersonating?: false]
@@ -29,13 +27,14 @@ defmodule AshQuick.Scope.Provenance do
   @context_key :ash_quick
 
   @doc """
-  The key under an action's shared context where the provenance is carried.
+  The key in an action's shared context that holds the provenance.
   """
   def context_key, do: @context_key
 
   @doc """
-  Reads a field of the provenance a scope left in `shared`, or `:error` when
-  the scope left none — the answer `AshQuick.Scope.ToProvenance` getters give.
+  Reads a field of the provenance that a scope put in `shared`. Returns
+  `:error` when the scope put none there, as the `AshQuick.Scope.ToProvenance`
+  functions do.
   """
   def fetch(%{@context_key => %__MODULE__{} = provenance}, field),
     do: Map.fetch(provenance, field)

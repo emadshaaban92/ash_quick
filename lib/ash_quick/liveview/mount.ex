@@ -1,11 +1,10 @@
 defmodule AshQuick.LiveView.Mount do
   @moduledoc """
-  What AshQuick establishes on every mount, before the host has a scope.
+  The `on_mount` stage that reads what only the connection knows: who the
+  tab is impersonating, and the address it came from.
 
-  A host's scope is built out of things only the connection knows: who this tab
-  is standing in for, and the address it came from. Neither can be worked out
-  from the session cookie, and both have to exist before `MyApp.Scope.new/1` is
-  called. This is the stage that puts them there.
+  The host needs both to build its scope, and the session cookie holds
+  neither. So this stage goes first:
 
       on_mount: [
         AshQuick.LiveView.Mount,
@@ -13,7 +12,7 @@ defmodule AshQuick.LiveView.Mount do
         {MyAppWeb.UserAuth, :require_user}
       ]
 
-  It goes first. Everything after it can read what it found:
+  The stages after it read what it found:
 
       scope =
         MyApp.Scope.new(
@@ -22,118 +21,112 @@ defmodule AshQuick.LiveView.Mount do
           ip: AshQuick.LiveView.Mount.ip(socket)
         )
 
-  The actor it reads is `socket.assigns.current_user` unless the host says
-  otherwise with `:actor_assign`; see `AshQuick.Config`. That assign is set by
-  whatever put the session on the socket, which is why this can run before the
-  host's own stages rather than after them.
+  The actor it reads is `socket.assigns.current_user`, unless the host
+  names another assign with `:actor_assign` (see `AshQuick.Config`). That
+  assign must already be set when this stage runs, by whatever put the
+  session on the socket.
 
   ## The browser session
 
-  A tab names itself in the LiveSocket connect params — an id it minted into
-  `sessionStorage` and replays on every connect — so a session only exists once
-  the client has connected. A disconnected render has no tab to speak of, which
-  is the same reason it is always the real actor.
+  A tab names itself in the LiveSocket connect params. It creates an id,
+  keeps it in `sessionStorage`, and sends it on every connect. So a session
+  exists only once the client has connected. A disconnected render has no
+  tab, and so it always runs as the real actor.
 
-  That id is the browser's to mint because the server cannot: a refresh or a
-  reconnect hands it a brand new process, with no way to tell that apart from a
-  second tab opening. See `AshQuick.BrowserSession`.
+  The browser creates the id because the server cannot. After a refresh or
+  a reconnect the server has a new process, and cannot tell it from a
+  second tab. See `AshQuick.BrowserSession`.
 
-  A tab whose client does not name itself still gets a session if it is
-  impersonating, identified by the token instead. That is what identified a tab
-  before tabs named themselves at all, so a host serving an older
-  `browser_session.js` keeps its kill switch and loses only the ordinary
-  sessions from its register, rather than losing both.
+  A tab whose client sends no id still gets a session if it is
+  impersonating. The session is then identified by the token. So a host
+  that serves an older `browser_session.js` keeps the way to end an
+  impersonation, and only its ordinary sessions are missing from the list
+  of live sessions.
 
   ## Impersonation
 
   A tab carries its impersonation in the same connect params
-  (`AshQuick.Impersonation.Token`). Resolving it does not make a different
-  session — it is a state the same tab is in, so the tab keeps its id and its
-  place in the register and gains whoever it is acting as.
+  (`AshQuick.Impersonation.Token`). A tab that impersonates is still the
+  same session: it keeps its id and its place in the list of live
+  sessions, and gains the actor it acts as.
 
-  A token this mount refuses, because it expired, was minted by somebody else,
-  was ended from the console, or was minted before its holder lost the
-  privilege, is cleared from the tab
-  so it stops being replayed. The tab is still itself and still registers as
-  itself. The policy is re-run on every mount rather than trusted from the
-  token, which is what makes a revoked privilege land on the next navigation.
+  This mount refuses a token that expired, that somebody else created, that
+  was ended from the console, or that was created before its holder lost
+  the right to impersonate. A refused token is cleared from the tab, so
+  the tab stops sending it. The tab is still registered as itself. The
+  policy is checked again on every mount, so a right that was taken away
+  stops working on the next navigation.
 
-  Two hooks go on:
+  The stage attaches two hooks:
 
-    * `handle_params` — registers the tab, then keeps its current path current.
-      Every signed-in tab gets this one.
+    * `handle_params` registers the tab, and then keeps its current path up
+      to date. Every signed-in tab gets this hook.
 
-    * `handle_info` — the receiving end of
-      `AshQuick.BrowserSessionPresence.revoke/1`, and of the token's own expiry.
-      Someone watching the live sessions ends one from another browser, or the
-      token reaches `:impersonation_max_age` while the tab is still connected,
-      and this sends the tab back to its page, whose mount no longer resolves
-      the token, so the tab is its real actor again whether or not its client
-      drops the token as asked. Only a tab standing in for somebody gets this
-      one: there is nothing to revoke on a tab that is only itself, and ending
-      a login is not an act this library performs.
+    * `handle_info` handles `AshQuick.BrowserSessionPresence.revoke/1` and
+      the end of the token's life. When someone ends the session from
+      another browser, or the token reaches `:impersonation_max_age` while
+      the tab is connected, this hook sends the tab back to its page. That
+      mount no longer accepts the token, so the tab is its real actor
+      again, even if its client keeps the token. Only a tab that
+      impersonates gets this hook. AshQuick does not end a login.
 
-  ## Why registering rides `handle_params`
+  ## Why the tab registers in `handle_params`
 
-  Because it is what makes the register worth reading. `handle_params` runs once
-  at mount and again on every navigation, so the same hook that registers the tab
-  reports where it has moved to — and `AshQuick.LiveView.BrowserSessionsLive`
-  answers "who is signed in, and what are they looking at" rather than just the
-  first half. That is the whole of its use: somebody rings up stuck on a page,
-  and the page they are stuck on is the thing nobody can describe down a phone.
+  `handle_params` runs once at mount and again on every navigation. So the
+  hook that registers the tab also reports where it moved to, and
+  `AshQuick.LiveView.BrowserSessionsLive` can show who is signed in and
+  which page each tab is on. This helps when a person asks for help with a
+  page they cannot describe.
 
-  What it reports is the whole path, query included, because that is where a
-  QuickView keeps the search, the filters and the record being edited.
+  The hook reports the whole path with its query, because a QuickView keeps
+  the search, the filters and the record being edited there.
 
-  It costs one `Phoenix.Presence` update per navigation, which is what broadcasts
-  the change to anybody watching.
+  It costs one `Phoenix.Presence` update for each navigation. The update is
+  what tells the people watching about the change.
 
-  **This records where signed-in tabs are, and who may read it is not this
-  stage's decision.** The register gates every row on the host's own
-  `:impersonate` policy — you may see where somebody is exactly when you could
-  stand in for them — so a host narrows what is observable by narrowing that,
-  not by narrowing this.
+  **This records where signed-in tabs are. Who may read it is not decided
+  here.** The list of live sessions checks the host's own `:impersonate`
+  policy for every row: you may see where somebody is exactly when you may
+  impersonate them. So to narrow what can be seen, narrow that policy.
 
-  A LiveView not mounted at the router has no `handle_params` at all — LiveView
-  refuses the hook outright rather than dropping it quietly — so such a mount
-  registers once, without a path, and reports nowhere rather than crashing.
+  A LiveView that is not mounted at the router has no `handle_params`, and
+  LiveView refuses the hook. Such a mount registers once, without a path.
 
   ## The IP
 
-  `connect_ip/1` is here because it shares the scope's deadline and comes off
-  the socket, not because it has anything to do with impersonation.
-
-  Where it reads the address from is `config :ash_quick, client_ip: ...`, read
-  at connect time, so `runtime.exs` may set it. The default, `:peer`, is the
-  address of whatever opened the connection. A header is believed only when
-  `:client_ip` names one:
+  `config :ash_quick, client_ip: ...` says where the address is read from.
+  It is read at connect time, so `runtime.exs` can set it. The default,
+  `:peer`, is the address of whatever opened the connection. A header is
+  used only when `:client_ip` names one:
 
       config :ash_quick, client_ip: {:header, "x-real-ip"}
 
-  **Name a header only when nothing but your proxy can reach the app.** Whoever
-  can reach the app can set the header to anything, and the address they chose
-  is then what their audit rows and browser sessions record. AshQuick takes the
-  last entry of the header's last occurrence and nothing more: it does not walk
-  a chain of proxies. Finding the client behind whatever sits in front of your
-  proxy (a WAF, a CDN) is the proxy's job, done in its own trusted-proxies
-  setting, and the header it sets should carry that one answer. Anything that
-  needs more than a header can name a `{module, function, args}` instead. See
-  `AshQuick.Config.client_ip/0` for the three forms.
+  **Name a header only when nothing but your proxy can reach the app.**
+  Anyone who can reach the app can set the header to any value, and that
+  value is then recorded in their audit rows and browser sessions.
 
-  A controller reads the same answer from its `Plug.Conn` with
-  `AshQuick.ClientIp.from_conn/1`. Build the controller scope from that rather
-  than from `conn.remote_ip`, or a host behind a proxy records the proxy's
-  address on every write a controller makes.
+  AshQuick takes the last entry of the header's last occurrence. It does
+  not follow a chain of proxies. Finding the client behind what is in front
+  of your proxy (a WAF, a CDN) is the proxy's job, in its own
+  trusted-proxies setting, and the header it sets should hold that one
+  answer. For anything a header cannot do, name a
+  `{module, function, args}`. See `AshQuick.Config.client_ip/0` for the
+  three forms.
 
-  It needs both keys on the endpoint:
+  A controller reads the same address from its `Plug.Conn` with
+  `AshQuick.ClientIp.from_conn/1`. Build the controller's scope from that,
+  not from `conn.remote_ip`. Otherwise a host behind a proxy records the
+  proxy's address on every write a controller makes.
+
+  The endpoint needs both keys:
 
       socket "/live", Phoenix.LiveView.Socket,
         websocket: [connect_info: [:peer_data, :x_headers, session: @session_options]]
 
-  A missing one is not an error anywhere. `connect_ip/1` answers `nil` and
-  every audited write quietly records no address, which is why
-  `connect_info_violations/1` exists for a test to assert on. See
-  `AshQuick.Scope.contract_violations/1`, which is there for the same reason, and
+  A missing key raises no error. `connect_ip/1` returns `nil`, and every
+  audited write records no address. So assert in a test that
+  `connect_info_violations/1` is empty. See also
+  `AshQuick.Scope.contract_violations/1`, and
   `AshQuick.ClientIp.config_violations/1`, which checks the setting itself.
   """
 
@@ -152,11 +145,11 @@ defmodule AshQuick.LiveView.Mount do
   @required_connect_info [:peer_data, :x_headers]
 
   @doc """
-  Resolves the tab's browser session and the connection's address, and assigns
+  Finds the tab's browser session and the connection's address, and assigns
   both.
 
-  Assigns them whether or not there was a session to find: a mount with nobody
-  signed in still came from somewhere, and `ip/1` has to answer for it.
+  It assigns them even when nobody is signed in, so `ip/1` still returns the
+  address.
   """
   def on_mount(:default, _params, _session, socket) do
     real_actor = socket.assigns[Config.actor_assign()]
@@ -172,9 +165,9 @@ defmodule AshQuick.LiveView.Mount do
   end
 
   @doc """
-  The actor this tab is standing in for, or `nil` when it is nobody but itself.
+  The actor this tab impersonates, or `nil` when it impersonates nobody.
 
-  What the host passes to its scope as the impersonated actor.
+  The host passes it to its scope as the impersonated actor.
   """
   def actor(socket) do
     case browser_session(socket) do
@@ -184,30 +177,33 @@ defmodule AshQuick.LiveView.Mount do
   end
 
   @doc """
-  The tab's session, or `nil` when nobody is signed in or nothing named the tab.
+  The tab's session, or `nil` when nobody is signed in or the tab sent no
+  id and no token.
 
   See `AshQuick.BrowserSession`.
   """
   def browser_session(socket), do: socket.assigns[@session_assign]
 
   @doc """
-  The address this connection came from, as `connect_ip/1` resolved it on mount.
+  The address this connection came from, as `connect_ip/1` found it on
+  mount.
 
-  Set on the disconnected render as well as the connected one: the first reads
-  the request, the second the socket. `nil` when the source `:client_ip` names
-  has no address to give, such as an endpoint offering neither `:x_headers` nor
-  `:peer_data`.
+  It is set on the disconnected render too: that render reads the request,
+  and the connected one reads the socket. It is `nil` when the source that
+  `:client_ip` names has no address, such as an endpoint with neither
+  `:x_headers` nor `:peer_data`.
   """
   def ip(socket), do: socket.assigns[@ip_assign]
 
   @doc """
-  The address `socket` connected from, read from wherever `:client_ip` says.
+  The address `socket` connected from, read from the source `:client_ip`
+  names.
 
-  The peer address unless configured otherwise; see `AshQuick.Config.client_ip/0`.
-  `nil` when the source it names has no address to give. Raises as
-  `AshQuick.ClientIp.resolve/1` does.
+  This is the peer address unless configured otherwise. See
+  `AshQuick.Config.client_ip/0`. It is `nil` when that source has no
+  address. Raises as `AshQuick.ClientIp.resolve/1` does.
 
-  The mount calls this once and assigns the answer, so read it with `ip/1`.
+  The mount calls this once and assigns the result, so read it with `ip/1`.
   """
   def connect_ip(socket) do
     ClientIp.resolve(%{
@@ -217,12 +213,12 @@ defmodule AshQuick.LiveView.Mount do
   end
 
   @doc """
-  The ways `endpoint` falls short of what `connect_ip/1` needs, as a list of
-  sentences — empty when it satisfies it.
+  What `endpoint` is missing for `connect_ip/1`, as a list of sentences. The
+  list is empty when nothing is missing.
 
-  Nothing calls this on a host's behalf. A missing `connect_info` key is
-  indistinguishable at runtime from a request that genuinely had no address to
-  give, so the only place it can be caught is a test asserting this is empty.
+  AshQuick never calls this. At runtime, a missing `connect_info` key looks
+  the same as a request that had no address. So assert in a test that this
+  list is empty.
   """
   def connect_info_violations(endpoint) when is_atom(endpoint) do
     cond do

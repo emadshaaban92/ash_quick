@@ -9,56 +9,59 @@ defmodule AshQuick.Audit.Preparation do
         end
       end
 
-  Every read through a listed action writes one row per record it returns into
-  the resource's `AshQuick.Audit.Store` — the same store, the same row and the
-  same write as a create, update or destroy. The row names the returned record
-  in `resource_id`, says `action_type: :read` and the action's name, and keeps
-  the query's arguments in `arguments`, with a `sensitive?` one redacted as on
-  a write (and recorded when named in `record_sensitive`). `attributes` is
-  `%{}`, and so is `changes` on a store that has the column. `context`,
-  `actor_id`, `real_actor_id`, `ip` and `tenant` are filled exactly as for a
-  write, so an impersonated read names both people.
+  Every read through a listed action writes one row for each record it
+  returns, into the resource's `AshQuick.Audit.Store`. It is the same
+  store, row and write as for a create, update or destroy. In the row:
 
-  That covers every way the action is run: `Ash.read/2`, `Ash.get/3` and a code
-  interface on a `get?` action, a paginated read (a row for each record on the
-  page it returned), `Ash.stream!/3` (a row for each record in each batch), and
-  the action loading a relationship of another resource.
+    * `resource_id` names the returned record
+    * `action_type` is `:read`, beside the action's name
+    * `arguments` holds the query's arguments. A `sensitive?` one is
+      redacted as on a write, and recorded when named in
+      `record_sensitive`.
+    * `attributes` is `%{}`, and so is `changes` on a store that has the
+      column
+    * `context`, `actor_id`, `real_actor_id`, `ip` and `tenant` are filled
+      as for a write, so an impersonated read names both people
+
+  This covers every way the action is run: `Ash.read/2`, `Ash.get/3`, a
+  code interface on a `get?` action, a paginated read (a row for each
+  record on the returned page), `Ash.stream!/2` (a row for each record in
+  each batch), and the action loading a relationship of another resource.
 
   ## What gets no row
 
-    * **A read through an action that is not listed.** Lists and searches are
-      the usual reason: a page of twenty rows is not twenty reads anyone needs
-      on record, so only the actions that open a record should be listed. A
-      relationship or aggregate loaded alongside a listed read records nothing
-      unless the action it is read through is listed too.
-    * **A read that returns nothing.** Only returned records get rows, so a
-      record that was not found, or that the read's policies filtered out, is
-      not recorded — and neither is a refused read.
+    * **A read through an action that is not listed.** List only the
+      actions that open one record. A list page of twenty rows should not
+      write twenty entries. A relationship or aggregate loaded with a
+      listed read records nothing, unless the action it is read through is
+      listed too.
+    * **A read that returns nothing.** Only returned records get rows. A
+      record that was not found, or that the read's policies filtered out,
+      is not recorded. A refused read is not recorded either.
     * **A permission check.** `Ash.can?/3` and `AshQuick.can?` on a listed
-      action, with a record or without, never run the read, so they record
-      nothing. Ash builds the query for them, and with it this preparation,
-      but the hook that writes the rows only runs when the read does.
-    * **Loading onto records already in hand.** `Ash.load/3` through a listed
-      action reads nothing new — the records were recorded by the read that
-      returned them — and Ash runs no `after_action` hook for it.
-    * **A resource that does not audit.** One that turns auditing off, the
-      audit store itself and an embedded resource record no reads, and
-      `AshQuick.Audit.Verifier` refuses `read_actions` on them.
+      action never run the read, so they record nothing. Ash builds the
+      query for them, and so runs this preparation. But the `after_action`
+      hook that writes the rows runs only when the read runs.
+    * **A load onto records already read.** `Ash.load/3` through a listed
+      action reads nothing new, and Ash runs no `after_action` hook for it.
+      The records were recorded by the read that returned them.
+    * **A resource that does not audit.** A resource that turns auditing
+      off, the audit store itself and an embedded resource record no reads.
+      `read_actions` on one of them does not compile.
 
-  Nothing is deduplicated: a record opened twice is recorded twice. Whether
-  to keep fewer rows is the host's decision. A QuickView details page whose
+  A record opened twice is recorded twice. A QuickView details page whose
   `details: [default_action: ...]` is a listed action reads its record once
-  when it connects, and again whenever a change elsewhere makes it read the
-  record afresh, so one visit can be several rows.
+  when it connects, and again each time a change elsewhere makes it read
+  the record again. So one visit can write several rows.
 
   ## Failure
 
-  A read does not run in a transaction, so there is nothing to roll back. The
-  rows are written in the last of the query's `after_action` hooks instead,
-  after any other hook has had its say on which records are returned and
-  before they are handed back, and a store that refuses them fails the read with
-  an `AshQuick.Audit.WriteError`: the read returns nothing. A read that cannot
-  be recorded does not happen, as a write that cannot be recorded does not.
+  A read does not run in a transaction, so there is nothing to roll back.
+  The rows are written in the last of the query's `after_action` hooks:
+  after every other hook has decided which records are returned, and before
+  they are returned. A store that refuses the rows fails the read with an
+  `AshQuick.Audit.WriteError`, and the read returns nothing. A read that
+  cannot be recorded does not happen, the same as a write.
   """
 
   use Ash.Resource.Preparation

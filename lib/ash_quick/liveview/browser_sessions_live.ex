@@ -1,88 +1,88 @@
 defmodule AshQuick.LiveView.BrowserSessionsLive do
   @moduledoc """
-  The page a privileged actor finds somebody on: the browser tabs signed in
-  right now that they may see, whose each one is, and what page it is looking
-  at.
+  A page that lists the browser tabs signed in right now: whose each tab
+  is, and which page it is on.
 
-  A browser session is stored nowhere (see `AshQuick.BrowserSession`), so this
-  reads `AshQuick.BrowserSessionPresence` rather than the database, and
-  follows its join/leave diffs — a tab that closes or disconnects
-  disappears here on its own.
+  A browser session is not stored (see `AshQuick.BrowserSession`). So this
+  page reads `AshQuick.BrowserSessionPresence`, not the database, and
+  follows its joins and leaves. A tab that closes or disconnects leaves the
+  list by itself.
 
-  It answers a support call. Somebody rings up stuck on a page, and instead of
-  reading a URL down the phone or describing which filter they applied, they are
-  looked up here: their tabs, where each one is, and two ways to go and see it.
-  Impersonating tabs are the same list, marked as what they are, and those keep
-  the kill switch.
+  The page is for support. When a person is stuck on a page, find them
+  here: their tabs, the page each one is on, and two ways to go and see
+  it. Tabs that impersonate are in the same list, marked, with a control
+  that ends the impersonation.
 
-  The host adds a route for it, inside whatever `live_session` supplies the
-  `scope` assign:
+  The host adds a route for it, inside a `live_session` that assigns
+  `scope`:
 
       live "/browser_sessions", AshQuick.LiveView.BrowserSessionsLive, :index
 
-  and supervises `AshQuick`, which starts the register it reads,
+  The host also supervises `AshQuick`, which starts
   `AshQuick.BrowserSessionPresence`.
 
-  Each row links the person at the tab to `/profile/:id`, so a host that wants
-  those links to lead anywhere serves its actor resource there.
+  Each row links the person at the tab to `/profile/:id`. A host that wants
+  these links to work serves its actor resource there.
 
   ## Who sees what, and who may do what
 
-  Three questions, asked in order.
+  The page asks three questions, in this order.
 
-  **May this actor reach the page at all?** Only one who may stand in for
-  anybody: the `:impersonate` policy asked with nobody named. Everyone else is
-  refused the page.
+  **May this actor open the page?** Only an actor who may impersonate
+  somebody: the `:impersonate` policy is checked with no record named.
+  Everyone else is refused.
 
-  **Whose tabs do they see?** Only those of people they may read. A row names
-  whoever is at the tab, where they signed in from, and the full path they are
-  on, which carries their searches and the ids of what they opened, so it is
-  shown to a viewer who could read that person anyway, and to nobody else. The
-  page reads the actor resource for the people at the registered tabs under the
-  viewer's own scope, tenant included, stamped with
-  `AshQuick.browser_sessions_source/0`, and lists a tab only when that read
-  returns both whoever is at it and whoever it is acting as. So a tenant's
-  admin sees their own tenant's tabs and not another's, a host whose read
-  policies hide people from someone hides their tabs from them too, and a host
-  that wants the register narrower than its other reads scopes a policy to
-  that source. A row the viewer may not see is not there to act on either:
-  every handler resolves an id against the same narrowed list, so an id
-  outside it is answered as a session that has ended.
+  **Whose tabs do they see?** Only the tabs of people they may read. A row
+  shows who is at the tab, where they signed in from, and the full path
+  they are on. The path holds their searches and the ids of what they
+  opened, so it is shown only to a viewer who could read that person
+  anyway.
 
-  The tenant narrows on a `global?` actor resource too: a viewer whose scope
-  carries a tenant sees only that tenant's people, even where their read
-  policies would show them more, and sees everyone again once the tenant is
-  cleared. On an actor resource with `multitenancy` that is not `global?`, a
-  viewer whose scope carries no tenant cannot read it at all, and so sees no
-  tabs. A read that fails for any reason lists nothing and logs a warning
-  naming the error.
+  The page reads the actor resource for the people at the registered tabs.
+  The read runs under the viewer's own scope, with its tenant, and with the
+  source `AshQuick.browser_sessions_source/0`. A tab is listed only when
+  the read returns both the person at it and the person it acts as. So:
 
-  That read runs on every presence diff, and a diff is any navigation of any
-  tab, so each open copy of this page reads the actor resource once per click
-  anywhere in the cluster: one query by primary key, filtered to the people
-  currently signed in.
+    * A tenant's admin sees the tabs of their own tenant only.
+    * A host whose read policies hide people from a viewer hides their
+      tabs too.
+    * A host that wants this list narrower than its other reads writes a
+      policy for that source.
 
-  **What may they do on each row?** That is the host's `:impersonate` policy,
-  asked per row against whoever the tab is *acting as* — on an ordinary tab
-  that is whoever is at it, on one standing in for somebody it is the person
-  being stood in for, which is the same question ending an impersonation has
-  always asked. A row nobody may act on still shows; it simply offers nothing.
-  Your own tabs are the ordinary case of that: they are here, and no host
-  policy lets somebody stand in for themselves, so they carry no button.
+  A row the viewer may not see cannot be acted on either. Every handler
+  looks the id up in the same narrowed list, and answers an id outside it
+  as a session that has ended.
 
-  The route gate is not the boundary it looks like: a host may deliberately wave
-  users through to a page so its layout can render them a notice instead, and a
-  privilege lost since the page was opened only lands on the next navigation. So
-  the view settles all three for itself rather than trusting the layout a
-  host wraps it in to have swapped its output away.
+  The tenant narrows the list on a `global?` actor resource too. A viewer
+  whose scope has a tenant sees only that tenant's people, even where their
+  read policies would show more, and sees everyone again when the tenant is
+  cleared. On an actor resource with `multitenancy` that is not `global?`,
+  a viewer whose scope has no tenant cannot read it, and sees no tabs. A
+  read that fails for any reason lists nothing, and logs a warning with the
+  error.
 
-  Every handler asks the id-independent half first — may this actor stand in for
-  anybody at all? — because an id the register does not hold names no record to
-  ask about. Whoever fails that is turned away before the register is read, which
-  is what keeps "no such session" from being an answer only the authorized were
-  supposed to get. Anyone refused is refused outright rather than flashed at,
-  because the layout that would have rendered the flash may be exactly the one
-  the host swapped out.
+  The read runs on every presence diff, and every navigation of every tab
+  is a diff. So each open copy of this page reads the actor resource once
+  for each click anywhere in the cluster. It is one query by primary key,
+  filtered to the people signed in.
+
+  **What may they do on each row?** The host's `:impersonate` policy
+  decides. It is checked for each row against the person the tab acts as.
+  On an ordinary tab that is the person at it. On an impersonating tab it
+  is the impersonated person. A row the viewer may not act on is still
+  shown, with no control. Your own tabs are like this: no host policy lets
+  somebody impersonate themselves.
+
+  The page checks all three itself and does not depend on the route gate.
+  A host may let users through its gate so that its layout can show them a
+  notice, and a right lost after the page was opened only stops working on
+  the next navigation.
+
+  Every handler first checks whether the actor may impersonate anybody at
+  all, before it reads the list. So an actor without the right never
+  learns whether a session exists. A refused actor gets an error, not a
+  flash, because the host may have replaced the layout that draws the
+  flash.
   """
 
   use Phoenix.LiveView

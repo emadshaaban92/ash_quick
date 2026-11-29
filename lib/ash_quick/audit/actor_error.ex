@@ -1,20 +1,21 @@
 defmodule AshQuick.Audit.ActorError do
   @moduledoc """
-  An audited write whose actor the entry cannot name.
+  Raised for an audited write whose actor has no id.
 
-  An audit entry is a statement about who changed something, so AshQuick needs
-  an id to point the store's `actor_id` at. It takes one off an actor that has
-  an `:id`, and takes a bare id as itself — Ash accepts either as an actor, and
-  a caller that already holds the id passes it rather than reading the record
-  back.
+  An audit entry says who changed something, so AshQuick needs an id for the
+  store's `actor_id`. It takes the `:id` of an actor that has one. A string
+  or an integer is taken as the id itself, so a caller that already has the
+  id can pass it.
 
-  An actor without an id — an atom standing for "the system", a map of claims,
-  a struct with no `:id` — cannot be identified, and a row saying nobody did it
-  when somebody did is the entry somebody will come looking for. A write with
-  nobody behind it should pass no actor at all: that one is recorded, with
-  `actor_id: nil`, unless the resource stamps the actor in `inserted_by` or
-  `updated_by` and the write is a create or an update, which the stamp then
-  refuses (see `AshQuick.Audit.Change`).
+  An actor without an id cannot be recorded. Examples are an atom that
+  stands for "the system", a map of claims, and a struct with no `:id`. The
+  write fails, because a row that says nobody did it, when somebody did, is
+  worse: it is the entry somebody will look for later.
+
+  A write that nobody is behind should pass no actor at all. That write is
+  recorded with `actor_id: nil`. The one exception is a create or an update
+  on a resource that stamps the actor in `inserted_by` or `updated_by`: the
+  stamp refuses it (see `AshQuick.Audit.Change`).
   """
 
   defexception [:resource, :actor]

@@ -6,6 +6,8 @@ defmodule AshQuick.Components.InputTest do
   """
   use ExUnit.Case, async: true
 
+  doctest AshQuick.Components
+
   import Phoenix.LiveViewTest
 
   for {type, own} <- [

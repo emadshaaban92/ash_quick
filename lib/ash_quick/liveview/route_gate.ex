@@ -2,15 +2,15 @@ defmodule AshQuick.LiveView.RouteGate do
   @moduledoc """
   Refuses a navigation to a route the scope was not granted.
 
-  `AshQuick.AccessControl` says which routes a scope may navigate to, and the
-  nav draws only those. This stage is what makes the list binding: without it a
-  route no role was granted still serves its page to anybody who types the URL.
-  Resource policies still decide which records that page shows, so what an
-  ungated route exposes is pages rather than rows, but it is exposed.
+  `AshQuick.AccessControl` says which routes a scope may open, and the nav
+  draws only those. Without this stage, a route that no role was granted
+  still serves its page to anyone who types the URL. Resource policies
+  still decide which records that page shows, so such a route shows pages,
+  not rows. But it does show them.
 
-  It goes in the `on_mount` of every live session serving QuickViews, after the
-  stage that assigns `@scope` and after the one that sends a visitor with
-  nobody signed in to the sign-in page:
+  Put it in the `on_mount` of every live session that serves QuickViews.
+  It goes after the stage that assigns `@scope`, and after the stage that
+  sends a signed-out visitor to the sign-in page:
 
       live_session :authenticated,
         on_mount: [
@@ -22,64 +22,71 @@ defmodule AshQuick.LiveView.RouteGate do
         quick_view "/products", MyAppWeb.ProductLive.Quick
       end
 
-  Ahead of the sign-in check it would answer a signed-out visitor with a 403
-  rather than with the sign-in page. `mix ash_quick.check` reports a QuickView
-  routed in a live session without it as `:ungated_quick_view`.
+  Placed before the sign-in check, it would answer a signed-out visitor
+  with a 403, not with the sign-in page. `mix ash_quick.check` reports a
+  QuickView routed in a live session without the gate as
+  `:ungated_quick_view`.
 
-  ## What it asks
+  ## What it checks
 
-  The access control the configured nav names (`config :ash_quick, nav:`), or
-  the one given as `access_control:`. It calls `routes_for/1` with
-  `socket.assigns.scope` and matches the path the way the nav does
-  (`AshQuick.Nav.Info.allowed?/2`): `/products` covers `/products` and
-  `/products/123`, but not `/products_archive`. The sidebar and the gate
-  therefore cannot disagree about a path.
+  It asks the access control that the configured nav names
+  (`config :ash_quick, nav:`), or the one given as `access_control:`. It
+  calls `routes_for/1` with `socket.assigns.scope`, and matches the path as
+  the nav does (`AshQuick.Nav.Info.allowed?/2`): `/products` covers
+  `/products` and `/products/123`, but not `/products_archive`. So the
+  sidebar and the gate always agree about a path.
 
-  It asks on every `handle_params`, not only on mount, so a live patch or a
-  navigation inside the live session is refused the same way a fresh load is.
-  Only the path is matched; the query string, where a QuickView keeps its
-  filters and its open action, is not. It is matched as the router reads it,
-  with empty segments dropped, so `//users` is refused exactly as `/users` is.
+  It checks on every `handle_params`, not only on mount. So a live patch,
+  or a navigation inside the live session, is refused like a fresh load.
 
-  With no access control to ask it raises when the page mounts. A gate that
-  answered yes for want of a list would be the gap it exists to close.
+  Only the path is matched. The query string, where a QuickView keeps its
+  filters and its open action, is not. The path is matched as the router
+  reads it, with empty segments dropped, so `//users` is refused exactly as
+  `/users` is.
 
-  A scope it is asked about gets exactly the routes `routes_for/1` names, and
-  nothing else. A host whose own gate let some scopes reach any page, so its
-  layout could show them a notice instead, grants those scopes their routes
-  there, or keeps its gate and names it to `mix ash_quick.check` as
-  `check: [gates: [...]]` (see `AshQuick.Check`).
+  With no access control to ask, it raises when the page mounts. A gate
+  that let the page through because it had no list would leave every route
+  open.
 
-  ## What a refusal looks like
+  A scope gets exactly the routes `routes_for/1` returns. Some hosts have
+  their own gate that lets certain scopes reach any page, so that the
+  layout can show them a notice. Such a host either grants those scopes
+  their routes in the access control, or keeps its own gate and names it to
+  `mix ash_quick.check` as `check: [gates: [...]]` (see `AshQuick.Check`).
 
-  It raises `AshQuick.LiveView.RouteGate.NotAllowedError`, which Plug answers
-  with a 403, so reaching past a missing sidebar link is a visible refusal
-  rather than an empty page. Each refusal also emits
-  `[:ash_quick, :route_gate, :refused]` (see `AshQuick.Telemetry`), for a host
-  to count or alert on.
+  ## A refusal
 
-  A tab standing in for somebody else (`AshQuick.LiveView.Mount.actor/1`) is
-  sent to the fallback path with a flash instead. Its first render ran as the
-  real actor, who may hold the route, so raising would fail only the connected
-  mount, and the reload the client answers with would land on the same page and
-  fail again. The fallback is `"/"` unless `fallback:` says otherwise, and it
-  should be a route every role holds: a tab refused the fallback itself is
-  refused with the error. The fallback is compared by its path, as the router
-  reads it, so a query string or a trailing slash on it changes nothing.
+  The gate raises `AshQuick.LiveView.RouteGate.NotAllowedError`, and Plug
+  answers it with a 403. Each refusal also emits
+  `[:ash_quick, :route_gate, :refused]` (see `AshQuick.Telemetry`), which a
+  host can count or alert on.
+
+  A tab that impersonates (`AshQuick.LiveView.Mount.actor/1`) is sent to
+  the fallback path with a flash. Its first render ran as the real actor,
+  who may have the route. So an error would fail only the connected mount,
+  the client would reload the same page, and it would fail again.
+
+  The fallback is `"/"` unless `fallback:` names another path. It should be
+  a route every role has: a tab refused at the fallback itself gets the
+  error. The fallback is compared by its path, as the router reads it, so
+  a query string or a trailing slash on it makes no difference.
 
   ## Options
 
-  Given as the hook's argument, `{AshQuick.LiveView.RouteGate, opts}`:
+  Pass them as the hook's argument, `{AshQuick.LiveView.RouteGate, opts}`:
 
-    * `:access_control` — the `AshQuick.AccessControl` to ask. Defaults to the
-      one the configured nav declares.
+    * `:access_control` — the `AshQuick.AccessControl` to ask. Defaults to
+      the one the configured nav declares.
     * `:fallback` — where a refused impersonating tab is sent. Defaults to
       `"/"`.
 
-  A LiveView that is not the root of a routed page has no path of its own and
-  is not gated: one rendered from a controller, and one `live_render/3`ed
-  inside another LiveView, sticky or not, whose page was gated. A view that
-  declares the gate with `on_mount` can therefore also be rendered nested.
+  ## Views that are not gated
+
+  A LiveView that is not the root of a routed page has no path of its own,
+  and is not gated. This is a view rendered from a controller, or one
+  rendered with `live_render/3` inside another LiveView (sticky or not),
+  whose page was gated. So a view that declares the gate with `on_mount`
+  can also be rendered nested.
   """
 
   use Gettext, backend: AshQuick.Gettext
@@ -91,10 +98,10 @@ defmodule AshQuick.LiveView.RouteGate do
 
   defmodule NotAllowedError do
     @moduledoc """
-    Raised when a scope navigates to a route its access control does not grant.
+    Raised when a scope opens a route its access control does not grant.
 
-    Carries `plug_status: 403`, so Plug answers it as Forbidden. `:path` is the
-    path that was refused and `:actor` the actor the scope named, if any.
+    It has `plug_status: 403`, so Plug answers it as Forbidden. `:path` is
+    the refused path, and `:actor` is the scope's actor, if it has one.
     """
     defexception [:path, :actor, plug_status: 403]
 
@@ -130,11 +137,12 @@ defmodule AshQuick.LiveView.RouteGate do
   defp root_at_router?(_socket), do: true
 
   @doc """
-  True when `scope` may navigate to `path` under `access_control`.
+  True when `access_control` lets `scope` open `path`.
 
-  What the gate asks on every navigation, for a controller or a test that wants
-  the same answer. The path is matched with empty segments dropped, as the
-  router reads it (`AshQuick.Nav.Info.allowed?/2`).
+  This is the check the gate runs on every navigation. Use it in a
+  controller or a test that needs the same answer. The path is matched with
+  empty segments dropped, as the router reads it
+  (`AshQuick.Nav.Info.allowed?/2`).
   """
   def allowed?(access_control, scope, path)
       when is_atom(access_control) and (is_binary(path) or is_nil(path)) do

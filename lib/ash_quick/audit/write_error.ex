@@ -1,19 +1,17 @@
 defmodule AshQuick.Audit.WriteError do
   @moduledoc """
-  An audited write or read whose entry the store refused.
+  Raised when the audit store refuses the entry of an audited write or read.
 
-  Raised from `AshQuick.Audit.Store` inside the action's transaction, so the
-  write that produced the entry goes back with it. That is the store's contract
-  rather than an accident of how the insert is matched: a record that exists
-  with no row saying who created it is the failure auditing is for, and it is
-  discovered later, by whoever needed the log.
+  `AshQuick.Audit.Store` raises it inside the action's transaction, so the
+  write that produced the entry is rolled back with it. Auditing exists to
+  prevent a record with no row that says who made it. Without the
+  rollback, nobody would find such a record until they needed the log.
 
-  What reaches here is a store that cannot take the row at all — a column the
-  library writes that the resource does not have, a foreign key to an actor
-  that is gone, a validation on a resource that was supposed to stay dumb, the
-  database being down. None of those are per-record conditions a caller can
-  correct, which is why this raises rather than returning an error for the
-  action to collect.
+  It means the store cannot take the row at all. Examples: the store lacks
+  a column AshQuick writes, a foreign key points to an actor that is gone,
+  the store has a validation that fails, or the database is down. A caller
+  cannot fix these for one record, so this is raised, not returned as an
+  error of the action.
   """
 
   defexception [:resource, :store, :errors, :action_type]
