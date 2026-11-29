@@ -29,7 +29,7 @@ defmodule Example.Accounts.AuditLog do
     end
 
     custom_indexes do
-      # The trail for one record, which is what a details page asks for.
+      # The trail of one record, which a details page asks for.
       index [:resource_id, :resource_name]
       index [:actor_id]
     end
@@ -59,8 +59,8 @@ defmodule Example.Accounts.AuditLog do
   end
 
   policies do
-    # Writes arrive from AshQuick's own change with `authorize?: false`, inside
-    # the transaction of the write being recorded.
+    # AshQuick's own change writes rows with `authorize?: false`, inside the
+    # transaction of the write being recorded.
     policy action_type(:create) do
       authorize_if always()
     end
@@ -72,8 +72,8 @@ defmodule Example.Accounts.AuditLog do
 
   ash_quick do
     liveness do
-      # Every write in the app writes a row here, so a live list would be
-      # offering "new records" to every reader all the time. It stays static.
+      # Every write in the app adds a row here, so a live list would offer "new
+      # records" all the time. It stays static.
       enabled? false
     end
 
@@ -83,16 +83,15 @@ defmodule Example.Accounts.AuditLog do
     end
 
     bookkeeping do
-      # The row names the actor of the write it records in `actor_id`. Nothing
-      # creates or updates the row itself — writing it *is* the act.
+      # `actor_id` already names the actor of the recorded write.
       inserted_by false
       updated_by false
     end
   end
 
   attributes do
-    # Time-ordered, so the entries for one record read in the order they were
-    # written. A v4 key would sort an update's row ahead of its create.
+    # Time-ordered, so one record's entries sort in the order they were written.
+    # A v4 key could sort an update's row before its create.
     uuid_v7_primary_key :id
 
     attribute :resource_name, :atom, allow_nil?: false, public?: true
@@ -103,8 +102,9 @@ defmodule Example.Accounts.AuditLog do
     attribute :arguments, :map, allow_nil?: false, public?: true
     attribute :context, :map, allow_nil?: false, public?: true
 
-    # The before and after of every attribute the write changed. Optional: drop
-    # it and entries record what the action was given but not what it replaced.
+    # The before and after of every attribute the write changed. Optional:
+    # without it entries record what the action was given, but not what it
+    # replaced.
     attribute :changes, :map, allow_nil?: false, default: %{}, public?: true
 
     attribute :ip, :string, allow_nil?: true, public?: true
@@ -114,7 +114,7 @@ defmodule Example.Accounts.AuditLog do
   relationships do
     belongs_to :actor, Example.Accounts.User do
       public? true
-      # A write with no actor — a background job, an integration — is recorded too.
+      # A write with no actor, such as a background job, is recorded too.
       allow_nil? true
     end
 
@@ -125,9 +125,7 @@ defmodule Example.Accounts.AuditLog do
   end
 
   calculations do
-    # An entry is "what was done to what" — the pair a reader scans for. Both
-    # are atoms on the way out of the column, so they are cast rather than
-    # concatenated as they sit.
+    # "What was done to what". Both are atoms, so they are cast to strings.
     calculate :display_name,
               :string,
               expr(string_join([type(action_name, :string), type(resource_name, :string)], " "))

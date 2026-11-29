@@ -46,9 +46,8 @@ defmodule Example.Test.PlainBrand do
   actions do
     default_accept [:name]
 
-    # Rows are created through `Example.Catalog.Brand`, which is what makes this
-    # the same row seen through a different declaration rather than a lookalike
-    # written beside it.
+    # Rows are created through `Example.Catalog.Brand`, so this is the same row
+    # read through another declaration.
     defaults [:read, :update]
 
     read :index do
@@ -76,8 +75,8 @@ defmodule Example.Test.PlainBrand do
     end
 
     # Off, so a concurrent write is not refused and no `:version` attribute is
-    # generated. The column stays in the table — it belongs to the resource that
-    # does declare versioning — and is simply not this resource's business.
+    # generated. The column stays in the table: it belongs to the resource that
+    # declares versioning.
     versioning do
       enabled? false
     end
@@ -101,8 +100,8 @@ defmodule Example.Test.PlainBrand do
     attribute :code, :string, allow_nil?: false, public?: true
     attribute :name, :string, allow_nil?: false, public?: true
 
-    # Written out rather than declared, which is the whole point: the column is
-    # here and the `activation` block is not.
+    # Written out by hand on purpose: the column is here and the `activation`
+    # block is not.
     attribute :active, :boolean, allow_nil?: false, public?: true, default: true
   end
 end

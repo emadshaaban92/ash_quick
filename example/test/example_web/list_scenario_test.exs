@@ -22,11 +22,9 @@ defmodule ExampleWeb.ListScenarioTest do
 
   alias Example.Test.S3Stub
 
-  # `render_async/1` defaults to 100 ms, which is not a budget an export can be
-  # held to: the suite runs `async: true`, so the task generating the file is
-  # competing for schedulers with every other case. Under load it loses that
-  # race often enough to fail one run in three, and passes every time in
-  # isolation — the shape a timeout that is simply too short shows up in.
+  # `render_async/1` defaults to 100 ms, which is too short for an export: the
+  # suite runs `async: true`, so the task that builds the file competes with
+  # every other test.
   @export_timeout to_timeout(second: 5)
 
   setup %{admin: admin} do
@@ -124,10 +122,9 @@ defmodule ExampleWeb.ListScenarioTest do
       |> assert_has("td", text: "Tent 1")
     end
 
-    # `min(offset + 1, count)` clamps the footer's arithmetic and nothing clamps
-    # the query, so this page once read "Showing 5-5 of 5" over no rows at all.
-    # Only reachable by typing a URL — the pager never offers a page past the
-    # last, which the test below is the other half of.
+    # `min(offset + 1, count)` clamps the footer's numbers but not the query.
+    # Unclamped, this page would say "Showing 5-5 of 5" over no rows. Only a
+    # typed URL reaches it: the pager never offers a page past the last.
     test "a page past the end says it is empty rather than claiming a row", ctx do
       %{conn: conn, admin: admin} = ctx
 
@@ -139,9 +136,8 @@ defmodule ExampleWeb.ListScenarioTest do
       |> refute_has("td", text: "Tent 5")
     end
 
-    # The pager builds every one of its links off the current page, so it has to
-    # be clamped too — otherwise two of the four lead to another page past the
-    # end, and `98` is drawn as though it were one.
+    # The pager builds its links from the current page, so it must be clamped
+    # too. Otherwise two of the four links lead to another page past the end.
     test "and its pager offers only pages that exist", ctx do
       %{conn: conn, admin: admin} = ctx
 
@@ -296,8 +292,8 @@ defmodule ExampleWeb.ListScenarioTest do
       |> assert_has("td", text: on_sale.name)
       |> refute_has("td", text: full_price.name)
 
-      # And toggling it off puts everything back, so the assertion above is
-      # about the filter rather than about the other row never rendering.
+      # Toggling it off puts everything back, so the assertion above is about
+      # the filter, not about a row that never renders.
       session
       |> toggle_filter("On sale")
       |> assert_has("td", text: full_price.name)
@@ -352,9 +348,9 @@ defmodule ExampleWeb.ListScenarioTest do
 
       csv = exported_csv(admin)
 
-      # `export_fields` falls back to the list's own fields, so the header is
-      # what the table's columns are called — including the relationship paths,
-      # rendered by name rather than by id.
+      # `export_fields` falls back to the list's own fields, so the header has
+      # the table's column names. Relationship paths are shown by name, not by
+      # id.
       [header | rows] = String.split(csv, "\r\n", trim: true)
       assert header =~ "Sku"
       assert header =~ "Brand"
@@ -568,9 +564,9 @@ defmodule ExampleWeb.ListScenarioTest do
 
       product(name: "Four-season tent", actor: admin)
 
-      # `exceed` and `nimble_csv` are dependencies of the example app, so
-      # both formats are offered. No product action carries
-      # `AshQuick.Print`, so nothing here prints.
+      # `exceed` and `nimble_csv` are dependencies of the example app, so both
+      # formats are offered. No product action has `AshQuick.Print`, so nothing
+      # prints here.
       assert AshQuick.Config.export_formats() == [:xlsx, :csv]
 
       conn
@@ -582,7 +578,7 @@ defmodule ExampleWeb.ListScenarioTest do
     end
   end
 
-  # Exports are keyed by the actor, and every test makes its own users — so this
+  # Exports are keyed by the actor, and every test makes its own users, so this
   # finds exactly the file this test's click produced.
   defp exported_csv(actor) do
     key = "exports/#{actor.id}/products-"

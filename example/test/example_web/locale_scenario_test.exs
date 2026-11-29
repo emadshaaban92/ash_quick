@@ -36,8 +36,8 @@ defmodule ExampleWeb.LocaleScenarioTest do
       conn
       |> log_in(admin)
       |> visit(~p"/users/#{editor.id}/update")
-      # Offered and labelled by its enum, `Example.Accounts.Locale` — nothing
-      # on the QuickView mentions the field.
+      # Offered and labelled by its enum, `Example.Accounts.Locale`. Nothing on
+      # the QuickView mentions the field.
       |> select_entry("Locale", "العربية")
       |> click_button("Save")
 
@@ -52,9 +52,8 @@ defmodule ExampleWeb.LocaleScenarioTest do
       |> assert_has("*", text: @export_ar)
       |> refute_has("label", text: @search_en)
 
-      # The control: a reader nobody touched still gets English on the same
-      # page, so the assertions above are about the locale rather than about
-      # those strings never rendering.
+      # The control: an untouched reader still gets English on the same page, so
+      # the assertions above are about the locale.
       conn
       |> log_in(viewer)
       |> visit(~p"/products")
@@ -69,9 +68,8 @@ defmodule ExampleWeb.LocaleScenarioTest do
 
       {:ok, view, _html} = live(log_in(conn, arabic), ~p"/products")
 
-      # `attachAshQuick` is what puts these on `<html>`.
-      # Without the direction the whole layout runs the wrong way while every
-      # string is correct, which is the harder half to notice.
+      # `attachAshQuick` puts these on `<html>`. Without the direction every
+      # string is right but the layout runs the wrong way.
       assert_push_event(view, "locale", %{lang: "ar", dir: "rtl"})
 
       {:ok, english_view, _html} = live(log_in(conn, admin), ~p"/products")
@@ -82,8 +80,8 @@ defmodule ExampleWeb.LocaleScenarioTest do
       %{conn: conn, viewer: viewer} = ctx
 
       # `AshQuick.Scope.locale/1` falls back to `AshQuick.Config.locale/0`, so a
-      # scope that states nothing still resolves to a real locale rather than
-      # leaving Gettext on whatever the last process set.
+      # scope with no locale still resolves to a real one and Gettext is not
+      # left on what the last process set.
       assert viewer.locale == :en
       assert AshQuick.Config.locale() == "en"
       assert AshQuick.Scope.locale(Example.Scope.new()) == "en"
@@ -99,15 +97,15 @@ defmodule ExampleWeb.LocaleScenarioTest do
       arabic = Ash.update!(editor, %{locale: :ar}, actor: admin)
       token = impersonation_token(conn, admin, arabic)
 
-      # The admin reads English. The dead render is theirs — it ran before the
-      # connect params named the tab — so what corrects it is the pushed event.
+      # The admin reads English. The dead render is theirs, because it ran
+      # before the connect params named the tab, so the pushed event is what
+      # corrects it.
       {:ok, view, _html} = live(conn |> log_in(admin) |> impersonating(token), ~p"/products")
 
       assert_push_event(view, "locale", %{lang: "ar", dir: "rtl"})
 
-      # And the page itself is in the language of whoever the tab is acting as,
-      # which is the point: support sees what the person reporting the problem
-      # sees.
+      # The page is in the language of the user the tab is acting as, so support
+      # sees what the person with the problem sees.
       conn
       |> log_in(admin)
       |> impersonating(token)
@@ -115,8 +113,8 @@ defmodule ExampleWeb.LocaleScenarioTest do
       |> assert_has("label", text: @search_ar)
       |> assert_has("[data-ash-quick-impersonating]")
 
-      # The admin's own other tab is unmoved, so the locale follows the tab
-      # rather than the login.
+      # The admin's own other tab is unchanged, so the locale follows the tab,
+      # not the login.
       conn
       |> log_in(admin)
       |> visit(~p"/products")
@@ -126,9 +124,8 @@ defmodule ExampleWeb.LocaleScenarioTest do
     test "and a tab that is nobody but itself is told the default", ctx do
       %{conn: conn, admin: admin} = ctx
 
-      # Always pushed, even when it says nothing new. A message sent only on
-      # change would leave a tab that had just ended an impersonation still
-      # laid out right-to-left.
+      # Always pushed, even when nothing changed. If it were sent only on
+      # change, a tab that just ended an impersonation would stay right-to-left.
       {:ok, view, _html} = live(log_in(conn, admin), ~p"/")
 
       assert_push_event(view, "locale", %{lang: "en", dir: "ltr"})
@@ -139,9 +136,9 @@ defmodule ExampleWeb.LocaleScenarioTest do
     test "a language is the reader's own business, unlike their role", ctx do
       %{admin: admin, editor: editor} = ctx
 
-      # Only admins may write `:role` (`Example.Checks.RoleIsAdminOnly`);
-      # `:locale` deliberately is not read-only. Both are on the same action, so
-      # this pins that read-only is per field rather than per form.
+      # Only admins may write `:role` (`Example.Checks.RoleIsAdminOnly`).
+      # `:locale` is not read-only. Both are on the same action, so this shows
+      # read-only is per field, not per form.
       read_only =
         User
         |> AshQuick.ReadOnlyFields.Info.read_only_fields(:update)

@@ -46,9 +46,9 @@ defmodule AshQuick.LiveView.QuickViewLookupTest do
   end
 
   test "a dropdown onto a resource with no lookup action does not compile" do
-    # `Searchable` is itself perfectly listable — the failure is entirely about
-    # the resource on the other end of a relationship its create form renders,
-    # which is what makes this the case no test at the resource could state.
+    # `Searchable` itself can be listed. The failure is about the resource at
+    # the other end of a relationship its create form renders, which no test of
+    # the resource alone could show.
     message = Exception.message(assert_raise(ArgumentError, fn -> options!(Searchable) end))
 
     assert message =~ "renders a dropdown onto"
@@ -72,9 +72,8 @@ defmodule AshQuick.LiveView.QuickViewLookupTest do
   end
 
   test "a per-view default_action override is what gets checked" do
-    # `list: [default_action: ...]` is the narrower question of what this one
-    # page lists, so the override — not the resource's declaration — is what
-    # has to satisfy the contract.
+    # `list: [default_action: ...]` says what this one page lists, so the
+    # override must satisfy the contract, not the resource's declaration.
     message =
       Exception.message(
         assert_raise(ArgumentError, fn ->
@@ -87,33 +86,28 @@ defmodule AshQuick.LiveView.QuickViewLookupTest do
 
   test "a dropdown destination is resolved through its own declaration, not :index" do
     # The destination satisfies the contract under `:search_them` and has no
-    # `:index` at all, so this compiles only because the check resolves what
-    # the destination declared. A dropdown still spelling the convention would
-    # refuse the page over an action the destination was never going to need.
+    # `:index`. So this compiles only because the check uses what the
+    # destination declared.
     #
-    # Stated positively because the negative cannot reach here: a destination
-    # declaring an action it does not have fails its own resource verifier
-    # (`AshQuick.LookupVerifierTest`), so no such resource gets as far as being
-    # pointed at.
+    # Only the positive case can be tested here: a destination that declares an
+    # action it does not have fails its own resource verifier
+    # (`AshQuick.LookupVerifierTest`).
     assert %Options{} = options!(PointsAtOtherName)
   end
 
   test "a field rendered by a widget is not asked for a lookup action" do
-    # `Searchable`'s `:unlisted` belongs_to is the dropdown the first test in
-    # this file refuses the page over. Configure a widget for it and there is
-    # no dropdown to search from: `FormView.field_input/1` matches the widget
-    # clause before the relationship ones, so the destination is never read and
-    # demanding a lookup action of it would refuse a page over a search that
-    # cannot happen.
+    # `Searchable`'s `:unlisted` belongs_to is the picker the first test in this
+    # file refuses the page for. With a widget configured for it there is no
+    # picker: `FormView.field_input/1` matches the widget clause first, so the
+    # destination is never read and needs no lookup action.
     assert %Options{} =
              options!(Searchable, form: [widgets: %{unlisted: fn assigns -> assigns end}])
   end
 
   test "a dropdown destination carrying no extension is named with what points at it" do
-    # Resolving the destination's action is itself what raises for a resource
-    # without the extension, so the extension is checked first — otherwise the
-    # failure knows only the destination, and the dropdown that led there is
-    # the half the reader cannot guess from the destination's own file.
+    # Resolving the destination's action raises for a resource without the
+    # extension, so the extension is checked first. Otherwise the error would
+    # name only the destination and not the picker that led there.
     message =
       Exception.message(assert_raise(ArgumentError, fn -> options!(PointsAtNoExtension) end))
 
@@ -121,29 +115,27 @@ defmodule AshQuick.LiveView.QuickViewLookupTest do
     assert message =~ "NoExtension"
     assert message =~ "does not carry the AshQuick extension"
 
-    # The fix is the extension, not a read action — the generic prose would
-    # send the reader to write an action nothing would consult. Refuted on the
-    # prose rather than on `read :index do`, which this branch would not print
-    # either way: with no extension there is no declaration to name, so the
-    # generic clause would render `read nil do` and the refutation would pass
-    # while the wrong message shipped.
+    # The fix is the extension, not a read action. Checked on the prose and not
+    # on `read :index do`: with no extension there is no declaration to name, so
+    # the generic clause would print `read nil do` and a refute on `read :index
+    # do` would pass with the wrong message.
     assert message =~ "extensions: [AshQuick"
     refute message =~ "A lookup action has to exist"
   end
 
   test "the list action defaults to the resource's declaration, not to :index" do
-    # The literal `:index` used to live at this call site. Reading it from the
-    # resource is what lets a resource whose searchable read is named something
-    # else be listed without every QuickView over it restating the name.
+    # The action name is read from the resource. So a resource whose searchable
+    # read has another name can be listed without each QuickView repeating the
+    # name.
     assert options!(OtherName).list_default_action == :search_them
   end
 
   describe "dropdowns placed outside a QuickView" do
     test "are held to the contract at the open, naming the relationship" do
-      # No QuickView is involved, which is the point: this is the dropdown a
-      # bespoke LiveView or a layout renders by hand. The check cannot happen
-      # at compile time, so it happens on the read the component was about to
-      # build — the same failure, carrying the relationship and the fix.
+      # No QuickView is involved: this is a picker that a custom LiveView or a
+      # layout renders by hand. The check cannot run at compile time, so it runs
+      # on the read the component was about to build, with the relationship and
+      # the fix in the message.
       relationship = Ash.Resource.Info.relationship(Searchable, :unlisted)
 
       message =
@@ -151,17 +143,16 @@ defmodule AshQuick.LiveView.QuickViewLookupTest do
           assert_raise(ArgumentError, fn -> Utils.lookup_action!(relationship) end)
         )
 
-      # Which dropdown, not merely which destination — the destination's own
-      # file says nothing about what pointed at it. Pinned whole, since the
-      # relationship is named by interpolation and a stray `inspect/1` renders
-      # it as `Searchable.:unlisted`, which no file spells.
+      # The message names the picker, not only the destination. Asserted whole,
+      # because the relationship is interpolated and a stray `inspect/1` would
+      # print `Searchable.:unlisted`.
       assert message =~ "A dropdown onto AshQuick.Test.Lookup.Searchable.unlisted searches"
       assert message =~ "defines no :index action"
     end
 
     test "resolve the destination's declaration when it satisfies the contract" do
-      # The happy path is what every dropdown in the app takes, and it returns
-      # the destination's declared action rather than a literal `:index`.
+      # The happy path is the one every dropdown in the app takes. It returns
+      # the destination's declared action, not a literal `:index`.
       relationship = Ash.Resource.Info.relationship(PointsAtOtherName, :target)
 
       assert Utils.lookup_action!(relationship) == :search_them

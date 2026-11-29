@@ -133,9 +133,9 @@ defmodule AshQuick.LiveView.Components.LinkedFieldTest do
     end
   end
 
-  # The load and the render ask `QuickField.names_record?/2` the same
-  # question, so every path the page links has its hint loaded. Asked a path
-  # at a time, since two paths naming one maker load one hint.
+  # The load and the render both ask `QuickField.names_record?/2`, so every path
+  # the page links has its hint loaded. Asked one path at a time, because two
+  # paths that name one maker load one hint.
   test "the details query loads the hint of every record a field names" do
     hint_load = &DetailsUtils.related_hint_load(Part, [QuickField.normalize(&1)])
 

@@ -150,10 +150,10 @@ defmodule ExampleWeb.AttachmentForgeryTest do
 
   describe "a key this page minted" do
     test "is not taken in a field other than the one it was uploaded for", ctx do
-      # `:documents` takes a PDF and `:image` does not. The key names the
-      # field's file only by its extension, and the posted value says what
-      # type it is, so a document's key moved into `:image` with
-      # `file_type: "image"` would pass the type's own checks.
+      # `:documents` takes a PDF and `:image` does not. The key only shows the
+      # file type by its extension, and the posted value states the type. So a
+      # document's key moved into `:image` with `file_type: "image"` would pass
+      # the type's own checks.
       %{conn: conn, admin: admin} = ctx
       category = category_with_image(admin, "private/categories/mine.jpg")
 
@@ -171,9 +171,9 @@ defmodule ExampleWeb.AttachmentForgeryTest do
       assert Enum.map(reloaded.documents, & &1.key) == [document]
     end
 
-    # A key bound to `:rows`, or to no field at all, is refused in `:cover`: this
-    # pins the refusal, not the presign's binding, which only the "before the
-    # save" test below does.
+    # A key bound to `:rows`, or to no field, is refused in `:cover`. This tests
+    # the refusal. Only the "before the save" test below tests the presign's
+    # binding.
     test "uploaded on a sub-form row is not taken in a root field", %{conn: conn} do
       record = Ash.create!(TwoFileRows, %{code: unique("F"), rows: [%{}]})
 
@@ -186,9 +186,9 @@ defmodule ExampleWeb.AttachmentForgeryTest do
       assert %{cover: nil, rows: [%{scan: %{key: ^document}}]} = Ash.reload!(record)
     end
 
-    # The same binding is what lets a post name the key in its own field before
-    # the save consumes the entry: the client is told the serving key at
-    # presign, and a host that consumes entries itself never mints it again.
+    # The same binding lets a post name the key in its own field before the save
+    # consumes the entry. The client learns the serving key at presign, and a
+    # host that consumes entries itself never mints it again.
     test "uploaded on a sub-form row is taken on that row before the save", %{conn: conn} do
       record = Ash.create!(TwoFileRows, %{code: unique("F"), rows: [%{}]})
 
@@ -240,10 +240,9 @@ defmodule ExampleWeb.AttachmentForgeryTest do
       assert %{cover: nil, rows: [%{scan: %{key: ^document}}]} = Ash.reload!(record)
     end
 
-    # Known gap: a key is bound to the top-level field its upload sits under,
-    # here `:rows`, so it can still move between two attachment fields of one
-    # sub-form row. Telling them apart would mean checking keys per leaf field
-    # rather than per top-level field.
+    # Known gap: a key is bound to the top-level field its upload is under, here
+    # `:rows`. So it can still move between two attachment fields of one
+    # sub-form row. Closing the gap would mean checking keys per leaf field.
     @tag :skip
     test "is not taken in another field of the same sub-form row", ctx do
       %{conn: conn} = ctx
@@ -350,9 +349,9 @@ defmodule ExampleWeb.AttachmentForgeryTest do
   describe "a key from another field" do
     test "is not moved into a field the action accepts", %{conn: conn, admin: admin} do
       # `:add_images` does not accept `:images`, so the record's image key was
-      # issued for a field this form cannot write. Posting it into the argument
-      # would attach the stored image a second time; across fields of a record
-      # with one hidden from the actor, it would hand out that field's object.
+      # issued for a field this form cannot write. Posted into the argument, it
+      # would attach the stored image a second time. On a record with a field
+      # hidden from the actor, it would hand out that field's object.
       product = product_with_image(admin, "public/products/mine.jpg")
 
       {:ok, view, _html} = live(conn, ~p"/products/#{product.id}/add_images")
@@ -371,7 +370,7 @@ defmodule ExampleWeb.AttachmentForgeryTest do
   describe "a hand-sent field named after a relationship" do
     test "is ignored rather than taking the page down", %{conn: conn, admin: admin} do
       # An accepted `category_id` brings the `:category` relationship into the
-      # action's fields. Honest forms post the id; this one names the
+      # action's fields. An honest form posts the id. This post names the
       # relationship, which has no type to walk.
       product = product(actor: admin)
 

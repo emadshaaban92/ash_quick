@@ -39,8 +39,8 @@ defmodule ExampleWeb.DetailsScenarioTest do
     test "is what the record is called, by whichever route resolved that", ctx do
       %{conn: conn, admin: admin, product: product} = ctx
 
-      # Inferred from `:name`, which the resource declares no `display` block
-      # for — the zero-config case.
+      # Inferred from `:name`. The resource declares no `display` block for it,
+      # so this is the zero-config case.
       conn
       |> log_in(admin)
       |> visit(~p"/products/#{product.id}")
@@ -68,21 +68,20 @@ defmodule ExampleWeb.DetailsScenarioTest do
       reprice(product, to: Money.new(:USD, "149.00"), actor: admin)
       change = PriceChange |> Ash.read!(authorize?: false) |> hd()
 
-      # `PriceChange` has no naming field of its own: its `:display_name`
-      # calculation is `expr(product.name)`, so a row is read as the repricing
-      # *of* something.
+      # `PriceChange` has no name field. Its `:display_name` calculation is
+      # `expr(product.name)`.
       conn
       |> log_in(admin)
       |> visit(~p"/price_changes/#{change.id}")
       |> assert_has("h1", text: product.name)
 
-      # And `AuditLog` composes two of its own columns into one. The calculation
-      # runs in SQL, so it joins the stored atoms as they sit — the list page's
-      # humanized "Create" is a render-time nicety the title does not share.
+      # `AuditLog` joins two of its own columns. The calculation runs in SQL, so
+      # it joins the stored atoms as they are, not the humanized "Create" of the
+      # list.
       #
-      # Named by its action rather than taken off the front of the trail: the
-      # reprice above left a second entry, and an unsorted read returns the two
-      # of them in whatever order Postgres finds them.
+      # The entry is found by its action, not taken from the front of the trail:
+      # the reprice above left a second entry, and Postgres returns an unsorted
+      # read in any order.
       entry =
         AuditLog
         |> Ash.Query.filter(resource_id == ^product.id and action_name == :create)
@@ -102,9 +101,9 @@ defmodule ExampleWeb.DetailsScenarioTest do
       reprice(product, to: Money.new(:USD, "149.00"), actor: admin)
       change = PriceChange |> Ash.read!(authorize?: false) |> hd()
 
-      # `ExampleWeb.PriceChangeLive.Quick` lists `:product` bare — no path, no
-      # label. The column heading is humanized from the relationship name and
-      # the cell is the product's display label.
+      # `ExampleWeb.PriceChangeLive.Quick` lists `:product` with no path and no
+      # label. The heading is humanized from the relationship name and the cell
+      # is the product's display label.
       conn
       |> log_in(admin)
       |> visit(~p"/price_changes")
@@ -126,9 +125,9 @@ defmodule ExampleWeb.DetailsScenarioTest do
       product =
         product(name: "Trail tent", brand: brand, category: category, store: store, actor: admin)
 
-      # `{[brand: :name], label: "Brand"}` reaches the brand's label and `:store`
-      # stops at the relationship: both name a record, and both link it. Each
-      # carries its resource's `display hint`, the code.
+      # `{[brand: :name], label: "Brand"}` reaches the brand's label and
+      # `:store` stops at the relationship. Both name a record and both link to
+      # it, with the resource's display hint (the code).
       conn
       |> log_in(admin)
       |> visit(~p"/products/#{product.id}")
@@ -176,9 +175,8 @@ defmodule ExampleWeb.DetailsScenarioTest do
       )
     end
 
-    # A list column naming a record links it the way the details page does,
-    # beside the row's own "View details" link rather than inside a row that
-    # navigates on a click.
+    # A list column that names a record links to it as the details page does,
+    # next to the row's own "View details" link.
     test "links from a list row too, with its hint", ctx do
       %{conn: conn, admin: admin, brand: brand, category: category} = ctx
 
@@ -261,10 +259,9 @@ defmodule ExampleWeb.DetailsScenarioTest do
     test "names both writers once a second person has touched the record", ctx do
       %{conn: conn, admin: admin, editor: editor, product: product} = ctx
 
-      # Created by the admin in `setup`, updated by the editor here, so the two
-      # halves cannot both be satisfied by the same name. The edit is pinned
-      # within the tolerance of the creation, so only the writer tells them
-      # apart.
+      # Created by the admin in `setup` and updated by the editor here, so the
+      # two halves need different names. The edit is within the tolerance of the
+      # creation, so only the writer tells them apart.
       Ash.update!(product, %{name: "Four-season tent, revised"}, actor: editor)
 
       pin_update(product, "500 milliseconds")
@@ -342,7 +339,7 @@ defmodule ExampleWeb.DetailsScenarioTest do
       change = PriceChange |> Ash.read!(authorize?: false) |> hd()
 
       # `PriceChange` declares `updated_at false` and `updated_by false`, so
-      # there is no second sentence to render — not an empty one.
+      # there is no second sentence to render, not even an empty one.
       conn
       |> log_in(admin)
       |> visit(~p"/price_changes/#{change.id}")
@@ -359,10 +356,9 @@ defmodule ExampleWeb.DetailsScenarioTest do
         |> Ash.read!(authorize?: false)
         |> hd()
 
-      # `AuditLog` declares `inserted_by false` / `updated_by false`: writing the
-      # row *is* the act, and the actor of the write it records is a column of
-      # its own. Both timestamps remain, so both sentences render actorless:
-      # with no writer on either side, nothing shows the two are one write.
+      # `AuditLog` declares `inserted_by false` and `updated_by false`. Both
+      # timestamps remain, so both sentences render without an actor. With no
+      # writer on either side, nothing shows the two are one write.
       conn
       |> log_in(admin)
       |> visit(~p"/audit_logs/#{entry.id}")
@@ -374,9 +370,9 @@ defmodule ExampleWeb.DetailsScenarioTest do
     test "a resource recording only its last write shows that half alone", ctx do
       %{conn: conn, admin: admin} = ctx
 
-      # `Example.Test.LastWrites` declares `inserted_at false` and
-      # `inserted_by false`: there is no created half for the updated one to
-      # repeat, so a record written once still names its writer.
+      # `Example.Test.LastWrites` declares `inserted_at false` and `inserted_by
+      # false`. There is no created half for the updated one to repeat, so a
+      # record written once still names its writer.
       row = Ash.create!(LastWrites, %{code: unique("last-write")}, actor: admin)
 
       conn
@@ -415,9 +411,8 @@ defmodule ExampleWeb.DetailsScenarioTest do
         |> assert_has("button", text: "Delete")
         |> assert_has("#details-more-actions-dropdown")
 
-      # `:reprice` is the resource's own named update, and `:deactivate` is
-      # generated by the activation declaration. Both are offered, neither is
-      # featured.
+      # `:reprice` is the resource's own update, and `:deactivate` comes from
+      # the activation declaration. Both are offered, neither is featured.
       session
       |> within("#details-more-actions-dropdown", &assert_has(&1, "a", text: "Reprice"))
       |> within("#details-more-actions-dropdown", &assert_has(&1, "a", text: "Deactivate"))
@@ -431,9 +426,8 @@ defmodule ExampleWeb.DetailsScenarioTest do
       conn
       |> log_in(viewer)
       |> visit(~p"/products/#{product.id}")
-      # Matched on the controls rather than on their words: "Updated At" is a
-      # field label on this very page, so `refute_has("*", text: "Update")`
-      # would pass for the wrong reason.
+      # Matched on the controls, not on words: "Updated At" is a field label on
+      # this page, so `refute_has("*", text: "Update")` would be wrong.
       |> assert_has("h1", text: product.name)
       |> refute_has("button", text: "Update")
       |> refute_has("button", text: "Delete")
@@ -463,12 +457,12 @@ defmodule ExampleWeb.DetailsScenarioTest do
       assert entry.action_type == :update
       assert entry.attributes["name"] == "Three-season tent"
 
-      # The address the socket connected from, which only `AshQuick.LiveView.Mount`
-      # can know — the resource never sees a connection.
+      # The address the socket connected from. Only `AshQuick.LiveView.Mount`
+      # can know it, because the resource never sees a connection.
       assert entry.ip == "127.0.0.1"
 
-      # And the actor is the one at the keyboard rather than the record's
-      # creator, who is still named by the bookkeeping column.
+      # The actor is the person at the keyboard, not the record's creator, who
+      # is still named by the bookkeeping column.
       assert Ash.reload!(product, authorize?: false).inserted_by_id == ctx.admin.id
     end
   end

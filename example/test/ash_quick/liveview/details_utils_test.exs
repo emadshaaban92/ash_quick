@@ -57,9 +57,8 @@ defmodule AshQuick.LiveView.DetailsUtilsTest do
 
     assert DetailsUtils.actor_load(Product) == [inserted_by: label, updated_by: label]
 
-    # Built from what each resource declared, so an append-only resource never
-    # names the relationship it does not have, and one that carries none of the
-    # four asks for nothing.
+    # Built from what each resource declared: an append-only resource does not
+    # name a relationship it lacks, and one with none of the four loads nothing.
     assert DetailsUtils.actor_load(Example.Catalog.PriceChange) == [inserted_by: label]
     assert DetailsUtils.actor_load(Example.Accounts.AuditLog) == []
   end

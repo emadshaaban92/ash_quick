@@ -75,8 +75,8 @@ defmodule AshQuick.BookkeepingStampTest do
       for result <- [result, row(brand)], do: assert_stamped(result, brand, editor)
     end
 
-    # One `MERGE` for every row, where Ash compares each row's value with the
-    # incoming one rather than with a literal.
+    # One `MERGE` for every row. Ash compares each row's value with the incoming
+    # value, not with a literal.
     test "update_many stamps only the rows it changes", %{admin: admin, editor: editor} do
       kept = Ash.get!(AtomicBrand, brand(actor: admin).id)
       renamed = Ash.get!(AtomicBrand, brand(actor: admin).id)

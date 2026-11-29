@@ -38,8 +38,8 @@ defmodule AshQuick.BookkeepingVerifierTest do
   end
 
   # A resource built from `body`. The template declares no bookkeeping, so a
-  # probe starts out claiming all four and the transformer fills them in; a test
-  # about one field opts out of the other three in its own `body`.
+  # probe claims all four fields and the transformer adds them. A test about one
+  # field opts out of the other three in its `body`.
   defp probe(body) do
     name = "BookkeepingProbe#{:erlang.unique_integer([:positive])}"
 
@@ -92,13 +92,12 @@ defmodule AshQuick.BookkeepingVerifierTest do
     Exception.message(error)
   end
 
-  # Compiles `body` against a different `:actor_resource` than the suite runs
-  # with. `nil` is the only route left to a *missing* actor relationship — with
-  # one configured the transformer would simply add it.
+  # Compiles `body` with another `:actor_resource` than the suite's. `nil` is
+  # the only way to get a missing actor relationship: with one configured the
+  # transformer adds it.
   #
-  # Put rather than deleted: the key is pinned with `compile_env`, so an absent
-  # one falls back to what the suite was compiled against instead of taking the
-  # value under test.
+  # The key is put, not deleted. It is read with `compile_env`, so a missing key
+  # would fall back to the suite's compiled value.
   defp with_actor_resource(resource, fun) do
     original = Application.get_env(:ash_quick, :actor_resource)
 
@@ -125,9 +124,8 @@ defmodule AshQuick.BookkeepingVerifierTest do
       inserted_at = Info.attribute(module, :inserted_at)
       updated_at = Info.attribute(module, :updated_at)
 
-      # `always_select?` is the point of generating them rather than leaving the
-      # convention to each resource: a details header reads these off a record
-      # whose select list came from a QuickView's `fields:` option.
+      # `always_select?` is why they are generated: a details header reads them
+      # from a record whose select came from a QuickView's `fields:`.
       assert {inserted_at.public?, inserted_at.always_select?} == {true, true}
       assert {updated_at.public?, updated_at.always_select?} == {true, true}
 
@@ -137,15 +135,13 @@ defmodule AshQuick.BookkeepingVerifierTest do
         assert relationship.destination == AshQuick.Config.actor_resource()
         assert {relationship.allow_nil?, relationship.public?} == {false, true}
 
-        # The probe lives in this test's own domain, so this is the destination's
-        # domain and not the source's — the relationship crosses domains, and
-        # the transformer reads the actor resource's domain off the resource
-        # rather than taking it as a second config key.
+        # The probe is in this test's own domain, so this is the destination's
+        # domain. The transformer reads it from the actor resource.
         assert relationship.domain == AshQuick.Test.Accounts
 
-        # The `belongs_to` brings its own column, which is what
+        # The `belongs_to` adds its own column, which
         # `AshQuick.Info.actor_attributes/1` reads back. Neither is writable:
-        # who wrote a record is the stamp's to say, not an action's input.
+        # only the stamp says who wrote a record.
         refute relationship.writable?
         refute Info.attribute(module, relationship.source_attribute).writable?
       end
@@ -167,11 +163,11 @@ defmodule AshQuick.BookkeepingVerifierTest do
             stamp = stamp(change),
             do: {type, stamp}
 
-      # `allow_nil?: false` comes from `relate_actor/1` itself — the generated
-      # change is built through the builtin so it cannot drift from what a
-      # hand-written `change relate_actor(:inserted_by)` produces. An update
-      # stamps through `StampWriter`, which stamps only a meaningful write and,
-      # with versioning on, does not count the lock's counter as one.
+      # `allow_nil?: false` comes from `relate_actor/1`: the generated change is
+      # built through the builtin, so it matches a hand-written `change
+      # relate_actor(:inserted_by)`. An update stamps through `StampWriter`,
+      # which only stamps a meaningful write and does not count the lock's
+      # counter as one.
       assert Enum.sort(stamped) == [
                {:create, {:relate_actor, :inserted_by, false}},
                {:create, {:relate_actor, :updated_by, false}},
@@ -246,9 +242,9 @@ defmodule AshQuick.BookkeepingVerifierTest do
 
       relationship = Info.relationship(module, :inserted_by)
 
-      # A host keeping a `public? false` or `allow_nil? true` actor
-      # relationship means it: generating over one would change what the API
-      # exposes and what the column permits.
+      # A host that keeps a `public? false` or `allow_nil? true` actor
+      # relationship means it. Generating over it would change what the API
+      # exposes and what the column allows.
       assert {relationship.allow_nil?, relationship.public?} == {true, false}
     end
 
@@ -283,11 +279,10 @@ defmodule AshQuick.BookkeepingVerifierTest do
         end
         """)
 
-      # A resource stamping `:inserted_by` inside a single action means that one
-      # action. A global change added alongside would both double-stamp and
-      # widen the stamping to every create the resource has. Auditing is on by
-      # default, so the change a probe does carry is the audit one — anything
-      # else here is a stamp.
+      # A resource that stamps `:inserted_by` inside one action means that
+      # action only. A global change beside it would stamp twice, and on every
+      # create. Auditing is on by default, so a probe carries the audit change.
+      # Anything else here is a stamp.
       assert Enum.reject(
                Info.changes(module, :create),
                &match?(%{change: {AshQuick.Audit.Change, _opts}}, &1)
@@ -314,9 +309,9 @@ defmodule AshQuick.BookkeepingVerifierTest do
   end
 
   describe "an actor relationship pointing at something other than the actor" do
-    # `:inserted_by` naming a relationship to something other than the
-    # configured `:actor_resource`. Only the name suggests it is about the
-    # actor, and the name is the one thing that must not decide.
+    # `:inserted_by` as a relationship to something other than the configured
+    # `:actor_resource`. Only the name suggests the actor, and the name must not
+    # decide.
     defp foreign_actor(declaration) do
       """
       ash_quick do
@@ -347,17 +342,17 @@ defmodule AshQuick.BookkeepingVerifierTest do
                "inserted_by names :inserted_by, which is a relationship to " <>
                  "AshQuick.Test.Tenant rather than to AshQuick.Test.Actor"
 
-      # The fix is to disclaim it — the relationship is real and keeps its name.
+      # The fix is to disclaim it. The relationship is real and keeps its name.
       assert message =~ "inserted_by false"
     end
 
     test "is not stamped with the actor" do
       module = probe(foreign_actor("inserted_by :inserted_by"))
 
-      # The verifier refuses this resource, so nothing here reaches production
-      # through the transformer. It is guarded anyway because the two have to
-      # agree on what an actor relationship is: a `relate_actor` here would write
-      # a user's id into a foreign key against `sellers`.
+      # The verifier refuses this resource. The transformer is checked anyway,
+      # because both must agree on what an actor relationship is: a
+      # `relate_actor` here would write a user's id into a foreign key to
+      # `sellers`.
       refute Enum.any?(
                Info.changes(module, :create),
                &match?(%{change: {Change.RelateActor, _}}, &1)
@@ -370,9 +365,9 @@ defmodule AshQuick.BookkeepingVerifierTest do
       assert verifier_errors(body) == []
       module = probe(body)
 
-      # Kept whole, and no longer claimed as bookkeeping — so a write changing
-      # which seller a record points at bumps the optimistic lock, which is
-      # right: that is a change to the record, not a stamp on it.
+      # Kept as written and no longer counted as bookkeeping. So a write that
+      # changes which seller a record points at bumps the optimistic lock, which
+      # is right: it changes the record.
       assert Info.relationship(module, :inserted_by).destination == AshQuick.Test.Tenant
       assert AshQuick.Info.actor_fields(module) == []
       refute :inserted_by_id in AshQuick.Config.versioning_ignored_attributes(module)
@@ -542,7 +537,7 @@ defmodule AshQuick.BookkeepingVerifierTest do
     test "an actor column is not an actor relationship" do
       with_actor_resource(nil, fn ->
         # `:inserted_by` names the relationship, and the ignore list reads the
-        # source attribute off it — the column alone is not the declaration.
+        # source attribute from it. The column alone is not the declaration.
         message =
           message("""
           ash_quick do
@@ -564,11 +559,10 @@ defmodule AshQuick.BookkeepingVerifierTest do
       end)
     end
 
-    # The stamped relationship compiles fine; what does not is the header that
-    # renders it. `AshQuick.Info.display_label/1` raises for a resource without
-    # the extension, and `AshQuick.LiveView.DetailsUtils.actor_load/1` asks it
-    # for one on every details page in the app — so the resource that stamps an
-    # actor is refused here instead.
+    # The stamped relationship compiles. The header that renders it does not
+    # work: `AshQuick.Info.display_label/1` raises for a resource without the
+    # extension, and `AshQuick.LiveView.DetailsUtils.actor_load/1` calls it on
+    # every details page. So the resource that stamps an actor is refused.
     test "the configured actor resource does not carry the extension" do
       with_actor_resource(AshQuick.Test.PlainRecord, fn ->
         message =
@@ -678,8 +672,8 @@ defmodule AshQuick.BookkeepingVerifierTest do
         end
         """)
 
-      # `:inserted_at` being present is beside the point; the declaration named
-      # `:created_at`, and that is the field every reader will go to.
+      # It does not matter that `:inserted_at` is present. The declaration named
+      # `:created_at`, and that is the field every reader will use.
       assert message =~ "inserted_at names :created_at, which is not `always_select?: true`"
     end
   end

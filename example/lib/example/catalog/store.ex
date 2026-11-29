@@ -57,14 +57,13 @@ defmodule Example.Catalog.Store do
   end
 
   policies do
-    # Opening and closing a store is platform work, not something a shopkeeper
-    # does to their own.
+    # Only platform admins open and close stores.
     policy action_type([:create, :update, :destroy]) do
       authorize_if Example.Checks.ActorIsAdmin
     end
 
-    # Readable by everyone signed in, because a user's own store is rendered by
-    # name wherever they are shown.
+    # Readable by everyone signed in, because a user's store is shown by name
+    # wherever the user is shown.
     policy action_type(:read) do
       authorize_if actor_present()
     end
@@ -72,8 +71,8 @@ defmodule Example.Catalog.Store do
 
   ash_quick do
     display do
-      # Stores can share a name; the code is unique. The tooltip on a store's
-      # link, for a reader who may open its page.
+      # Stores can share a name. The code is unique. It is the tooltip on a
+      # store's link, for a reader who may open the store's page.
       hint :code
     end
 

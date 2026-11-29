@@ -184,8 +184,8 @@ defmodule ExampleWeb.PickerScenarioTest do
     end
 
     # Picks faster than a round trip: each pick's post and its `posted` reach
-    # the server after the next pick, carrying the selection as the page drew
-    # it then, without that pick.
+    # the server after the next pick, with the selection as the page drew it
+    # then.
     test "is kept while a newer pick waits, through two quick picks", %{conn: conn} do
       {:ok, view, _html} = live(conn, "/test/picker")
       Picker.search(view, "stops-picker")

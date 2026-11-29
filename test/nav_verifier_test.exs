@@ -62,15 +62,14 @@ defmodule AshQuick.NavVerifierTest do
   end
 
   test "a path that does not start with a slash does not compile" do
-    # It is not a near miss: every match against the router and against the
-    # access-control lists is a string comparison, so it matches nothing at all
-    # and renders as an entry that quietly never appears.
+    # Paths are compared as strings with the router and the access-control
+    # lists, so this one matches nothing and its entry would never appear.
     assert message(~s|entry "products"|) =~ ~s|do not start with a slash: ["products"]|
   end
 
   test "a group naming no paths does not compile" do
-    # Written through an attribute because a literal `[]` in the second position
-    # is read as the option list, and Spark rejects that as a missing argument
+    # Written through an attribute. A literal `[]` in the second position is
+    # read as the option list, and Spark rejects that as a missing argument
     # before any verifier runs.
     assert message("""
            @nothing []
@@ -79,8 +78,8 @@ defmodule AshQuick.NavVerifierTest do
   end
 
   test "a group naming a path no entry declares still compiles" do
-    # Most QuickViews are discovered rather than declared, so a group referring
-    # to a path nothing declares is the ordinary case, not a mistake.
+    # Most QuickViews are discovered, not declared, so a group naming a path
+    # nothing declares is the normal case, not a mistake.
     assert VerifierErrors.errors(probe(~s|group "Catalog", ~w(/products)|)) == []
   end
 end

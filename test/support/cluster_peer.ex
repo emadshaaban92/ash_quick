@@ -18,9 +18,9 @@ defmodule AshQuick.Test.ClusterPeer do
       :ok
     else
       System.cmd("epmd", ["-daemon"], stderr_to_stdout: true)
-      # Only explicit connects, on both nodes. Otherwise a message still in
-      # flight to a node just disconnected reconnects the two on its own, and
-      # a test of a netsplit is not testing one.
+      # Only explicit connects, on both nodes. Otherwise a message still on its
+      # way to a node that just disconnected would reconnect the two, and the
+      # test would not be testing a netsplit.
       Application.put_env(:kernel, :dist_auto_connect, :never)
 
       case Node.start(

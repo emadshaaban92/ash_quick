@@ -9,7 +9,7 @@ defmodule Example.Application do
       ExampleWeb.Telemetry,
       Example.Repo,
       {Phoenix.PubSub, name: Example.PubSub},
-      # Every process AshQuick runs: after the PubSub server they ride on and
+      # Every process AshQuick runs. After the PubSub server they use, and
       # before the endpoint whose sockets they count.
       AshQuick,
       ExampleWeb.Endpoint

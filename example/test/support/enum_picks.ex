@@ -61,9 +61,9 @@ defmodule Example.Test.EnumPicks do
       update: [:stage, :channels, :phase, :size]
     ]
 
-    # The atom without `one_of`, typed in, on a form of its own. A list of
-    # them (`:marks`) has no input a form can save, so a QuickView offering it
-    # on any public action refuses to compile: it is only stored and shown.
+    # The atom without `one_of`, typed in, on its own form. A list of them
+    # (`:marks`) has no input a form can save, so a QuickView that offers it on
+    # any public action refuses to compile. It is only stored and shown.
     create :jot do
       accept [:code, :stage, :mood]
     end

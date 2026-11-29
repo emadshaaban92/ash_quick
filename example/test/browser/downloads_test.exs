@@ -72,10 +72,10 @@ defmodule ExampleWeb.Browser.DownloadsTest do
       |> visit("/test/printable/#{record.id}")
       |> connected()
 
-    # The frame print.js adds, as it is added: where it is drawn and what it
-    # holds. Chromium's headless shell has no PDF viewer, so the frame's
-    # document never loads; its `load` is fired here instead, once the frame's
-    # window has a stand-in for the print dialog.
+    # The frame print.js adds: where it is drawn and what it holds. Chromium's
+    # headless shell has no PDF viewer, so the frame's document never loads. Its
+    # `load` is fired here, after the frame's window gets a stand-in for the
+    # print dialog.
     read(conn, """
     (() => {
       window.frames_added = []

@@ -121,9 +121,9 @@ defmodule ExampleWeb.NestedFormStateScenarioTest do
       assert [%{kind: :device, serial: "SN-12"}] = bundle(code).items
     end
 
-    # On an update the page posts only what it draws: the discount is
-    # read-only on a retail bundle, so each stored row posts none, and the
-    # row these inputs move keeps its own stored discount.
+    # On an update the page posts only what it draws. The discount is read-only
+    # on a retail bundle, so no stored row posts one, and the row these inputs
+    # move keeps its own stored discount.
     test "drop a stored row", %{conn: conn} do
       record = create(items: [%{kind: :good, discount: 5}, %{kind: :good, discount: 9}])
       {:ok, view, _html} = live(conn, "/test/shaped_bundles/#{record.id}/update")
@@ -497,9 +497,9 @@ defmodule ExampleWeb.NestedFormStateScenarioTest do
              ] = bundle(record.code).items
     end
 
-    # A row the page added posts itself as new, and is never matched to the
-    # stored row at its place: every stored row removed and one added, the
-    # row that comes back holds no stored row's discount.
+    # A row the page added posts itself as new and is never matched to the
+    # stored row at its position. With every stored row removed and one added,
+    # the new row has no stored row's discount.
     test "a row added once the stored rows are removed is still a new row", %{conn: conn} do
       record = create(items: @stored_rows)
       {:ok, view, _html} = live(conn, "/test/shaped_bundles/#{record.id}/update")
@@ -516,9 +516,9 @@ defmodule ExampleWeb.NestedFormStateScenarioTest do
       assert [%{kind: :good, discount: nil, parts: []}] = bundle(record.code).items
     end
 
-    # An embed with a public primary key posts it, so each row left after a
-    # ✕ is matched to its own stored row, and keeps its own held values:
-    # the device's serial, hidden once it is a good, and the discount.
+    # An embed with a public primary key posts it. So each row left after a ✕ is
+    # matched to its own stored row and keeps its held values: the device's
+    # serial, hidden once it is a good, and the discount.
     test "embed rows with a primary key keep their own stored row", %{conn: conn} do
       record =
         Ash.create!(
@@ -548,9 +548,9 @@ defmodule ExampleWeb.NestedFormStateScenarioTest do
                Ash.get!(Example.Test.KeyedItems, record.id, authorize?: false).items
     end
 
-    # A change the page sent before its ✕ landed still names the removed
-    # row: AshPhoenix takes what a post names, so the row is back, drawn
-    # again for the reader to remove.
+    # A change the page sent before its ✕ arrived still names the removed row.
+    # AshPhoenix takes what a post names, so the row is back and the reader can
+    # remove it again.
     test "a change sent before a ✕ landed brings the row back", %{conn: conn} do
       {:ok, view, _html} = live(conn, "/test/shaped_bundles/create")
       add_item(view)
@@ -564,10 +564,9 @@ defmodule ExampleWeb.NestedFormStateScenarioTest do
       assert has_input?(view, "items][1")
     end
 
-    # Known gap: rows without a primary key are matched by their place, so
-    # after a reconnect that follows a ✕ the row left takes the removed
-    # row's read-only discount (and, for a good after a device, its hidden
-    # serial).
+    # Known gap: rows without a primary key are matched by position. So after a
+    # ✕ and then a reconnect, the remaining row takes the removed row's
+    # read-only discount (and, for a good after a device, its hidden serial).
     @tag :skip
     test "a reconnect after a stored row was removed keeps each row's held values",
          %{conn: conn} do

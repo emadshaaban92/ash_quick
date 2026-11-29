@@ -60,9 +60,8 @@ defmodule ExampleWeb.TenancyScenarioTest do
       %{conn: conn, north: north, north_tent: north_tent, south_tent: south_tent} = ctx
 
       # An admin who belongs to a store is that store's admin. `global? true`
-      # widens the read for a reader carrying no tenant at all — it is not a
-      # role exemption, and the platform staff elsewhere in this file see every
-      # shop because they belong to none, not because of what they may write.
+      # widens the read only for a reader with no tenant. Platform staff see
+      # every shop because they belong to none, not because of their role.
       north_admin = user(:admin, name: "Nadia North", store: north)
 
       assert north_admin.store_id == north.id
@@ -78,16 +77,16 @@ defmodule ExampleWeb.TenancyScenarioTest do
     test "cannot reach another store's record by its id", ctx do
       %{conn: conn, north_keeper: keeper, south_tent: south_tent} = ctx
 
-      # A row they cannot read is indistinguishable from one that is not there,
-      # which is the right answer — knowing a uuid is not permission.
+      # A row they cannot read looks the same as one that is not there. That is
+      # the right answer: knowing a uuid is not permission.
       conn
       |> log_in(keeper)
       |> visit(~p"/products/#{south_tent.id}")
       |> refute_has("h1", text: south_tent.name)
       |> assert_has("h1", text: "404")
 
-      # The same URL, opened by somebody who may read it, is the record — so the
-      # 404 above is about the tenant and not about the page being broken.
+      # The same URL, opened by somebody who may read it, shows the record. So
+      # the 404 above is about the tenant, not about a broken page.
       conn
       |> log_in(ctx.admin)
       |> visit(~p"/products/#{south_tent.id}")
@@ -98,7 +97,7 @@ defmodule ExampleWeb.TenancyScenarioTest do
       %{conn: conn, north_keeper: keeper, south_tent: south_tent} = ctx
 
       # The search runs through the same read, so it narrows within the tenant
-      # rather than reaching across it.
+      # and does not reach across it.
       conn
       |> log_in(keeper)
       |> visit(~p"/products?search=tent")
@@ -127,18 +126,15 @@ defmodule ExampleWeb.TenancyScenarioTest do
 
       created = by_sku(sku)
 
-      # Nothing on the form named a store. The tenant on the scope is what
-      # stamped it, which is the property that makes a tenant seam worth having
-      # over a filter somebody has to remember.
+      # Nothing on the form named a store. The tenant on the scope stamped it.
       assert created.store_id == north.id
     end
 
     test "is one of two, and the other sees the mirror image", ctx do
       %{conn: conn, south_keeper: keeper} = ctx
 
-      # The pairing is what makes the refutals above mean something: each store's
-      # keeper is refused exactly what the other is shown, so neither assertion
-      # can be passing because the page is simply broken.
+      # Each store's keeper is refused exactly what the other is shown, so
+      # neither check can pass because the page is broken.
       conn
       |> log_in(keeper)
       |> visit(~p"/products")
@@ -182,9 +178,8 @@ defmodule ExampleWeb.TenancyScenarioTest do
 
       token = impersonation_token(conn, admin, keeper)
 
-      # The tenant is read off whoever the tab is *acting as*. An admin looking
-      # into a shop's problem sees the shop's catalogue — which is the whole
-      # reason to stand in for somebody rather than read their rows as yourself.
+      # The tenant comes from the user the tab is acting as. An admin
+      # impersonating a shopkeeper sees that shop's catalogue.
       conn
       |> log_in(admin)
       |> impersonating(token)
@@ -195,7 +190,7 @@ defmodule ExampleWeb.TenancyScenarioTest do
       |> refute_has("td", text: ctx.platform_tent.name)
 
       # Their own other tab still sees everything, so the narrowing followed the
-      # tab rather than the login.
+      # tab, not the login.
       conn
       |> log_in(admin)
       |> visit(~p"/products")
@@ -214,9 +209,9 @@ defmodule ExampleWeb.TenancyScenarioTest do
 
       {:ok, console, _html} = live(log_in(conn, north_admin), ~p"/browser_sessions")
 
-      # The admin may stand in for anybody their policy names, but the register
+      # The admin may impersonate anyone their policy allows. But the register
       # shows where people are and what they searched for, so another store's
-      # tabs and the platform staff's stay off their page.
+      # tabs and the platform staff's are not on their page.
       assert has_element?(console, "#session-#{north_tab}")
       refute has_element?(console, "#session-#{south_tab}")
       refute has_element?(console, "#session-#{staff_tab}")
@@ -256,9 +251,9 @@ defmodule ExampleWeb.TenancyScenarioTest do
 
       assert html =~ "You&#39;re impersonating #{keeper.name}"
 
-      # The kill switch goes through the same narrowed list as every other
-      # handler, so another store's admin cannot end somebody's impersonation
-      # by naming a tab they were never shown.
+      # Revoking goes through the same narrowed list as every other handler. So
+      # another store's admin cannot end an impersonation by naming a tab they
+      # were never shown.
       {:ok, console, _html} = live(log_in(conn, north_admin), ~p"/browser_sessions")
       refute has_element?(console, "#session-#{tab["id"]}")
 
@@ -307,15 +302,14 @@ defmodule ExampleWeb.TenancyScenarioTest do
         |> Ash.Query.filter(resource_id == ^tent.id and action_name == :update)
         |> Ash.read_one!(authorize?: false)
 
-      # The store is on the trail because the scope carried it, not because
-      # anything about the product's update mentions one — so an entry can be
-      # attributed to a tenant even for an action that has no tenant field.
+      # The store is on the trail because the scope carried it, not because the
+      # update names one. So an entry has a tenant even for an action with no
+      # tenant field.
       assert entry.tenant == north.id
 
-      # And a write with no store behind it records none rather than guessing.
-      # Read as the one entry it is rather than the first of an unsorted read:
-      # the platform's tent is only ever created, so a second entry here is a
-      # setup that changed under the test rather than a row to pick between.
+      # A write with no store records none. Read as the single entry it is: the
+      # platform's tent is only created, so a second entry would mean the setup
+      # changed.
       platform_entry =
         AuditLog
         |> Ash.Query.filter(resource_id == ^ctx.platform_tent.id)
@@ -332,8 +326,8 @@ defmodule ExampleWeb.TenancyScenarioTest do
       refute Ash.Resource.Info.multitenancy_strategy(Store)
       assert Ash.Resource.Info.multitenancy_strategy(Product) == :attribute
 
-      # A shopkeeper reads stores — their own name is rendered through this
-      # action wherever they are shown — and holds no route to the page.
+      # A shopkeeper reads stores, because their own name is rendered through
+      # this action wherever they are shown, but holds no route to the page.
       assert Ash.can?({Store, :read}, keeper)
 
       assert_raise AshQuick.LiveView.RouteGate.NotAllowedError, fn ->

@@ -36,8 +36,8 @@ defmodule AshQuick.StorageLifecycleTest do
     assert Storage.object_states([key]) == %{key => :processing}
     assert Storage.url_for(value) == :processing
 
-    # `AshQuick.Storage.S3` implements none of the three, so the same key —
-    # still `:processing` as far as the host's rows are concerned — is served.
+    # `AshQuick.Storage.S3` implements none of the three, so the same key is
+    # served, though the host's rows still say `:processing`.
     with_storage(AshQuick.Storage.S3, fn ->
       assert Storage.object_arriving(key, source: :upload_form) == {:ok, key}
       assert Storage.object_states([key]) == %{}

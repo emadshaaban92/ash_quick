@@ -175,8 +175,8 @@ defmodule ExampleWeb.AccessibilityScenarioTest do
                ["AshQuick.LiveView.Components.Menu.Menus"]
     end
 
-    # Tabbing to a trigger used to open its menu, and ask the server for its
-    # entries, on focus: only a click opens one now.
+    # Tabbing to a trigger must not open its menu or ask the server for its
+    # entries. Only a click opens one.
     test "open on a click, not on focus", %{view: view} do
       refute view |> render() |> String.contains?("phx-focus")
     end
@@ -214,9 +214,8 @@ defmodule ExampleWeb.AccessibilityScenarioTest do
       refute render(view) =~ "Hidden name"
     end
 
-    # A count of records held per tenant cannot be loaded for a reader with
-    # no tenant: the list skips it, as it would the column, rather than
-    # failing the whole read.
+    # A count held per tenant cannot be loaded for a reader with no tenant. The
+    # list skips it, as it would the column, and the read does not fail.
     test "fall back to the id for a label the reader's tenant cannot load", %{conn: conn} do
       counted =
         Example.Test.NamedRows.Counted

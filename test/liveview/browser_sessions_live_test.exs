@@ -44,9 +44,9 @@ defmodule AshQuick.LiveView.BrowserSessionsLiveTest do
   end
 
   test "an impersonating tab shows only when both people on it are readable", ctx do
-    # Somebody in the other tenant standing in for a colleague, and the
-    # colleague standing in for the stranger: either way one of the two people
-    # is outside this admin's tenant.
+    # Someone in the other tenant impersonating a colleague, and the colleague
+    # impersonating the stranger. In both, one of the two people is outside this
+    # admin's tenant.
     sessions = [
       tab(ctx.stranger, acting_as: ctx.colleague),
       tab(ctx.colleague, acting_as: ctx.stranger),

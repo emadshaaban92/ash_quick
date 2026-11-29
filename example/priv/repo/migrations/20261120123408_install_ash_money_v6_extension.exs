@@ -23,8 +23,8 @@ defmodule Example.Repo.Migrations.InstallAshMoneyV6Extension do
     # ash_money 0.2.8 (version 6) recreates binary `-` without the
     # `commutator = -` that version 5 declared (subtraction does not commute).
     # The generated down dropped the money_with_currency type with CASCADE,
-    # which would take every money column with it; put the version 5
-    # operator back instead.
+    # which would drop every money column. This puts the version 5 operator
+    # back instead.
     execute "DROP OPERATOR -(money_with_currency, money_with_currency);"
 
     execute """

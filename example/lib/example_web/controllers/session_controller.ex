@@ -33,8 +33,7 @@ defmodule ExampleWeb.SessionController do
     |> redirect(to: ~p"/login")
   end
 
-  # A fresh session id on every sign-in and sign-out, so a fixated one cannot
-  # survive the boundary.
+  # A new session id on every sign-in and sign-out, against session fixation.
   defp renew_session(conn) do
     conn
     |> configure_session(renew: true)

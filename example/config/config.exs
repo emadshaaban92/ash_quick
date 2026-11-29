@@ -14,9 +14,9 @@ config :ash, :custom_types,
   attachment: AshQuick.AshTypes.Attachment,
   text: AshQuick.AshTypes.Text
 
-# `:ash_quick` sorts after `:policies` and before `:pub_sub`, because the
-# extension writes the `pub_sub` block itself — a section Spark does not name
-# sorts last, which would put the hand-written block in the wrong place.
+# `:ash_quick` comes after `:policies` and before `:pub_sub`, because the
+# extension writes the `pub_sub` block itself. A section Spark does not name
+# sorts last, which would put a hand-written block in the wrong place.
 config :spark,
   formatter: [
     remove_parens?: true,
@@ -57,10 +57,9 @@ config :example, ExampleWeb.Endpoint,
   pubsub_server: Example.PubSub,
   live_view: [signing_salt: "aQ1vT7nP"]
 
-# Everything AshQuick needs from the application around it. `:endpoint` and
-# `:actor_resource` are read with `Application.compile_env/2` — resources bake
-# them in as they compile — which is why this belongs here and not in a runtime
-# config file.
+# What AshQuick needs from the application. `:endpoint` and `:actor_resource`
+# are read with `Application.compile_env/2`, so they are set here and not in a
+# runtime config file.
 config :ash_quick,
   endpoint: ExampleWeb.Endpoint,
   actor_resource: Example.Accounts.User,
@@ -70,16 +69,14 @@ config :ash_quick,
   error_translator: {ExampleWeb.CoreComponents, :translate_error},
   gettext: ExampleWeb.Gettext,
   timezone: "Etc/UTC",
-  # Readers anywhere: pages show the zone their browser reports, and a form
-  # offers a zone per clock the world keeps. An application whose readers
-  # keep one clock leaves this out.
+  # Readers are anywhere: pages use the zone the browser reports, and a form
+  # offers every zone. An application with readers in one zone leaves this out.
   timezones: :all
 
-# `Example.Uploads.ObjectStore` delegates the signing to `AshQuick.Storage.S3`
-# but names its own bucket, so these are only the fallback the library would use
-# if the app named no store at all. Deliberately unrelated to the store's own
-# bucket name, so a URL built from the wrong one is visible rather than a
-# substring of the right one.
+# `Example.Uploads.ObjectStore` signs through `AshQuick.Storage.S3` but names
+# its own bucket, so these are only the library's fallback. The name is
+# unrelated to the store's bucket on purpose, so a URL built from the wrong one
+# is easy to see.
 config :ash_quick,
   s3_bucket: "ash-quick-library-default",
   s3_host: "s3.invalid"
@@ -95,13 +92,14 @@ config :ex_aws,
 # full time zone database can shift into one.
 config :elixir, :time_zone_database, Tz.TimeZoneDatabase
 
-# Nothing converts a currency either; the service would only reach the network.
+# No currency is converted here either, so the service would only call the
+# network.
 config :ex_money, auto_start_exchange_rate_service: false
 
-# The locales the pages are in, so dates and money read in Arabic for an Arabic
-# reader. Localize ships English data alone; `mix localize.download_locales`
-# (in `mix setup`, and in CI) fetches these into priv/localize, which is not
-# committed. It reads this file alone, so the list is written out here.
+# The locales of the pages, so dates and money read in Arabic for an Arabic
+# reader. Localize ships only English data. `mix localize.download_locales` (in
+# `mix setup` and in CI) fetches the rest into priv/localize, which is not
+# committed. It reads only this file, so the list is written out here.
 config :localize, otp_app: :example, supported_locales: [:en, :ar]
 
 # `ash_quick` is a path dependency here, so it is not under deps/ where a

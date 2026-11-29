@@ -9,8 +9,8 @@ defmodule AshQuick.Storage.S3.ProxyTest do
   @secret String.duplicate("proxy-storage-secret-", 4)
 
   # `put_file/3` writes through `AshQuick.Storage.S3.put_file/3`, a multipart
-  # upload whose answers need an XML parser the library does not depend on;
-  # the example app drives it end to end.
+  # upload whose answers need an XML parser the library does not depend on. The
+  # example app tests it end to end.
   setup do
     bucket = "proxy-#{System.unique_integer([:positive])}"
 

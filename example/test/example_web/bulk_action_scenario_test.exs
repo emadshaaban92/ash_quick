@@ -64,9 +64,9 @@ defmodule ExampleWeb.BulkActionScenarioTest do
     test "leaves out a derived action the page does not name", %{conn: conn, admin: admin} do
       record = guarded(unique("named-"))
 
-      # `/test/bulk_named` names only `:destroy` and a custom item. `:seal` takes
-      # no input, so a page naming nothing offers it (see the derived menu
-      # below); naming the menu is how a page drops it.
+      # `/test/bulk_named` names only `:destroy` and a custom item. `:seal`
+      # takes no input, so a page that names nothing offers it (see the derived
+      # menu below). Naming the menu is how a page drops it.
       session =
         conn
         |> log_in(admin)
@@ -82,8 +82,7 @@ defmodule ExampleWeb.BulkActionScenarioTest do
 
       # `ExampleWeb.UserLive.Quick` names no bulk actions. `:activate` and
       # `:deactivate` come from the activation declaration and `:destroy` is a
-      # default; `:update` takes input, so whether one set of values makes
-      # sense for every selected user is not something to guess.
+      # default. `:update` takes input, so it is not derived.
       conn
       |> log_in(admin)
       |> visit(~p"/users")
@@ -95,8 +94,8 @@ defmodule ExampleWeb.BulkActionScenarioTest do
 
       record = guarded(unique("derived-"))
 
-      # A destroy that takes an argument is not derived either: it used to be,
-      # and ran without the argument it needs.
+      # A destroy that takes an argument is not derived either: it would run
+      # without the argument it needs.
       conn
       |> log_in(admin)
       |> visit("/test/bulk_guarded")
@@ -109,12 +108,11 @@ defmodule ExampleWeb.BulkActionScenarioTest do
     test "leaves out an action a policy forbids on the bulk surface alone", ctx do
       %{conn: conn, admin: admin, editor: editor} = ctx
 
-      # `:impersonate` is an input-less update on the actor resource, so it is
-      # derived into this menu without `ExampleWeb.UserLive.Quick` naming it.
-      # `Example.Accounts.User` forbids it under `:ash_quick_list_bulk`, and
-      # that clause has to be what the menu is probed with — a bare `Ash.can?`
-      # never carries the surface, so the policy would answer about a caller
-      # that is not this one and the item would be offered.
+      # `:impersonate` is an update with no input on the actor resource, so it
+      # would be derived into this menu. `Example.Accounts.User` forbids it
+      # under `:ash_quick_list_bulk`, and the menu must be checked with that
+      # source: a bare `Ash.can?` carries no source, so the policy would allow
+      # the item.
       conn
       |> log_in(admin)
       |> visit(~p"/users")
@@ -122,9 +120,8 @@ defmodule ExampleWeb.BulkActionScenarioTest do
       # than `forbid_if expr(id == ^actor(:id))`.
       |> tick_rows([editor.id])
       |> refute_has(@bulk, text: "Impersonate")
-      # The menu is there and holding this resource's other derived actions, so
-      # the refutal above is about the one action rather than about an empty
-      # menu.
+      # The menu is there with this resource's other derived actions, so the
+      # check above is about the one action and not an empty menu.
       |> assert_has(@bulk, text: "Deactivate")
       |> assert_has(@bulk, text: "Activate")
       |> assert_has(@bulk, text: "Delete")
@@ -142,10 +139,9 @@ defmodule ExampleWeb.BulkActionScenarioTest do
       |> refute_has(@bulk)
       |> refute_has("a", text: "Discount 10%")
 
-      # An editor is the sharper case: they may deactivate, so the menu *is*
-      # there — and the actions they may not run are the ones missing from it.
-      # `:reprice` is named by the page and still left out: a named action is
-      # offered as the actor's policy allows.
+      # An editor may deactivate, so the menu is there, and the actions they may
+      # not run are missing from it. `:reprice` is named by the page and still
+      # left out: a named action is offered only as the actor's policy allows.
       conn
       |> log_in(editor)
       |> visit(~p"/products")
@@ -192,9 +188,9 @@ defmodule ExampleWeb.BulkActionScenarioTest do
       refute Ash.reload!(second, authorize?: false).active
     end
 
-    # `Product` is versioned. A row moved behind the page no longer matches the
-    # lock, and the bulk write skips it without an error, so the page has to
-    # compare what was written with what was selected to say anything at all.
+    # `Product` is versioned. A row changed behind the page no longer matches
+    # the lock, and the bulk write skips it without an error. So the page must
+    # compare what was written with what was selected.
     test "a derived action reports the rows it did not write and keeps them selected", ctx do
       %{conn: conn, admin: admin, first: first, second: second, untouched: untouched} = ctx
 
@@ -271,9 +267,8 @@ defmodule ExampleWeb.BulkActionScenarioTest do
       |> assert_has("input[name='#{second.id}'][checked]")
     end
 
-    # Destroys take the lock too (#15), and a stale one is skipped the same way
-    # rather than failing the batch. Pinned so an Ash change that turns it into
-    # an error, which the error branches would then report, is noticed.
+    # Destroys take the lock too (#15), and a stale one is skipped the same way.
+    # Tested so that an Ash change that turns the skip into an error is noticed.
     test "a derived Delete skips a row moved behind the page and reports it", ctx do
       %{conn: conn, admin: admin, first: first, second: second} = ctx
 
@@ -321,9 +316,9 @@ defmodule ExampleWeb.BulkActionScenarioTest do
       %{conn: conn, admin: admin, first: first} = ctx
 
       # `quick_view/3` serves both routes from one module, and the details hook
-      # passes a name it does not handle through exactly as the list's does. So
-      # `"discount"` pushed at `/products/:id` reaches the same clause — on a
-      # page that has neither a selection nor a list of results to read.
+      # passes on a name it does not handle, as the list's does. So `"discount"`
+      # sent to `/products/:id` reaches the same clause, on a page with no
+      # selection and no list.
       conn
       |> log_in(admin)
       |> visit(~p"/products/#{first.id}")
@@ -353,10 +348,9 @@ defmodule ExampleWeb.BulkActionScenarioTest do
       assert Money.to_string!(Ash.reload!(first, authorize?: false).price) =~ "90"
     end
 
-    # A bulk action is a write per row rather than one transaction, so a refusal
-    # partway through does not undo the rows that already went through. Stopping
-    # at it only loses the fact that they did — which is the state an operator
-    # then has to guess at.
+    # A bulk action is one write per row, not one transaction. A refusal partway
+    # does not undo the rows already written, so stopping there would only hide
+    # that they were.
     test "a row the lock refuses does not stop the rows it does not", ctx do
       %{conn: conn, admin: admin, first: first, second: second} = ctx
 
@@ -366,9 +360,8 @@ defmodule ExampleWeb.BulkActionScenarioTest do
         |> visit(~p"/products")
         |> tick_rows([first.id, second.id])
 
-      # The page is holding both rows as they were at version 1. Moving one of
-      # them out from under it is what the optimistic lock refuses, and it
-      # refuses exactly one of the two rows the click is about to reprice.
+      # The page holds both rows at version 1. One is changed behind it, so the
+      # optimistic lock refuses exactly one of the two rows.
       Ash.update!(second, %{description: "moved by somebody else"},
         actor: admin,
         authorize?: false
@@ -398,11 +391,9 @@ defmodule ExampleWeb.BulkActionScenarioTest do
         authorize?: false
       )
 
-      # The selection that survives a partial run is the rows that did *not* go
-      # through, so running it again is a retry rather than a second discount.
-      # Keeping the whole selection would compound 10% onto the rows that
-      # already took it — and the operator retrying a run that reported an
-      # error has every reason to.
+      # After a partial run the selection keeps only the rows that were not
+      # written, so running it again is a retry. Keeping every row would
+      # discount the written ones a second time.
       session
       |> click_link("a", "Discount 10%")
       |> click_link("a", "Discount 10%")
@@ -414,9 +405,8 @@ defmodule ExampleWeb.BulkActionScenarioTest do
     test "an event forged without the button is refused by the policy behind it", ctx do
       %{conn: conn, editor: editor, first: first} = ctx
 
-      # The editor has no "Discount 10%" link. Pushing the event anyway is what
-      # somebody editing the DOM would do, and `:reprice`'s policy — not the
-      # missing control — is what stops it.
+      # The editor has no "Discount 10%" link. The event is sent anyway, as
+      # someone editing the DOM would, and `:reprice`'s policy is what stops it.
       session =
         conn
         |> log_in(editor)
@@ -604,9 +594,9 @@ defmodule ExampleWeb.BulkActionScenarioTest do
       assert repriced_ids() == MapSet.new([])
     end
 
-    # `:reprice` refuses an inactive product. That is a fact about a row, so the
-    # form cannot know it while the price is typed — it asks no record — and
-    # the run is what refuses. One refused row rolls the whole run back.
+    # `:reprice` refuses an inactive product. Only a row can answer that, so the
+    # form cannot check it while the price is typed. The run refuses, and one
+    # refused row rolls the whole run back.
     test "a run one row refuses writes nothing, and keeps the modal and its values", ctx do
       %{conn: conn, admin: admin, first: first, second: second} = ctx
 
@@ -698,10 +688,10 @@ defmodule ExampleWeb.BulkActionScenarioTest do
       assert Ash.reload!(first, authorize?: false).active
     end
 
-    # `Example.Test.BulkGuarded` refuses `:seal` under the form source and
-    # nowhere else: the menu, probed under `:ash_quick_list_bulk`, offers it.
-    # The modal asks nothing of its own, so it is the run, stamped with the
-    # form source, that refuses, and the modal stays open to say so.
+    # `Example.Test.BulkGuarded` refuses `:seal` only under the form source. The
+    # menu, checked under `:ash_quick_list_bulk`, offers it. The modal checks
+    # nothing itself, so the run, stamped with the form source, refuses, and the
+    # modal stays open to say so.
     test "a run its stamp forbids is refused by the run", %{conn: conn, admin: admin} do
       record = guarded(unique("sealed-"))
 
@@ -717,9 +707,9 @@ defmodule ExampleWeb.BulkActionScenarioTest do
       refute Ash.get!(Example.Test.BulkGuarded, record.id, authorize?: false).sealed
     end
 
-    # `:stamp` runs on any row not coded "locked", which only the row can
-    # answer: asked of no row at all, the policy says no. So the modal asks
-    # nothing, and the run decides over the rows it was given.
+    # `:stamp` runs on any row not coded "locked", which only a row can answer.
+    # Asked without a row, the policy says no. So the modal asks nothing and the
+    # run decides for each row.
     test "a rule that depends on the row is decided by the run", %{conn: conn, admin: admin} do
       first = guarded(unique("open-"))
       second = guarded(unique("open-"))

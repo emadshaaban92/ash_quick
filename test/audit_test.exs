@@ -67,9 +67,8 @@ defmodule AshQuick.AuditTest do
   end
 
   # The row's `attributes` and `arguments` are plain maps, so the ETS store
-  # keeps the atom keys `AshQuick.Audit.Row` built them with. A host on a JSONB
-  # column reads the same maps back with string keys — what is redacted is the
-  # same either way, which is what these assert.
+  # keeps the atom keys `AshQuick.Audit.Row` built. A host with a JSONB column
+  # reads them back with string keys. The redaction is the same.
   defp entries(record) do
     AuditLog
     |> Ash.Query.filter(resource_id == ^record.id)
@@ -100,8 +99,8 @@ defmodule AshQuick.AuditTest do
     # that blanked the whole payload.
     assert entry.attributes[:name] == "Gateway"
 
-    # The value the record itself still holds, and that the row must not repeat
-    # anywhere — including a field this test does not name.
+    # The value the record itself still holds. The row must not repeat it
+    # anywhere, including in a field this test does not name.
     assert record.api_key == "sk-live-do-not-log"
     refute inspect(entry) =~ "sk-live-do-not-log"
   end
@@ -131,10 +130,9 @@ defmodule AshQuick.AuditTest do
     refute inspect(entry) =~ "hunter2"
   end
 
-  # `Credential` stamps no bookkeeping at all, which is the point: on a resource
-  # that relates an actor, `relate_actor` refuses a non-record long before the
-  # entry is built. A resource that stamps nothing is where the audit row is the
-  # only thing asking who acted.
+  # `Credential` stamps no bookkeeping. On a resource that relates an actor,
+  # `relate_actor` would refuse a non-record before the entry is built. Here
+  # only the audit row asks who acted.
   test "an actor that is a bare id names them; one that is neither fails the write",
        %{actor: actor} do
     record =
@@ -142,9 +140,8 @@ defmodule AshQuick.AuditTest do
       |> Ash.Changeset.for_create(:create, %{name: "Gateway"}, actor: actor.id)
       |> Ash.create!()
 
-    # Ash takes any term as an actor, and a caller that already holds the id
-    # passes that rather than reading the record back — the entry names them
-    # either way.
+    # Ash takes any term as an actor, and a caller that already has the id may
+    # pass that. The entry names the actor either way.
     assert [entry] = entries(record)
     assert entry.actor_id == actor.id
     assert entry.real_actor_id == actor.id
@@ -167,7 +164,7 @@ defmodule AshQuick.AuditTest do
 
   describe "a write with no actor" do
     # A background job, a scheduled task, an integration: nobody is behind the
-    # write, and the row says so rather than leaving no trace it happened.
+    # write. The row says so, so the write still leaves a trace.
     test "is recorded, naming nobody" do
       record =
         Credential
@@ -211,7 +208,7 @@ defmodule AshQuick.AuditTest do
       # `action_source` is the key to use, not the only one kept: `Credential`
       # lists `:queue` in `record_context`.
       assert entry.context[:queue] == :scheduled
-      # Flat values only — a nested one is not kept.
+      # Flat values only. A nested one is not kept.
       refute Map.has_key?(entry.context, :run)
     end
 
@@ -235,8 +232,8 @@ defmodule AshQuick.AuditTest do
     end
   end
 
-  # `exclude_actions` is how a host keeps a write out of the log, and passing no
-  # actor is not — so it has to hold either way.
+  # `exclude_actions` is how a host keeps a write out of the log; passing no
+  # actor is not. So the exclusion has to hold either way.
   test "an excluded action records nothing, with or without an actor", %{actor: actor} do
     record =
       Credential
@@ -299,8 +296,8 @@ defmodule AshQuick.AuditTest do
 
       assert [_created, entry] = entries(record)
 
-      # Every attribute rather than the ones some action named — a destroy sets
-      # nothing, so there is no changeset to read the keys off.
+      # Every attribute, not only the ones an action named. A destroy sets
+      # nothing, so there is no changeset to read the keys from.
       assert entry.changes == %{
                id: %{from: record.id},
                name: %{from: "Gateway"},
@@ -331,8 +328,8 @@ defmodule AshQuick.AuditTest do
     end
 
     test "a record that was never read is unknown in every key", %{actor: actor, record: record} do
-      # In Ash 3 a hand-built struct holds defaults rather than `Ash.NotLoaded`,
-      # so a `nil` here is evidence of nothing and only `__meta__` says so.
+      # In Ash 3 a hand-built struct holds defaults, not `Ash.NotLoaded`, so a
+      # `nil` here proves nothing and only `__meta__` says so.
       built = %Credential{id: record.id}
 
       assert built.name == nil
@@ -361,7 +358,7 @@ defmodule AshQuick.AuditTest do
 
       assert [_created, entry] = entries(record)
 
-      # The comparison ran on the real values — they differ — and only what is
+      # The comparison ran on the real values, which differ. Only what is
       # recorded is redacted.
       assert entry.changes == %{api_key: %{from: "**redacted**", to: "**redacted**"}}
       refute inspect(entry) =~ "sk-1"
@@ -392,8 +389,7 @@ defmodule AshQuick.AuditTest do
                |> Ash.read!()
 
       # `Ash.bulk_create` refuses an input the action does not have, so the key
-      # has to be absent from the row rather than nil — the row lands, and says
-      # what it always said.
+      # must be absent from the row, not nil.
       refute Map.has_key?(entry, :changes)
       assert entry.attributes[:name] == "Gateway"
     end
@@ -415,9 +411,9 @@ defmodule AshQuick.AuditTest do
   end
 
   # An unversioned resource keeps Ash's default, `require_atomic? true`, and an
-  # atomic update builds no in-memory changeset: what it was given is in
-  # `changeset.atomics`, and what an expression came to is only in the record
-  # the write returned.
+  # atomic update builds no in-memory changeset. Its input is in
+  # `changeset.atomics`, and the result of an expression is only in the returned
+  # record.
   describe "an atomic write" do
     setup %{actor: actor} do
       record =
@@ -480,9 +476,8 @@ defmodule AshQuick.AuditTest do
 
       assert [_created, entry] = entries(record)
 
-      # `count + 1` is something a change asked of the data layer rather than
-      # something the action was given, and `changes` keeps it beside what it
-      # came to.
+      # `count + 1` was asked of the data layer by a change, not given to the
+      # action. `changes` keeps it next to its result.
       assert entry.attributes == %{}
       assert entry.changes == %{count: %{from: 0, to: 1, expr: "count + 1"}}
     end
@@ -526,8 +521,8 @@ defmodule AshQuick.AuditTest do
       assert [_created, entry] = entries(record)
 
       # `count + (1 + 987654321)` is folded into `count + 987654322`: a literal
-      # derived from the secret, which no comparison with it would find. `to`
-      # is the count, not a secret.
+      # derived from the secret, which comparing with the secret would not find.
+      # `to` is the count, not a secret.
       assert entry.changes == %{count: %{from: 0, to: 987_654_322, expr: "count + **redacted**"}}
       assert entry.arguments == %{bonus: "**redacted**"}
       # Nine digits, not four: the entry holds random UUIDs, which can hold any
@@ -564,8 +559,8 @@ defmodule AshQuick.AuditTest do
 
       assert [_created, entry] = entries(record)
 
-      # Redacted in `atomics` like any other secret there — and the action was
-      # given nothing, so `attributes` still says so.
+      # Redacted in `atomics` like any other secret there. The action was given
+      # nothing, so `attributes` still says so.
       assert entry.attributes == %{}
 
       assert entry.changes == %{
@@ -578,8 +573,8 @@ defmodule AshQuick.AuditTest do
     test "an input the type cast to an expression is recorded as what it came to",
          %{record: record} do
       # A type can cast an input atomically into an expression, which the
-      # in-memory path would have recorded as a value. ETS keeps a string a
-      # string, so the expression is put in place by hand.
+      # in-memory path would record as a value. ETS keeps a string a string, so
+      # the expression is set by hand.
       changeset =
         record
         |> Ash.Changeset.for_update(:rename, %{name: "Gate 2"})
@@ -630,7 +625,7 @@ defmodule AshQuick.AuditTest do
 
       assert [_created, entry] = entries(record)
 
-      # "nt" is inside `count`, by chance rather than because the pin is.
+      # "nt" is inside `count` only by chance, not because the pin is.
       assert entry.changes == %{count: %{from: 0, to: 1, expr: "count + 1"}}
     end
 
@@ -704,8 +699,8 @@ defmodule AshQuick.AuditTest do
 
       assert [_created, bump, scramble] = entries(record)
 
-      # The lock's `if <changed> do version + 1 else version end` is bookkeeping
-      # rather than something a change asked for, and the in-memory path
+      # The lock's `if <changed> do version + 1 else version end` is
+      # bookkeeping, not something a change asked for. The in-memory path
       # records the counter as a value.
       assert bump.changes == %{
                count: %{from: 0, to: 1, expr: "count + 1"},
@@ -789,8 +784,8 @@ defmodule AshQuick.AuditTest do
 
       assert [_created, entry] = entries(record)
 
-      # The rows were never read into memory, so the previous value is unknown
-      # rather than `nil` — and `to` still is what the row now holds.
+      # The rows were never read into memory, so the previous value is unknown,
+      # not `nil`. `to` is still what the row now holds.
       assert entry.changes == %{name: %{from_unknown: true, to: "Gate 3"}}
     end
 
@@ -861,9 +856,9 @@ defmodule AshQuick.AuditTest do
   end
 
   describe "an audited read" do
-    # `CaseFile` lists `:open` and `:browse` in `read_actions`; its primary
-    # `:read` stands for every list and search, which records nothing. Its read
-    # policy shows an actor only their own case files.
+    # `CaseFile` lists `:open` and `:browse` in `read_actions`. Its primary
+    # `:read`, used by every list and search, records nothing. Its read policy
+    # shows an actor only their own case files.
     setup %{actor: actor} do
       folder =
         CaseFolder |> Ash.Changeset.for_create(:create, %{name: "Case"}) |> Ash.create!()
@@ -1073,9 +1068,8 @@ defmodule AshQuick.AuditTest do
       assert reads(case_files) == []
     end
 
-    # Ash builds the read's query for a check, and with it the preparation, so
-    # what is asserted is that nothing at all is written under the checks'
-    # context — not only nothing naming these case files.
+    # Ash builds the read's query for a check, and the preparation with it. So
+    # the assertion is that nothing at all is written under the checks' context.
     test "a permission check on a listed action records nothing",
          %{actor: actor, case_files: [case_file | _] = case_files} do
       probe = "can-#{System.unique_integer([:positive])}"
@@ -1110,9 +1104,8 @@ defmodule AshQuick.AuditTest do
     end
   end
 
-  # The row's `context` holds `action_source` and the keys the resource lists
-  # in `record_context`, and nothing else: a context holds whatever any part of
-  # the pipeline put there, and an unlisted key cannot reach the store.
+  # The row's `context` holds `action_source` and the keys the resource lists in
+  # `record_context`, and nothing else. An unlisted key cannot reach the store.
   describe "the row's context" do
     setup %{actor: actor} do
       report =
@@ -1253,12 +1246,12 @@ defmodule AshQuick.AuditTest do
     end
   end
 
-  # A file-producing action that only records that it happened, on a resource
-  # with auditing, bookkeeping stamps, versioning and an update policy all on:
-  # the row names the actor and holds the argument the hook set, the lock, the
-  # stamp and the timestamp stay where they were, and the mark reaches the
-  # caller. Removing the stamp's, the lock's or the audit's handling of a write
-  # that changes nothing fails it.
+  # An action that produces a file and only records that it ran, on a resource
+  # with auditing, bookkeeping stamps, versioning and an update policy. The row
+  # names the actor and holds the argument the hook set. The lock, the stamp and
+  # the timestamp do not change, and the mark reaches the caller. This fails if
+  # the stamp, the lock or the audit stops handling a write that changes
+  # nothing.
   describe "a download that changes nothing" do
     setup %{actor: creator} do
       reader = Actor |> Ash.Changeset.for_create(:create, %{name: "Reader"}) |> Ash.create!()
@@ -1320,9 +1313,9 @@ defmodule AshQuick.AuditTest do
 
   describe "a secret nested in a value" do
     # A `sensitive?` field of an embedded resource is a secret wherever the
-    # embed sits: an attribute of its own, a list of them, a union member, a
-    # typed map's field, an argument. Each card's code below is different, so
-    # a leak names the place it came from.
+    # embed is: its own attribute, a list, a union member, a typed map's field
+    # or an argument. Each card below has a different code, so a leak shows
+    # where it came from.
     defp card(cvv, extra \\ %{}) do
       Map.merge(
         %{holder: "Holder", cvv: cvv, issuer: nil},
@@ -1538,9 +1531,9 @@ defmodule AshQuick.AuditTest do
       refute inspect(entry, limit: :infinity, printable_limit: :infinity) =~ "cvv-zq-json"
     end
 
-    # The params are the raw input, so a value reaches them as a form submits
-    # it: string keys, a list as a map keyed by index, a union as its tagged
-    # input. A dumped union, in `changes`, names its member under "type".
+    # The params are raw input, shaped as a form submits them: string keys, a
+    # list as a map keyed by index, a union as its tagged input. A dumped union,
+    # in `changes`, names its member under "type".
     test "is found in raw input and in a dumped value" do
       list = {:array, PaymentCard}
 

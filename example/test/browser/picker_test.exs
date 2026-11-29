@@ -31,9 +31,9 @@ defmodule ExampleWeb.Browser.PickerTest do
 
   defp focused(conn), do: read(conn, "document.activeElement.id")
 
-  # What the form last posted holds `text`. Playwright reads the text as a
-  # JSON string, which PhoenixTest.Playwright passes on unescaped, so the
-  # quotes `inspect/1` draws are escaped here.
+  # The form's last post holds `text`. Playwright reads the text as a JSON
+  # string, which PhoenixTest.Playwright passes on unescaped, so the quotes from
+  # `inspect/1` are escaped here.
   defp assert_posted(conn, text, selector \\ "#posted"),
     do: assert_has(conn, selector, text: String.replace(text, ~s("), ~s(\\")))
 
@@ -126,9 +126,9 @@ defmodule ExampleWeb.Browser.PickerTest do
 
     test "Enter while a slow search is still out picks from its answer, not the list before it",
          %{conn: conn, query: query, text: text} do
-      # A search for text starting "slow" takes 300ms to answer; Enter lands
-      # before it does, while the list still shows every city, Cairo first
-      # and active.
+      # A search for text starting with "slow" takes 300ms. Enter arrives before
+      # the answer, while the list still shows every city with Cairo first and
+      # active.
       conn
       |> open(query)
       |> click("#trip_city")

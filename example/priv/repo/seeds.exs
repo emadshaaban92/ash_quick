@@ -8,16 +8,15 @@
 alias Example.Accounts.User
 alias Example.Catalog.{Brand, Category, Label, PriceChange, Product, Store}
 
-# `:role` is a read-only field (see `Example.Checks.RoleIsAdminOnly`), and
-# `AshQuick.ReadOnlyFields.StripReadOnlyFields` drops it from the changeset
-# of any actor who is not an admin — including no actor at all, and including
-# under `authorize?: false`, since stripping is defence in depth rather than
-# authorization.
+# `:role` is a read-only field (see `Example.Checks.RoleIsAdminOnly`).
+# `AshQuick.ReadOnlyFields.StripReadOnlyFields` drops it from the changeset of
+# any actor who is not an admin, also with no actor and under `authorize?:
+# false`.
 #
-# So the first admin cannot be handed a role by anyone: it is created with no
-# actor (a write nobody is behind, which records no audit entry) and then
-# promotes itself, with a copy of its own record already carrying the role as
-# the actor. Every other user below is created by it in one step.
+# So nobody can give the first admin a role. It is created with no actor (which
+# records no audit entry) and then promotes itself, using a copy of its own
+# record that already has the role as the actor. It then creates every other
+# user in one step.
 seeded_admin =
   Ash.create!(User, %{name: "Ada Admin", email: "admin@example.test"}, authorize?: false)
 
@@ -34,9 +33,9 @@ create_user = fn name, email, role, store_id ->
   )
 end
 
-# Two shops, so the multitenancy on `Product` has something to partition. Ada,
-# Ed and Vera belong to no store and see every shop's catalogue; Nora and Sam
-# each see one. Sign in as each in turn and `/products` is a different page.
+# Two shops, so the multitenancy on `Product` has something to split. Ada, Ed
+# and Vera belong to no store and see every shop's catalogue. Nora and Sam each
+# see one.
 north = Store.create!(%{code: "NW", name: "Northwind Online"}, actor: admin, authorize?: false)
 
 south =

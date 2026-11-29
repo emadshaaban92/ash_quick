@@ -45,11 +45,10 @@ defmodule AshQuick.VersioningTest do
       brand = brand(actor: admin)
       assert brand.version == 1
 
-      # No accepted params, so at the change phase the changeset is empty and a
-      # change-phase guard would skip the lock entirely. A prepended
-      # `before_action` injects the real change — mirroring a resource-registered
-      # change that mutates in its own `before_action` — and runs before the
-      # lock's appended hook, so the lock must still see it.
+      # No params are accepted, so the changeset is empty when the changes run.
+      # A `before_action` hook added first makes the real change, like a
+      # resource's own change would. It runs before the lock's hook, so the lock
+      # must see it.
       injected_name = unique("Injected by before_action ")
 
       injected =
@@ -78,9 +77,9 @@ defmodule AshQuick.VersioningTest do
     test "a bookkeeping-only difference is not a change either", %{admin: admin, editor: editor} do
       brand = brand(actor: admin)
 
-      # A different actor stamps a different `updated_by`, and that is the whole
-      # of the difference — `AshQuick.Config.versioning_ignored_attributes/1`
-      # reads the resource's bookkeeping declaration and leaves those out.
+      # Another actor stamps another `updated_by`, and nothing else differs.
+      # `AshQuick.Config.versioning_ignored_attributes/1` leaves the bookkeeping
+      # fields out.
       result = Brand.update!(brand, %{name: brand.name}, actor: editor, authorize?: false)
 
       assert result.version == 1
@@ -93,9 +92,8 @@ defmodule AshQuick.VersioningTest do
       bumped = Brand.update!(brand, %{name: unique("Moved on ")}, actor: admin, authorize?: false)
       assert bumped.version == 2
 
-      # A destroy changeset changes no attribute, so a lock that only looks at
-      # what changed would let this through and delete the row somebody else
-      # has since written to. Destroys are locked unconditionally.
+      # A destroy changes no attribute, so a lock that only looked at changes
+      # would let this through. Destroys are always locked.
       assert {:error, %Ash.Error.Invalid{} = error} =
                Ash.destroy(stale, actor: admin, authorize?: false)
 
@@ -254,9 +252,8 @@ defmodule AshQuick.VersioningTest do
       assert %{version: 2} = row(stale)
     end
 
-    # Every row's `after_batch` hook builds its own audit entry, which Ash got
-    # right only from 3.37.3: before it, each row was handed the same
-    # changeset, so the entries named one row's names for every row.
+    # Each row's `after_batch` hook builds its own audit entry, so each row
+    # needs its own changeset.
     test "update_many writes each row's own audit entry", %{admin: admin} do
       first = Ash.get!(AtomicBrand, brand(actor: admin).id)
       second = Ash.get!(AtomicBrand, brand(actor: admin).id)

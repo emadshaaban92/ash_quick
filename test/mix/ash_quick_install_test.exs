@@ -14,11 +14,11 @@ defmodule Mix.Tasks.AshQuick.InstallTest do
   exception: whether it takes a nil actor is a question about the compiled
   resource, so it is compiled too.
   """
-  # Not async: while it runs a task, Igniter evaluates the project's generated
+  # Not async. While it runs a task, Igniter loads the project's generated
   # `config.exs` into the live application env (`Application.put_all_env`,
-  # restored afterwards). Here that config sets `:ash_quick, :audit_resource`
-  # to the generated `Test.AuditLogs.AuditLog`, so an async test auditing a
-  # write in that window reads a module that does not exist.
+  # restored afterwards). That config sets `:ash_quick, :audit_resource` to the
+  # generated `Test.AuditLogs.AuditLog`, so an async test that audits a write at
+  # that time would read a module that does not exist.
   use ExUnit.Case, async: false
 
   import ExUnit.CaptureIO
@@ -157,9 +157,9 @@ defmodule Mix.Tasks.AshQuick.InstallTest do
     extra |> project() |> Igniter.compose_task("ash_quick.install", argv)
   end
 
-  # The audit store is a Postgres table, and its indexes and its refusal to let
-  # an actor be deleted are both data-layer declarations — so the branch that
-  # writes them needs a project with a repo to write them against.
+  # The audit store is a Postgres table. Its indexes and the rule that an actor
+  # cannot be deleted are data-layer declarations, so that branch needs a
+  # project with a repo.
   defp install_with_repo(extra \\ %{}) do
     extra
     |> Map.merge(%{"mix.exs" => @mix_exs, "lib/test/repo.ex" => @repo})
@@ -289,8 +289,8 @@ defmodule Mix.Tasks.AshQuick.InstallTest do
       assert ash_quick < pub_sub
     end
 
-    # The order a project already had is kept, and only `:ash_quick` inserted —
-    # in the one position that matters.
+    # The order a project already had is kept, and only `:ash_quick` is
+    # inserted, in the one position that matters.
     test "inserts into a section order the project already declares" do
       igniter =
         install(%{
@@ -345,7 +345,7 @@ defmodule Mix.Tasks.AshQuick.InstallTest do
     end
 
     # Either file is read after `config.exs`, so a placeholder written there
-    # would change nothing — and the notice would ask for what is done.
+    # would change nothing, and the notice would ask for something already done.
     test "leaves config.exs alone when prod.exs or runtime.exs sets the reporters" do
       for file <- ~w(config/prod.exs config/runtime.exs) do
         igniter =
@@ -398,9 +398,9 @@ defmodule Mix.Tasks.AshQuick.InstallTest do
       assert_has_task(igniter, "ash.codegen", ["install_ash_quick"])
     end
 
-    # Every field is filled on every entry and written through the store's
-    # `:create`, so one the store cannot take refuses the whole batch — from
-    # inside the transaction of the write it was describing.
+    # Every field is set on every entry and written through the store's
+    # `:create`. A field the store cannot take would refuse the whole batch,
+    # inside the transaction of the recorded write.
     test "the store takes every field an audit row carries" do
       source = created(install(), @store)
 
@@ -463,9 +463,9 @@ defmodule Mix.Tasks.AshQuick.InstallTest do
     end
 
     # A write with no actor is recorded with `actor_id: nil`, so a store that
-    # refuses it would fail every background job's write. Compiled rather than
-    # matched, in both branches: `allow_nil?` on a `belongs_to` is read off its
-    # source attribute, which only the compiled resource has.
+    # refuses nil would fail every background job's write. Compiled, not matched
+    # as text: `allow_nil?` on a `belongs_to` is read from its source attribute,
+    # which only the compiled resource has.
     test "the store compiles and takes a nil actor, related or not" do
       for {label, igniter} <- [
             related: install(),
@@ -505,9 +505,9 @@ defmodule Mix.Tasks.AshQuick.InstallTest do
       end
     end
 
-    # The write AshQuick actually makes: `Audit.Store.write/2`'s bulk insert,
-    # from a create and an update, with an actor and under `authorize?: true`.
-    # A refused batch would raise `AshQuick.Audit.WriteError` here.
+    # The write AshQuick makes: the bulk insert of `Audit.Store.write/2`, from a
+    # create and an update, with an actor and under `authorize?: true`. A
+    # refused batch would raise `AshQuick.Audit.WriteError`.
     defp audited_writes_land(store) do
       with_audit_resource(store, fn ->
         assert AshQuick.Audit.Declaration.store(AshQuick.Test.Credential) == store
@@ -525,9 +525,9 @@ defmodule Mix.Tasks.AshQuick.InstallTest do
       end)
     end
 
-    # AshQuick writes the trail with `authorize?: false`; everything else that
+    # AshQuick writes the trail with `authorize?: false`. Anything else that
     # reaches the store, with or without an actor, is refused until the host's
-    # policies say otherwise.
+    # policies allow it.
     defp refused_by_default(store) do
       for actor <- [nil, %{id: Ash.UUID.generate(), role: :admin}] do
         refute Ash.can?({store, :read}, actor), inspect(actor)
@@ -563,8 +563,8 @@ defmodule Mix.Tasks.AshQuick.InstallTest do
       assert_unchanged(igniter, @store)
     end
 
-    # Generated without a data layer, the trail is not persisted anywhere — a
-    # silence worth one line of noise.
+    # Generated without a data layer, the trail is not persisted anywhere, which
+    # is worth one line of warning.
     test "says so when there is no data layer to persist the trail in" do
       assert_has_warning(install(), &(&1 =~ "no Ecto repo"))
     end
@@ -1475,10 +1475,10 @@ defmodule Mix.Tasks.AshQuick.InstallTest do
     end
   end
 
-  # The generated store and its domain — with the user resource and a domain
-  # for it, when the store relates one — compiled under a namespace of their
-  # own, so the two branches do not redefine each other. Compiled as the
-  # configured store, as a host's is, so it is not audited into itself.
+  # The generated store and its domain, with the user resource and its domain
+  # when the store relates one. Compiled under their own namespace, so the two
+  # branches do not redefine each other, and as the configured store, so it is
+  # not audited into itself.
   defp compile_store(igniter, related?) do
     namespace = "InstallProbe#{:erlang.unique_integer([:positive])}"
 
@@ -1507,9 +1507,9 @@ defmodule Mix.Tasks.AshQuick.InstallTest do
 
     store = Module.concat([namespace, "AuditLogs", "AuditLog"])
 
-    # A verifier reports on stderr rather than raising out of
+    # A verifier reports on stderr and does not raise from
     # `Code.compile_string/1`. The domain is not in this app's `ash_domains`,
-    # which Ash warns about there too — that one is not the store's.
+    # which Ash also warns about there. That warning is not the store's.
     output =
       with_audit_resource(store, fn ->
         capture_io(:stderr, fn -> Code.compile_string(source) end)

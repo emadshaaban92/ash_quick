@@ -30,11 +30,10 @@ defmodule ExampleWeb.ValueListsScenarioTest do
     {:ok, admin: admin, record: record, parts: parts}
   end
 
-  # Each list's badges and links. The space between badges, which keeps the
-  # items apart in the text a cell is copied as, is the component test's to
-  # read: `live/2` drops whitespace between elements, where a browser keeps
-  # it. The LRM and RLM marks a locale writes around a number are left out:
-  # they are not what is asked here.
+  # Each list's badges and links. The space between badges, which keeps copied
+  # items apart, is tested in the component test: `live/2` drops whitespace
+  # between elements and a browser keeps it. The LRM and RLM marks a locale
+  # writes around a number are left out.
   defp badges(conn, user, path, scope) do
     {:ok, _view, html} = conn |> log_in(user) |> live(path)
 

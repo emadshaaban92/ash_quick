@@ -114,8 +114,8 @@ defmodule AshQuick.LookupVerifierTest do
   end
 
   test "a declared action that is not a read does not compile" do
-    # `for_read/4` is what every caller reaches for, so naming a create here is
-    # a query that cannot be built rather than one that returns the wrong rows.
+    # `for_read/4` is what every caller uses, so naming a create here gives a
+    # query that cannot be built, not one that returns the wrong rows.
     assert message("""
            ash_quick do
              lookup do
@@ -150,10 +150,9 @@ defmodule AshQuick.LookupVerifierTest do
   end
 
   test "a read action whose search argument is required does not compile" do
-    # The one that passes every other check and then fails on *every* read a
-    # user does not type into: an unsearched open is the dropdown's normal
-    # state and an empty box is the list's, and both send `nil`, which
-    # `Ash.Query.require_arguments/2` refuses before the action ever runs.
+    # This passes every other check and then fails on every read with no search
+    # text. An opened picker and an empty search box both send `nil`, which
+    # `Ash.Query.require_arguments/2` refuses.
     message =
       message("""
       ash_quick do
@@ -175,9 +174,8 @@ defmodule AshQuick.LookupVerifierTest do
   end
 
   test "a read action that does not paginate does not compile" do
-    # The half a reader would never guess: the action builds, reads and returns
-    # perfectly good rows, and the caller raises on `.results` because a
-    # non-paginated read hands back a bare list.
+    # The action returns good rows, and the caller raises on `.results`, because
+    # a read without pagination returns a bare list.
     message =
       message("""
       ash_quick do
@@ -198,11 +196,10 @@ defmodule AshQuick.LookupVerifierTest do
   end
 
   test "a read action that paginates without a default limit does not compile" do
-    # The one the list page hides: it passes `limit:` on every read, so the
-    # action serves its own page perfectly and only the dropdowns — which open
-    # on `Ash.Query.page(count: false)` and set no limit — ever meet the
-    # failure. Ash raises `* Limit is required` under `required? true` and
-    # hands back a bare list under `required? false`.
+    # The list page hides this one: it passes `limit:` on every read. Only the
+    # pickers, which open with `Ash.Query.page(count: false)` and set no limit,
+    # fail. Ash raises `* Limit is required` under `required? true` and returns
+    # a bare list under `required? false`.
     message =
       message("""
       ash_quick do
@@ -281,10 +278,9 @@ defmodule AshQuick.LookupVerifierTest do
   end
 
   test "a resource declaring no lookup block is not asked for one" do
-    # The scoping decision, pinned. This resource has no `:index` at all — the
-    # shape of every composite-keyed join resource and every child resource
-    # nothing lists. Requiring one here would demand an action from resources
-    # no dropdown or QuickView will ever call it on.
+    # This resource has no `:index`, like every composite-keyed join resource
+    # and every child resource that nothing lists. Requiring one would demand an
+    # action no picker or QuickView ever calls.
     assert verifier_errors("""
            actions do
              defaults [:read]

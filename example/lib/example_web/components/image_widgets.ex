@@ -49,9 +49,7 @@ defmodule ExampleWeb.ImageWidgets do
     """
   end
 
-  # Passed explicitly rather than left to `attachment_img/1`'s default, which
-  # reads an absent key as `:ready` — right for a caller that prefetched the
-  # page's states, wrong here, where skipping the lookup would point an `<img>`
-  # at an object the host is still holding.
+  # Passed explicitly. `attachment_img/1`'s default reads a missing key as
+  # `:ready`, which would point an `<img>` at an object still in quarantine.
   defp states(attachments, scope), do: AshQuick.Storage.states_for(attachments, scope: scope)
 end

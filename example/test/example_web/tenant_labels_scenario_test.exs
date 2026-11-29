@@ -61,11 +61,10 @@ defmodule ExampleWeb.TenantLabelsScenarioTest do
     assert_push_event(view, "ash_quick:pdf", %{delivery: :download} = event)
     assert event.filename =~ ~r/^#{name}_sheet#{@stamp}$/
 
-    # A field naming the bin, in a list row and on a details page: by the
-    # relationship, by an explicit path to its label, and, on the box inside
-    # it, by a path through the parent box ending at the bin. The path to the
-    # label draws the label itself, so with none loaded it is blank rather
-    # than the id, as it is for a label that holds nothing.
+    # A field that names the bin, in a list row and on a details page: by the
+    # relationship, by a path to its label, and, on the box inside it, by a path
+    # through the parent box to the bin. The path to the label draws the label
+    # itself, so with none loaded it is blank and not the id.
     {:ok, view, _html} = live(conn, "/test/counted_boxes")
     path_label = if name == bin.id, do: "", else: name
     assert [_select, _code, ^name, ^path_label, _actions] = cells(view, ~s(tr[id="#{box.id}"] td))

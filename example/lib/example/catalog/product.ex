@@ -52,8 +52,8 @@ defmodule Example.Catalog.Product do
 
     defaults [:read, :destroy]
 
-    # `:labels` takes names: the ones that match a label relate it, and the
-    # rest are created, so the form's picker offers to add a new name, to an
+    # `:labels` takes names. A name that matches a label relates it, and any
+    # other is created, so the form's picker offers to add a new name to an
     # actor who may create a label (`Example.Catalog.Label`).
     create :create do
       primary? true
@@ -92,20 +92,18 @@ defmodule Example.Catalog.Product do
       end
     end
 
-    # A second create action beside the generic one. `quick_view/3` serves no
-    # `/<action>` route, so `?action=quick_add` on the create path is the only
-    # way to reach it — which is why a canonical URL may correct the query but
-    # never the path.
+    # A second create action. `quick_view/3` serves no `/<action>` route, so
+    # `?action=quick_add` on the create path is the only way to reach it. That
+    # is why a canonical URL may correct the query but never the path.
     create :quick_add do
       accept [:sku, :name, :price, :brand_id, :category_id]
     end
 
-    # A named update beside the generic one, so a QuickView has a row action to
-    # offer and the audit trail records *repricing* rather than "update".
+    # A named update, so a QuickView has a row action to offer and the audit
+    # trail records "reprice", not "update".
     update :reprice do
-      # Nothing but the argument: without `accept []` the action would inherit
-      # `default_accept` and its form would offer every field the generic update
-      # form does, which is not what "reprice" means.
+      # Without `accept []` the action would use `default_accept`, and its form
+      # would offer every field of the generic update.
       accept []
       argument :price, :money, allow_nil?: false
 
@@ -113,9 +111,8 @@ defmodule Example.Catalog.Product do
 
       change set_attribute(:price, arg(:price))
 
-      # Judged against the row, so a bulk reprice form cannot ask it while the
-      # price is typed: one inactive row refuses the run, and the whole run
-      # with it.
+      # Checked against the row, so a bulk reprice form cannot check it while
+      # the price is typed. One inactive row refuses the whole run.
       validate fn changeset, _context ->
         if changeset.data.active,
           do: :ok,
@@ -139,11 +136,9 @@ defmodule Example.Catalog.Product do
       end
     end
 
-    # Uploads that land as new images after the ones already there, folded onto
-    # `:images` by the action itself. That is how a host appends to an array of
-    # embeds from an upload, and the argument is spent as it folds: an upload
-    # form that seeded it with what is stored would attach every stored image a
-    # second time.
+    # Uploads that are added after the images already stored. The action folds
+    # them into `:images` itself. A form that filled the argument with the
+    # stored images would attach each of them a second time.
     update :add_images do
       accept []
 
@@ -164,9 +159,9 @@ defmodule Example.Catalog.Product do
       end
     end
 
-    # For the app's own code, never for a page: `public?: false` is how Ash marks
-    # an action internal. It takes no input, so a QuickView that went by type
-    # alone would offer it on every row and derive it into the bulk menu.
+    # For the app's own code, never for a page: `public?: false` marks an action
+    # internal in Ash. It takes no input, so a QuickView that only looked at its
+    # type would offer it on every row and in the bulk menu.
     update :reindex do
       public? false
       accept []
@@ -174,9 +169,8 @@ defmodule Example.Catalog.Product do
   end
 
   policies do
-    # The policy Ash documents for internal actions. It lets every call to one
-    # through, so nothing but `public?` stands between `:reindex` and a visitor
-    # who names it.
+    # The policy Ash documents for internal actions. It lets every call through,
+    # so only `public?` keeps a visitor from running `:reindex` by name.
     bypass private_action?() do
       authorize_if always()
     end
@@ -185,10 +179,9 @@ defmodule Example.Catalog.Product do
       authorize_if Example.Checks.ActorCanWrite
     end
 
-    # Blocks are ANDed, so this narrows the one above rather than replacing it:
-    # what a price is set to is an admin's, through either route. Without it the
-    # read-only field below would be a formality — an editor denied the field
-    # on the update form would simply use this action instead.
+    # Policies are ANDed, so this narrows the one above: only an admin sets a
+    # price, through either action. Without it an editor denied the field on the
+    # update form could use this action instead.
     policy action(:reprice) do
       authorize_if Example.Checks.ActorIsAdmin
     end
@@ -199,9 +192,8 @@ defmodule Example.Catalog.Product do
   end
 
   ash_quick do
-    # Help under form inputs. `:sku`'s description is for the API's readers
-    # and is never drawn: only the update form, where the code is already on
-    # printed labels, says anything under it.
+    # Help under form inputs. `:sku`'s description is for the API's readers and
+    # is never drawn. Only the update form shows help under it.
     labels do
       help :price, "Before tax."
       help :price, "The new price, before tax.", action: :reprice
@@ -214,23 +206,21 @@ defmodule Example.Catalog.Product do
     end
 
     read_only_fields do
-      # An editor's update form has no Price input at all — the field is left
-      # out rather than refused on submit — and
-      # `AshQuick.ReadOnlyFields.StripReadOnlyFields` drops the value from
-      # their changeset even when one arrives anyway, so forging it in the
-      # payload changes nothing.
+      # An editor's update form has no Price input, and
+      # `AshQuick.ReadOnlyFields.StripReadOnlyFields` drops the value from their
+      # changeset if one is posted anyway, so forging it in the payload changes
+      # nothing.
       #
-      # `:create` is not covered: price is `allow_nil? false`, and an editor
-      # who could not state one could not add a product at all.
+      # `:create` is not covered: price is `allow_nil? false`, so an editor who
+      # could not set one could not add a product.
       read_only :price, writable_if: Example.Checks.RoleIsAdminOnly, on: [:update]
     end
   end
 
-  # Attribute strategy, and `global? true`. A reader carrying a store sees that
-  # store's products and no others; a reader carrying none — the platform staff
-  # who administer this place — sees every store's. That second case is what
-  # `global?` buys, and it is why a tenant is optional on `Example.Scope`
-  # rather than required.
+  # Attribute strategy with `global? true`. A reader with a store sees that
+  # store's products only. A reader without one (platform staff) sees every
+  # store's. That is what `global?` allows, and why a tenant is optional on
+  # `Example.Scope`.
   multitenancy do
     strategy :attribute
     attribute :store_id
@@ -248,12 +238,10 @@ defmodule Example.Catalog.Product do
 
     attribute :name, :string, allow_nil?: false, public?: true
 
-    # `:text` renders as a textarea on the form and is truncated in the list —
-    # the difference between it and `:string` is entirely about the surface.
+    # `:text` renders as a textarea on the form and is truncated in the list.
     attribute :description, :text, allow_nil?: true, public?: true
 
-    # Written for the API's readers; the `help` entries above say it for a
-    # form's.
+    # Written for the API's readers. The `help` entries above are for the form.
     attribute :price, :money do
       allow_nil? false
       public? true
@@ -284,8 +272,7 @@ defmodule Example.Catalog.Product do
       allow_nil? false
     end
 
-    # Nullable: a product nobody's store owns is the platform's own, and is what
-    # every page in this app rendered before there were stores at all.
+    # Nullable: a product without a store belongs to the platform.
     belongs_to :store, Example.Catalog.Store do
       public? true
       allow_nil? true
@@ -305,12 +292,10 @@ defmodule Example.Catalog.Product do
   end
 
   identities do
-    # Multitenancy widens this to `(store_id, sku)`, so two shops may each stock
-    # an `SKU-1`. `nils_distinct? false` is what keeps the platform's own
-    # catalogue — every row whose `store_id` is null — one namespace rather than
-    # an unbounded pile of duplicates: Postgres treats NULLs as distinct by
-    # default, so without it a unique index over a nullable column enforces
-    # nothing at all there.
+    # Multitenancy widens this to `(store_id, sku)`, so two shops may each have
+    # an `SKU-1`. `nils_distinct? false` keeps the platform's own products (null
+    # `store_id`) unique too: Postgres treats NULLs as distinct by default, so
+    # without it the unique index would enforce nothing for those rows.
     identity :sku, [:sku] do
       nils_distinct? false
     end

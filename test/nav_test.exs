@@ -41,11 +41,10 @@ defmodule AshQuick.NavTest do
                Info.sections(scope([:admin]), Declared, Router)
     end
 
-    # `Spark.Dsl` keeps a `use` option list only when the whole of it is a
-    # quoted literal and substitutes an empty one otherwise, so a module
-    # attribute here would leave both modules unset and the nav filtering
-    # nothing, silently. Refusing to compile is the only answer that cannot be
-    # missed.
+    # `Spark.Dsl` keeps a `use` option list only when all of it is a quoted
+    # literal, and uses an empty one otherwise. So a module attribute here would
+    # leave both modules unset and the nav would filter nothing, with no error.
+    # Refusing to compile makes the mistake visible.
     test "an option that is not a literal is refused rather than dropped" do
       source = """
       defmodule NavLiteralProbe#{:erlang.unique_integer([:positive])} do

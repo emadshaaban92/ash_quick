@@ -56,9 +56,9 @@ defmodule AshQuick.LiveView.URLParamsTest do
       end
     end
 
-    # An offset out of the data layer's range raised, where a page past the end
-    # of the data merely lists nothing. Bounded once the limit is: see
-    # `URLParamsCeilingTest`.
+    # An offset outside the data layer's range would raise, where a page past
+    # the end of the data only lists nothing. It is bounded when the limit is.
+    # See `URLParamsCeilingTest`.
     test "a page deeper than any table is the deepest page there is" do
       params =
         %{"page" => "99999999999999999999"}
@@ -125,8 +125,7 @@ defmodule AshQuick.LiveView.URLParamsTest do
     end
 
     # `?arg__x[a]=1` and `?arg__x[]=1` arrive as a map and a list, and
-    # `URI.encode_query/1` takes neither — no `String.Chars` for a map, and an
-    # outright refusal for a list. Carrying either through would leave a struct
+    # `URI.encode_query/1` takes neither. Keeping either would leave a struct
     # that cannot be written back to a path.
     test "a shape the query cannot express is as much a missing argument as none" do
       for value <- [%{"a" => "1"}, ["1"], ["1", "2"], 1] do
@@ -181,9 +180,8 @@ defmodule AshQuick.LiveView.URLParamsTest do
 
     test "a filter that does not decode is no filter, however it fails to" do
       undecodable = [
-        # Not base64, in each of the shapes `:base64.decode/1` fails at
-        # differently. All but the last raise something other than
-        # `ArgumentError`; the last is the one that makes naming it look right.
+        # Not base64, in each way `:base64.decode/1` can fail. All but the last
+        # raise something other than `ArgumentError`.
         "0",
         "=",
         "A9B99",
@@ -200,9 +198,9 @@ defmodule AshQuick.LiveView.URLParamsTest do
         # JSON that is not a filter at all.
         :base64.encode(JSON.encode!([1, 2])),
         :base64.encode(JSON.encode!("filter")),
-        # A filter with JSON where the form writes text, or values: the form
+        # A filter with JSON where the form writes text or values. The form
         # reads its operator and field name as text, and Ash's filter input
-        # reads a map where a value goes as more filter.
+        # reads a map in a value's place as more filter.
         :base64.encode(JSON.encode!(%{"operator" => %{"a" => 1}, "field_name" => "name"})),
         :base64.encode(JSON.encode!(%{"operator" => "equals", "field_name" => ["name"]})),
         :base64.encode(JSON.encode!(%{"operator" => "equals", "value" => %{"eq" => 1}})),
@@ -252,9 +250,8 @@ defmodule AshQuick.LiveView.URLParamsTest do
                "custom_filter"
     end
 
-    # The table above is nine shapes somebody found; this is the claim they are
-    # samples of, and it fails for any rescue that decodes base64 by naming
-    # exception types.
+    # The table above is nine hand-picked shapes. This tests the general claim,
+    # and fails for a rescue that names exception types.
     test "no string at all decodes to a raise" do
       # Seeded, so a failure names an input that can be pasted back.
       :rand.seed(:exsss, {17, 42, 99})
@@ -271,9 +268,8 @@ defmodule AshQuick.LiveView.URLParamsTest do
       end
     end
 
-    # A group decodes whatever its children turn out to be, so this comes back
-    # as a filter rather than as nothing. What matters holds either way:
-    # nothing a forged child named reaches the query.
+    # A group decodes whatever its children are, so this comes back as a filter.
+    # What matters is that nothing a forged child named reaches the query.
     test "a child that is not a filter is dropped from the group it was nested in" do
       encoded = :base64.encode(JSON.encode!(%{"operator" => "and", "children" => [1, 2]}))
 
@@ -300,15 +296,13 @@ defmodule AshQuick.LiveView.URLParamsTest do
       assert query |> URI.decode_query() |> sized() == params
     end
 
-    # Canonicalizing from `handle_params/3` patches whenever the query it was
-    # given is not the query this writes back. Two things have to hold for that
-    # to be safe, and this is the claim they add up to: either the paths agree
-    # and one patch reaches a fixed point, or there is no patch at all.
+    # Canonicalizing from `handle_params/3` patches when the query it got is not
+    # the query it writes back. For that to be safe, either the paths agree and
+    # one patch settles it, or there is no patch.
     #
-    # A second patch means every request patches, and every patch is a request.
-    # At mount LiveView resolves a patch by re-invoking `handle_params/3` with
-    # no redirect limit, so non-convergence hangs the process rather than
-    # raising.
+    # A second patch would mean every request patches. At mount LiveView
+    # resolves a patch by calling `handle_params/3` again with no redirect
+    # limit, so the process would hang.
     test "one patch settles it, or there is no patch" do
       for url <- [
             "/products",
@@ -325,17 +319,17 @@ defmodule AshQuick.LiveView.URLParamsTest do
             # The path shapes `path_no_params/2` rebuilds.
             "/products/create",
             # `/create` takes its action from the router's `live_action`, so it
-            # is the one shape carrying no path param — `full_path/2` writes the
-            # bare base path for it, which is a different page.
+            # has no path param. `full_path/2` writes the bare base path for it,
+            # which is another page.
             "/products/create?limit=abc",
             "/products/create?return_to=%2Fdashboard",
             "/products/abc-123",
             "/products/abc-123?limit=abc",
             "/products/abc-123/update",
             "/products/abc-123/update?limit=abc",
-            # `?action=` names a route shape that does not exist, and an id the
-            # URL percent-encodes comes back raw. Both are paths this may not
-            # rewrite, so both must settle by not patching at all.
+            # `?action=` names a route shape that does not exist, and a
+            # percent-encoded id comes back raw. Neither path may be rewritten,
+            # so both must settle with no patch.
             "/products/create?action=quick_add",
             "/products/abc-123?action=update",
             "/products/a%20b",
@@ -345,10 +339,9 @@ defmodule AshQuick.LiveView.URLParamsTest do
       end
     end
 
-    # The table above is twenty URLs chosen by hand. This is the claim they are
-    # samples of, over the same seeded alphabet the custom-filter sweep uses —
-    # extended with an `action` key and an id segment that needs escaping,
-    # because both known breakages live there.
+    # The table above is twenty hand-picked URLs. This tests the general claim
+    # over the same seeded alphabet as the custom-filter sweep, plus an `action`
+    # key and an id segment that needs escaping.
     test "no URL at all patches twice" do
       # Seeded, so a failure names an input that can be pasted back.
       :rand.seed(:exsss, {17, 42, 99})
@@ -384,10 +377,10 @@ defmodule AshQuick.LiveView.URLParamsTest do
     end
   end
 
-  # The four shapes `AshQuick.LiveView.Router.quick_view/3` serves, matched the
-  # way the router matches them: path segments become params, decoded, and the
-  # query is merged on top. `/products/create` carries no path param — its
-  # action comes from the route's `live_action`, which no query string sets.
+  # The four shapes `AshQuick.LiveView.Router.quick_view/3` serves, matched as
+  # the router does: path segments become decoded params and the query is merged
+  # on top. `/products/create` has no path param: its action comes from the
+  # route's `live_action`.
   defp route_params(path) do
     case path |> String.replace_prefix(@base, "") |> String.split("/", trim: true) do
       [] -> %{}
@@ -426,10 +419,9 @@ defmodule AshQuick.LiveView.URLParamsTest do
         :ok
 
       {:patch, once} ->
-        # Correct the query, never the path. A patch that moves the page is not
-        # a tidier URL, it is a navigation — `?action=` under `/create` is the
-        # case that proves it, since `full_path/2` rebuilds it over the base
-        # path.
+        # Only the query is corrected, never the path: a patch that moves the
+        # page is a navigation. `?action=` under `/create` shows it, because
+        # `full_path/2` rebuilds it over the base path.
         assert URI.parse(once).path == URI.parse(url).path,
                """
                canonicalizing #{inspect(url)} moved the page:

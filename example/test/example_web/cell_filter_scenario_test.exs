@@ -222,9 +222,9 @@ defmodule ExampleWeb.CellFilterScenarioTest do
   end
 
   describe "a field policy" do
-    # Ash reads a memo the editor may not see as `nil`, so the list refuses
-    # Is Empty on it: an editor's empty memo offers no menu at all, as
-    # opening one would offer nothing.
+    # Ash reads a memo the editor may not see as `nil`, so the list refuses Is
+    # Empty on it. An editor's empty memo offers no menu, because it would have
+    # no entry.
     test "leaves Is Empty out on a field it hides on some rows", %{
       conn: conn,
       admin: admin,

@@ -31,8 +31,8 @@ defmodule AshQuick.SupervisorTest do
     assert AshQuick.BrowserSessionPresence.sessions() == []
   end
 
-  # The suite's storage keeps no exports of its own to expire, which is every
-  # storage that leaves `delete_expired/3` out: the sweep is then a no-op.
+  # The suite's storage keeps no exports of its own to expire, like every
+  # storage that leaves `delete_expired/3` out. The sweep is then a no-op.
   test "a sweep over a storage that cannot expire objects deletes nothing" do
     assert AshQuick.Storage.Sweeper.sweep() == {:ok, 0}
   end

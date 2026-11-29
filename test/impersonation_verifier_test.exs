@@ -104,11 +104,10 @@ defmodule AshQuick.ImpersonationVerifierTest do
     Exception.message(error)
   end
 
-  # Compiles `body` as the host's actor resource and hands it to `fun`, since
-  # that is the only position impersonation is generated in. The name is settled
-  # before the module exists, so the config is already pointing at it while its
-  # transformers run — and `fun` is called while it still is, because verifying
-  # asks the same question a second time.
+  # Compiles `body` as the host's actor resource and passes it to `fun`.
+  # Impersonation is only generated there. The name is set in config before the
+  # module exists, so the config points at it while its transformers run. `fun`
+  # is called while it still does, because verifying reads the config again.
   defp actor_probe(body, use_opts, overrides, fun) do
     name = name()
 
@@ -140,14 +139,13 @@ defmodule AshQuick.ImpersonationVerifierTest do
       end)
     end
 
-    # The escalation is the actor resource's alone: everything else in the app
-    # carries the extension too, and an `:impersonate` on an order or a product
-    # would be an action nothing can ever resolve a token to.
+    # Only the actor resource gets the action. An `:impersonate` on an order or
+    # a product could never resolve a token.
     #
-    # Probed with neither of the things the actor resource may not go without,
-    # so both halves of that answer can fail: a transformer that stopped asking
-    # gives it the action, and a verifier that stopped asking refuses to compile
-    # an ordinary unaudited resource over an escalation it was never offered.
+    # The probe has neither of the things the actor resource needs, so both
+    # checks can fail: a transformer that stopped asking would add the action,
+    # and a verifier that stopped asking would refuse to compile a plain
+    # unaudited resource.
     test "is the only resource that gains it, or answers for it" do
       module = probe(name(), @unaudited, @unauthorized)
 
@@ -222,11 +220,10 @@ defmodule AshQuick.ImpersonationVerifierTest do
       end
     end
 
-    # The gap `AshQuick.Bookkeeping.Verifier` leaves: it refuses an actor
-    # resource without the extension only for a host whose resources stamp an
-    # actor at all. Without this the miss surfaces as `Ash.can?/3` raising
-    # `NoSuchAction`, naming the action rather than the resource that was
-    # supposed to carry it.
+    # `AshQuick.Bookkeeping.Verifier` refuses an actor resource without the
+    # extension only when a resource stamps an actor. Without this check the
+    # mistake shows up as `Ash.can?/3` raising `NoSuchAction`, which names the
+    # action and not the resource.
     test "is refused when it carries no generated action" do
       assert_raise ArgumentError, ~r/does not have one, which means no transformer ran/, fn ->
         with_config([actor_resource: __MODULE__], &AshQuick.Impersonation.resource!/0)

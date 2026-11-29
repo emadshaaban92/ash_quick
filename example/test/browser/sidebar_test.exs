@@ -64,9 +64,8 @@ defmodule ExampleWeb.Browser.SidebarTest do
     |> assert_out(locale)
   end
 
-  # The next page draws a new drawer, shut, before the entry's own close
-  # lands on the old one (it never does: the old drawer is gone a frame
-  # on), so this pins what the reader sees, not that close.
+  # The next page draws a new, closed drawer before the entry's own close
+  # reaches the old one. So this checks what the reader sees, not that close.
   test "an entry picked goes to its page with the drawer shut",
        %{conn: conn, admin: admin, locale: locale} do
     conn
@@ -97,9 +96,9 @@ defmodule ExampleWeb.Browser.SidebarTest do
     |> assert_out(locale)
   end
 
-  # From `lg` up the sidebar is pinned with the drawer's classes still on it,
-  # so an entry picked there must leave them shut: a toggle would flip them
-  # to open, and the drawer would cover the page once the window narrows.
+  # From `lg` up the sidebar is pinned with the drawer's classes still on it. An
+  # entry picked there must leave them closed: a toggle would set them to open,
+  # and the drawer would cover the page when the window narrows.
   @tag browser_context_opts: [viewport: %{width: 1280, height: 800}]
   test "an entry picked where it is pinned leaves the drawer shut for a phone",
        %{conn: conn, admin: admin, locale: locale} do

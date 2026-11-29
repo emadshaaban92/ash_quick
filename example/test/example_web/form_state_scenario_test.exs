@@ -187,9 +187,9 @@ defmodule ExampleWeb.FormStateScenarioTest do
     end
   end
 
-  # AshPhoenix reads a sub-form's key that is touched and missing from the
-  # params as "emptied": the server has to untouch it, not only drop it, or an
-  # update saves `[]` over the record's rows.
+  # AshPhoenix reads a sub-form key that is touched and missing from the params
+  # as "emptied". The server must untouch it, not only drop it, or an update
+  # saves `[]` over the record's rows.
   describe "a sub-form field" do
     test "hidden on an update keeps the record's rows", %{conn: conn} do
       record = create(kind: :standard, lines: [%{name: "Kept"}])
@@ -298,9 +298,9 @@ defmodule ExampleWeb.FormStateScenarioTest do
     end
   end
 
-  # A file is in the store the moment it is picked, before any save, so a
-  # field the state holds back has to refuse it at the door. The create page
-  # draws a stray file input for the photo whatever the state says.
+  # A file is in the store as soon as it is picked, before any save. So a field
+  # the state holds back must refuse it at upload. The create page draws a file
+  # input for the photo whatever the state says.
   describe "an attachment field" do
     test "shown, gets an upload target", %{conn: conn, admin: admin} do
       {:ok, view, _html} = live(conn, "/test/shaped_orders/create")
@@ -371,9 +371,8 @@ defmodule ExampleWeb.FormStateScenarioTest do
   end
 
   describe "after a reconnect" do
-    # LiveView mounts again and replays the form with what the page holds.
-    # Nothing of the state survives the old process, and nothing has to: it
-    # is built again from the form, which the replay fills back in.
+    # LiveView mounts again and replays the form with what the page holds. The
+    # state is not kept from the old process: it is built again from the form.
     test "the form comes back with the same shape and values", %{conn: conn} do
       {:ok, view, _html} = live(conn, "/test/shaped_orders/create")
       code = unique("O")

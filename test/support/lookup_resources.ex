@@ -22,8 +22,8 @@ defmodule AshQuick.Test.Lookup.Unlisted do
     attribute :name, :string, public?: true
   end
 
-  # A destination with no lookup action at all — the shape of every child
-  # resource nothing lists, and perfectly legal until something selects it.
+  # A destination with no lookup action at all. Every child resource that
+  # nothing lists looks like this, and it is legal until something selects it.
   actions do
     defaults [:read, :create]
   end
@@ -144,10 +144,8 @@ end
 
 defmodule AshQuick.Test.Lookup.NoExtension do
   @moduledoc false
-  # A plain Ash resource. Legal, common, and reachable as a dropdown
-  # destination the moment someone points a `belongs_to` at it — at which
-  # point nothing has declared which of its actions a search runs through,
-  # because it carries no place to declare one.
+  # A plain Ash resource. A `belongs_to` can point at it, and then it is a
+  # picker's destination with no place to declare which action a search uses.
   use Ash.Resource,
     domain: AshQuick.Test.Lookup.Domain,
     data_layer: Ash.DataLayer.Ets

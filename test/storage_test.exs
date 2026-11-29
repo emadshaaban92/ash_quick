@@ -8,11 +8,10 @@ defmodule AshQuick.StorageTest do
   doctest AshQuick.Storage
 
   describe "the storage seam" do
-    # `:storage` is `AshQuick.Test.Uploads.ObjectStore`, which names a bucket of
-    # its own. AshQuick's `:s3_bucket` is set to something else in
-    # `config/test.exs` precisely so that a URL built from it would be visible
-    # here: the host's seam is what serves attachments, and the library holds
-    # no second opinion about which bucket the object is in.
+    # `:storage` is `AshQuick.Test.Uploads.ObjectStore`, which names its own
+    # bucket. `config/test.exs` sets AshQuick's `:s3_bucket` to something else,
+    # so a URL built from it would show here. The host's store serves
+    # attachments.
     test "attachment URLs come from the configured seam, not AshQuick's own bucket" do
       value = %Value{key: "public/products/abc.jpg", file_type: :image}
 
@@ -70,9 +69,8 @@ defmodule AshQuick.StorageTest do
       assert url_short != url_long
     end
 
-    # The property a quarantine prefix leans on: nesting `public/` under it does
-    # not produce a public URL, because the match is anchored. This holds with
-    # no gate in front of it at all, which is why the nesting is safe.
+    # A quarantine prefix depends on this: `public/` nested under it does not
+    # give a public URL, because the match is anchored at the start.
     test "a public/ key nested under another prefix is signed, not served publicly" do
       bucket = ObjectStore.bucket()
       host = ObjectStore.host()
@@ -197,7 +195,7 @@ defmodule AshQuick.StorageTest do
     end
 
     # A prefetched map is the whole batch, so a key missing from it means the
-    # host holds no state for that object — not that it wasn't fetched.
+    # host holds no state for that object, not that it was not fetched.
     test "serves a key the prefetched batch has no state for", %{value: value} do
       assert {:ok, _url} = Storage.url_for(value, states: %{})
     end

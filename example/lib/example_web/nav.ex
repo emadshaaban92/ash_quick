@@ -32,8 +32,8 @@ defmodule ExampleWeb.Nav do
     entry "/audit_logs", icon: "hero-eye-solid"
     entry "/file_objects", icon: "hero-photo-solid"
 
-    # A tile links to the first path its viewer can reach, so the path a group
-    # is most recognisable by comes first.
+    # A tile links to the first path its viewer can reach, so a group's main
+    # path comes first.
     group "Catalog", ~w(/products /categories /brands /price_changes),
       icon: "hero-archive-box-solid"
 

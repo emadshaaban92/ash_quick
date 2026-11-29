@@ -18,8 +18,8 @@ defmodule AshQuick.CheckTest do
 
   doctest AshQuick.Check
 
-  # Tower's reporters are passed in rather than read, so this module never
-  # touches the `:tower` app env; `AshQuick.CheckTowerConfigTest` reads it.
+  # Tower's reporters are passed in, not read, so this module never touches the
+  # `:tower` app env. `AshQuick.CheckTowerConfigTest` reads it.
   defp run(opts \\ []) do
     Check.run(
       Keyword.merge(
@@ -78,7 +78,7 @@ defmodule AshQuick.CheckTest do
     end
 
     # A resource that publishes nothing collides with nothing, so the check has
-    # to turn on `enabled?` rather than on the prefix alone.
+    # to depend on `enabled?`, not on the prefix alone.
     test "a prefix collision names every resource sharing the topic" do
       assert [collision] =
                run().findings |> Enum.filter(&(&1.check == :colliding_liveness_prefix))
@@ -89,7 +89,7 @@ defmodule AshQuick.CheckTest do
     end
 
     # An unadopted resource and an unlinked record are the only advisories, and
-    # `--strict` reads `defects/1` rather than the whole list.
+    # `--strict` reads `defects/1`, not the whole list.
     test "advisories do not fail a strict run" do
       report = run()
 
@@ -178,7 +178,8 @@ defmodule AshQuick.CheckTest do
 
   describe "where unexplained errors are reported" do
     # The default delivers nowhere, so the errors a page reduced to a generic
-    # sentence are lost — broken, not unfinished, so it counts under --strict.
+    # sentence are lost. That is broken, not unfinished, so it counts under
+    # --strict.
     test "Tower's default reporter is a defect" do
       assert [finding] = only_tower(run(tower_reporters: [Tower.EphemeralReporter]))
 
@@ -219,8 +220,8 @@ defmodule AshQuick.CheckTest do
   end
 
   describe "what did not run is reported rather than passing" do
-    # The router is the nav's, so losing the nav loses the routing checks too —
-    # and both say so rather than one standing in for the other.
+    # The router is the nav's, so losing the nav loses the routing checks too.
+    # Each is reported on its own.
     test "a nav that is not configured, and the router that came with it" do
       assert %Report{skipped: skipped} = run(nav: nil)
 

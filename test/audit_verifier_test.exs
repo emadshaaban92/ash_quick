@@ -170,7 +170,7 @@ defmodule AshQuick.AuditVerifierTest do
 
     assert message =~ "is audited, and there is no audit store to write to"
 
-    # It fails on every write, not here — that is why this check exists at all.
+    # It fails on every write, not here. That is why this check exists.
     assert message =~ "inside the action's transaction"
 
     # and it says how to get out of it, every way
@@ -231,8 +231,8 @@ defmodule AshQuick.AuditVerifierTest do
     assert message =~ inspect(ReadOnlyAuditStore)
     assert message =~ "has no `:create` action"
 
-    # Every column is present, so the report is the missing action rather than
-    # eleven columns an action that is not there does not accept.
+    # Every column is present, so the report is the missing action, not eleven
+    # columns that a missing action does not accept.
     refute message =~ "does not accept"
   end
 
@@ -253,17 +253,15 @@ defmodule AshQuick.AuditVerifierTest do
   test "a store whose :create will not take the row refuses to compile, naming the columns" do
     message = with_audit_resource(PrivateAuditStore, fn -> message(@default) end)
 
-    # The columns are all there; `accept :*` skips the private ones, and the
+    # The columns are all there. `accept :*` skips the private ones, so the
     # write would fail with `NoSuchInput` one save later.
     assert message =~ inspect(PrivateAuditStore)
     assert message =~ "its `:create` action does not accept `context`, `ip`"
   end
 
   test "a store with no `changes` column at all is not refused for it" do
-    # `changes` was added after the rest of the row, and a host one migration
-    # behind still has to compile and still has to get its rows — AshQuick
-    # leaves the key out instead. `ArgumentAuditStore` carries every required
-    # column and no `changes`.
+    # A store may lack `changes`. AshQuick then leaves the key out of the row.
+    # `ArgumentAuditStore` has every required column and no `changes`.
     refute Ash.Resource.Info.attribute(ArgumentAuditStore, :changes)
     assert with_audit_resource(ArgumentAuditStore, fn -> verifier_errors(@default) end) == []
   end
@@ -288,9 +286,9 @@ defmodule AshQuick.AuditVerifierTest do
   end
 
   describe "an `actor_id` or `real_actor_id` that refuses nil" do
-    # A write with no actor is recorded with `actor_id: nil`, so a store that
-    # cannot take one fails every background job that writes an audited
-    # resource — at runtime, unless it is refused here.
+    # A write with no actor is recorded with `actor_id: nil`. A store that
+    # cannot take nil would fail every background job that writes an audited
+    # resource, so it is refused at compile time.
     test "as an attribute refuses to compile, naming the store and the fix" do
       message = with_audit_resource(RequiredActorAuditStore, fn -> message(@default) end)
 
@@ -388,7 +386,7 @@ defmodule AshQuick.AuditVerifierTest do
   end
 
   test "an embedded resource is not audited — it has no row of its own to name" do
-    # Same body, same extension, one `data_layer:` apart — so the refutation
+    # Same body, same extension, only `data_layer:` differs. So the refutation
     # below can fail, and fails for the reason it names.
     assert audited?(probe(name(), @default))
     refute audited?(probe(name(), @default, "data_layer: :embedded"))

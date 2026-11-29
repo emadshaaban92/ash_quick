@@ -14,10 +14,9 @@ defmodule Mix.Tasks.AshQuick.Gen.QuickViewTest do
 
   @quick "lib/test_web/widget_live/quick.ex"
 
-  # What `import_deps: [:ash_quick]` gives a real host. Spelled out because the
-  # harness cannot resolve the package's `.formatter.exs` through a project that
-  # only exists in memory, and a router full of `quick_view(...)` is not what an
-  # adopter's formatter would leave behind.
+  # What `import_deps: [:ash_quick]` gives a real host. Written out because the
+  # test harness cannot resolve the package's `.formatter.exs` through a project
+  # that only exists in memory.
   @formatter """
   [
     inputs: ["{mix,.formatter}.exs", "{config,lib,test}/**/*.{ex,exs}"],
@@ -152,9 +151,9 @@ defmodule Mix.Tasks.AshQuick.Gen.QuickViewTest do
     end
   end
 
-  # Custom `action_<name>.html.heex` templates apply to every QuickView in the
-  # directory they sit in, so where the file lands decides which templates the
-  # view picks up. A host's QuickViews already say where they go.
+  # A custom `action_<name>.html.heex` applies to every QuickView in its
+  # directory, so the file's location decides which templates the view uses. A
+  # host's existing QuickViews show where it goes.
   describe "the file" do
     @nested_router """
     defmodule TestWeb.Router do
@@ -432,9 +431,8 @@ defmodule Mix.Tasks.AshQuick.Gen.QuickViewTest do
       assert diff(igniter) =~ ~s|quick_view "/admin/widgets", WidgetLive.Quick|
     end
 
-    # `:except` names a route shape rather than a resource action, and this is
-    # the shape worth deciding: the list page reads the routes back to decide
-    # whether to offer a New button at all.
+    # `:except` names a route shape, not a resource action. The list page reads
+    # the routes to decide whether to offer a New button.
     test "omits /create for a resource nothing creates by hand" do
       igniter = generate(["AshQuick.Test.Gen.Ledger"])
 
@@ -587,11 +585,9 @@ defmodule Mix.Tasks.AshQuick.Gen.QuickViewTest do
       assert_unchanged(igniter, "lib/test_web/router.ex")
     end
 
-    # `scope "/", TestWeb` prefixes every module written inside it, so a route
-    # declared there with the full name resolves to `TestWeb.TestWeb....` — a
-    # module that does not exist. Phoenix has no escape from that, so a view
-    # whose name cannot be written where the route would go is not written
-    # there at all.
+    # `scope "/", TestWeb` prefixes every module inside it, so the full name
+    # there would resolve to `TestWeb.TestWeb....`, which does not exist. A view
+    # whose name cannot be written in a scope is not routed there.
     test "refuses to place a route in a scope whose alias the view is not under" do
       igniter =
         widget(%{

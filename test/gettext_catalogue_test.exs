@@ -1,8 +1,8 @@
 defmodule AshQuick.GettextCatalogueTest do
-  # CI's `mix gettext.extract --check-up-to-date` holds the .pot to the code.
-  # This holds each seed a host can start from to the .pot: a message nobody
-  # merged, left empty, or that `gettext.merge` matched to a different one and
-  # marked fuzzy shows the wrong words, or English, with CI green otherwise.
+  # CI's `mix gettext.extract --check-up-to-date` checks the .pot against the
+  # code. This checks each seed a host can start from against the .pot. A
+  # message that was not merged, is empty, or was matched to another one and
+  # marked fuzzy would show wrong words or English, with CI still green.
   use ExUnit.Case, async: true
 
   alias Expo.Message

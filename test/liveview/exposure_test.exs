@@ -70,8 +70,8 @@ defmodule AshQuick.LiveView.ExposureTest do
         |> BulkActions.derived(@actor)
         |> Enum.map(& &1.title)
 
-      # `:update` takes input, so it was never derivable; `:destroy` is the one
-      # public action that is, and it is there.
+      # `:update` takes input, so it cannot be derived. `:destroy` is the one
+      # public action that can, and it is there.
       assert titles == ["Delete"]
     end
 

@@ -97,9 +97,8 @@ defmodule ExampleWeb.UserAuth do
      end)}
   end
 
-  # Runs after `AshQuick.LiveView.Mount`, which turned this tab's token into an
-  # actor and read the address it connected from. Both are read back here rather
-  # than worked out again.
+  # Runs after `AshQuick.LiveView.Mount`, which resolved this tab's token to an
+  # actor and read its address. Both are read back here.
   def on_mount(:assign_scope, _params, _session, socket) do
     scope =
       Scope.new(
@@ -138,10 +137,10 @@ defmodule ExampleWeb.UserAuth do
     end
   end
 
-  # The page a navigation landed on, which the layout reads back:
-  # `ExampleWeb.Layouts.nav?/1` draws no sidebar without it, and the sidebar
-  # marks the current entry by it. Whether the scope may be on that page is
-  # `AshQuick.LiveView.RouteGate`'s to say, the stage after this one.
+  # The page a navigation landed on. `ExampleWeb.Layouts.nav?/1` draws no
+  # sidebar without it, and the sidebar marks the current entry by it. Whether
+  # the scope may be on that page is checked by `AshQuick.LiveView.RouteGate`,
+  # the next stage.
   defp attach_current_path_hook(socket) do
     Phoenix.LiveView.attach_hook(socket, :current_path, :handle_params, fn
       _params, uri, socket ->
@@ -149,10 +148,9 @@ defmodule ExampleWeb.UserAuth do
     end)
   end
 
-  # This application shows times in the zone the reader's browser is in, which
-  # `assets/js/app.js` sends in the connect params. The dead render has none,
-  # and `AshQuick.Scope.timezone/1` reads a zone the time zone database does
-  # not know as `config :ash_quick, timezone:`, so either shows that zone.
+  # Times are shown in the browser's zone, which `assets/js/app.js` sends in the
+  # connect params. The dead render has none, and `AshQuick.Scope.timezone/1`
+  # falls back to `config :ash_quick, timezone:` for a missing or unknown zone.
   defp browser_timezone(socket) do
     case Phoenix.LiveView.get_connect_params(socket) do
       %{"timezone" => timezone} when is_binary(timezone) -> timezone
@@ -160,18 +158,18 @@ defmodule ExampleWeb.UserAuth do
     end
   end
 
-  # On this application's backend, which AshQuick translates through, so its
-  # pages and AshQuick's read the same locale.
+  # Set on this application's Gettext backend, which AshQuick translates
+  # through, so both read the same locale.
   defp put_locale(scope) do
     locale = AshQuick.Scope.locale(scope)
     Gettext.put_locale(ExampleWeb.Gettext, locale)
     locale
   end
 
-  # The dead render already carried `lang` and `dir` — but it was rendered before
-  # the tab said who it is, so an impersonating tab's first paint is the *real*
-  # user's language. The connected mount is the first moment the answer is known,
-  # and `attachAshQuick` is what applies it to `<html>`.
+  # The dead render already set `lang` and `dir`, but before the tab said who it
+  # is, so an impersonating tab first paints in the real user's language. The
+  # connected mount is the first time the answer is known, and `attachAshQuick`
+  # applies it to `<html>`.
   defp push_document_locale(socket, locale) do
     if Phoenix.LiveView.connected?(socket) do
       Phoenix.LiveView.push_event(socket, "locale", %{

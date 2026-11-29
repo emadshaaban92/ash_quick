@@ -119,8 +119,8 @@ defmodule ExampleWeb.SocketUploadScenarioTest do
   end
 
   # A socket upload's key is made when the save consumes the entry, not at
-  # presign. The failed save leaves it in the sub-form's hidden input, which
-  # the next post names back, so the form must count it as one it issued.
+  # presign. A failed save leaves it in the sub-form's hidden input, and the
+  # next post names it, so the form must count it as a key it issued.
   test "keeps a sub-form's file across a save that fails", ctx do
     %{conn: conn, admin: admin} = ctx
     product = product_with_image(admin, "public/products/mine.jpg")

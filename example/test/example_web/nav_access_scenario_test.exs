@@ -59,8 +59,8 @@ defmodule ExampleWeb.NavAccessScenarioTest do
                {"/file_objects", "File Objects"}
              ]
 
-      # Only a group of more than one path earns a heading; `Audit` and
-      # `Uploads` hold one page each and render as bare entries.
+      # Only a group of more than one path gets a heading. `Audit` and `Uploads`
+      # hold one page each and render as bare entries.
       assert headings(conn, admin) == ["Catalog", "Settings"]
 
       conn
@@ -130,10 +130,10 @@ defmodule ExampleWeb.NavAccessScenarioTest do
                {"/price_changes", "Price Changes"}
              ]
 
-      # Every catalog page a viewer is granted has their records on it. This is
-      # the pairing nothing else asserts: a read policy narrowed to exclude
-      # viewers would leave all five links in place and every page blank, which
-      # `AshQuick.LiveView.RouteGate.allowed?/3` would still answer yes to.
+      # Every catalog page a viewer is granted shows their records. Nothing else
+      # checks this pair: a read policy that excluded viewers would leave all
+      # five links and blank pages, and `AshQuick.LiveView.RouteGate.allowed?/3`
+      # would still say yes.
       conn
       |> log_in(viewer)
       |> visit(~p"/products")
@@ -171,9 +171,8 @@ defmodule ExampleWeb.NavAccessScenarioTest do
     test "reaches a record under a route they hold, which prefix matching allows", ctx do
       %{conn: conn, viewer: viewer, product: product} = ctx
 
-      # `/products` grants `/products/<id>` and nothing that merely starts with
-      # the same letters — the rule `AshQuick.LiveView.RouteGate` documents,
-      # driven rather than asserted against the function.
+      # `/products` grants `/products/<id>` and nothing that only starts with
+      # the same letters, as `AshQuick.LiveView.RouteGate` documents.
       conn
       |> log_in(viewer)
       |> visit(~p"/products/#{product.id}")
@@ -200,8 +199,8 @@ defmodule ExampleWeb.NavAccessScenarioTest do
       conn
       |> log_in(editor)
       |> visit(~p"/")
-      # The grid is on the page twice — the navbar's apps dropdown carries it
-      # too — so the click names which one.
+      # The grid is on the page twice (the navbar's apps dropdown carries it
+      # too), so the click names which one.
       |> within("main", &click_link(&1, "Uploads"))
       |> assert_has("td", text: object.key)
     end
@@ -211,9 +210,9 @@ defmodule ExampleWeb.NavAccessScenarioTest do
     test "is refused the next navigation, not only the first", ctx do
       %{conn: conn, admin: admin, product: product} = ctx
 
-      # The gate is a `handle_params` hook, so it runs again on every
-      # navigation. Demoting the admin between two visits is the cheapest way to
-      # show the second one is really checked rather than decided at sign-in.
+      # The gate is a `handle_params` hook, so it runs on every navigation.
+      # Demoting the admin between two visits shows the second one is really
+      # checked.
       session =
         conn
         |> log_in(admin)
@@ -226,8 +225,8 @@ defmodule ExampleWeb.NavAccessScenarioTest do
         visit(session, ~p"/audit_logs")
       end
 
-      # And what they still hold keeps working, so the refusal above is about
-      # the route rather than about the session having gone bad.
+      # What they still hold keeps working, so the refusal above is about the
+      # route, not about a broken session.
       conn
       |> log_in(admin)
       |> visit(~p"/products")
@@ -237,10 +236,9 @@ defmodule ExampleWeb.NavAccessScenarioTest do
 
   describe "what the nav declares and what the router serves" do
     test "every route any role is granted is one this suite has driven" do
-      # `ExampleWeb.AccessControl.all_routes/0` is what `mix ash_quick.check`
-      # reconciles against the router and the nav. Naming the same list here
-      # means a route added to a role but to no test above fails, rather than
-      # being granted and never opened by anyone.
+      # `mix ash_quick.check` compares `ExampleWeb.AccessControl.all_routes/0`
+      # with the router and the nav. The same list is named here, so a route
+      # granted to a role but opened by no test above fails.
       driven =
         ~w(/ /brands /categories /products /price_changes /stores /users /audit_logs
            /file_objects /browser_sessions)
@@ -252,13 +250,11 @@ defmodule ExampleWeb.NavAccessScenarioTest do
       %{product: product, admin: admin} = ctx
 
       # Every write in `setup` ran as the admin through a real action, so the
-      # trail is the other rendering of the same permission story.
+      # trail shows the same permissions.
       #
-      # Sorted because the assertion below is about the order the writes
-      # happened in, and a read that names no sort is returned in whatever
-      # order Postgres finds the rows. `AuditLog` has a `uuid_v7` primary key,
-      # so `id: :asc` *is* write order — the same sort `AshQuick.AuditTest`
-      # reads its trail under.
+      # Sorted, because the assertion is about write order and Postgres returns
+      # an unsorted read in any order. `AuditLog` has a `uuid_v7` primary key,
+      # so `id: :asc` is write order.
       trail =
         AuditLog
         |> Ash.Query.filter(resource_id == ^product.id)
@@ -274,12 +270,12 @@ defmodule ExampleWeb.NavAccessScenarioTest do
   # --- Reading the two nav renderings off a page -----------------------------
   #
   # Asserted as whole lists, so a page that appears where it should not fails
-  # here rather than waiting for someone to write a `refute_has` for it.
+  # here.
 
-  # A LiveView that declares the gate itself can still be rendered nested: it
+  # A LiveView that declares the gate itself can still be rendered nested. It
   # inherits its parent's router, and LiveView refuses a nested child a
-  # `handle_params` hook, so the gate lets it through to the page that has the
-  # path. `/test/nested_gate` sits in the test session, which no gate runs.
+  # `handle_params` hook, so the gate lets it through. `/test/nested_gate` is in
+  # the test session, which runs no gate.
   describe "a LiveView that runs the gate itself" do
     test "renders when nested in another page", %{conn: conn, viewer: viewer} do
       {:ok, view, html} = conn |> log_in(viewer) |> live(~p"/test/nested_gate")
@@ -303,8 +299,8 @@ defmodule ExampleWeb.NavAccessScenarioTest do
     |> Enum.map(&text/1)
   end
 
-  # The grid is rendered twice on a page that shows it — once in the navbar's
-  # apps dropdown and once in the page body — and both are the same list.
+  # The grid is rendered twice on a page that shows it, once in the navbar's
+  # apps dropdown and once in the page body. Both are the same list.
   defp tiles(conn, user) do
     conn
     |> rendered(user)
@@ -313,9 +309,9 @@ defmodule ExampleWeb.NavAccessScenarioTest do
     |> Enum.uniq()
   end
 
-  # `/products` rather than `/`: the home page is the apps grid, so it sets
-  # `sidebar: false` and there would be no rail to read. Every role holds
-  # `/products`, and the navbar carries the grid on every page.
+  # `/products` and not `/`: the home page is the apps grid, which sets
+  # `sidebar: false`. Every role has `/products`, and the navbar has the grid on
+  # every page.
   defp rendered(conn, user) do
     {:ok, _view, html} = live(log_in(conn, user), ~p"/products")
     LazyHTML.from_fragment(html)

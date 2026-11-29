@@ -12,9 +12,9 @@ config :example, Example.Repo,
   pool_size: 10
 
 config :example, ExampleWeb.Endpoint,
-  # Bound to every interface so the demo is reachable from the docker host.
-  # `PORT` is read here because dev is the only environment this app runs a
-  # server in — there is no runtime.exs, as it is never released.
+  # Bound to every interface so the demo can be reached from the docker host.
+  # `PORT` is read here because the app only runs a server in dev. It has no
+  # runtime.exs, because it is never released.
   http: [ip: {0, 0, 0, 0}, port: String.to_integer(System.get_env("PORT", "4000"))],
   check_origin: false,
   code_reloader: true,

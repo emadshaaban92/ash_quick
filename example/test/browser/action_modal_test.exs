@@ -88,11 +88,10 @@ defmodule ExampleWeb.Browser.ActionModalTest do
     |> assert_has(~s([id="#{row}-trigger"]:focus))
   end
 
-  # Opened from a row's menu, the menu hands the focus back to its button by
-  # itself (`reclaim()` in the Menus hook). Opened from any other control, only
-  # the modal can: opening it draws the page under it again, the Create button
-  # with it, and the button carries no id, so the modal finds the new one by
-  # the event its click pushes.
+  # Opened from a row's menu, the menu gives focus back to its button itself
+  # (`reclaim()` in the Menus hook). Opened from any other control, only the
+  # modal can. Opening it redraws the page under it, and the Create button has
+  # no id, so the modal finds the new button by the event its click pushes.
   test "opened from the list's Create button, it hands the focus back to it", ctx do
     %{conn: conn, admin: admin} = ctx
     create = "button:has(> .hero-plus)"

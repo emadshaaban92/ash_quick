@@ -45,8 +45,8 @@ defmodule ExampleWeb.HostileParamsTest do
   end
 
   test "a page deeper than the data layer can offset reads the deepest page", %{conn: conn} do
-    # `?page=-5` above is the near end of this; the far end is page × limit
-    # leaving the range of a 64-bit offset. Mounting at all is the assertion.
+    # `?page=-5` above is the near end of this. The far end is page × limit
+    # going past the range of a 64-bit offset. Mounting at all is the assertion.
     {:ok, view, _html} = live(conn, ~p"/products?page=99999999999999999999")
 
     assert page_read(view) == div(1_000_000_000, page_limit(view)) + 1
@@ -63,9 +63,8 @@ defmodule ExampleWeb.HostileParamsTest do
   test "a custom filter that does not decode lists everything", %{conn: conn, admin: admin} do
     product(name: "Four-season tent", actor: admin)
 
-    # Two shapes, because base64 fails differently depending on what is wrong
-    # with it: `"!!!!"` raises `ArgumentError`, and `"0"` — a likelier
-    # truncation — is one of the many that do not.
+    # Two shapes, because bad base64 fails in two ways: `"!!!!"` raises
+    # `ArgumentError`, and `"0"`, a likelier cut-off value, does not.
     for custom_filter <- ["!!!!", "0"] do
       {:ok, _view, html} = live(conn, ~p"/products?custom_filter=#{custom_filter}")
 
@@ -74,10 +73,9 @@ defmodule ExampleWeb.HostileParamsTest do
   end
 
   describe "a custom filter the resource refuses" do
-    # `from_string/1` decodes this one correctly — it is a structurally valid
-    # filter, and nothing at the parse knows the resource. Only the read can
-    # tell, and it used to tell by raising `Ash.Error.Query.NoSuchField` from
-    # inside `handle_params/3`, which took the mount down.
+    # `from_string/1` decodes this: it is a valid filter, and the parser does
+    # not know the resource. Only the read can tell, by raising
+    # `Ash.Error.Query.NoSuchField` inside `handle_params/3`.
     test "lists everything rather than exiting the view", %{conn: conn, admin: admin} do
       product(name: "Four-season tent", actor: admin)
 
@@ -97,9 +95,8 @@ defmodule ExampleWeb.HostileParamsTest do
       assert render(view) =~ "That filter couldn&#39;t be applied to this list"
     end
 
-    # The filter is gone from the params the page was built from, so the
-    # address bar is corrected to match — the same treatment `?custom_filter=0`
-    # gets for failing a layer earlier.
+    # The filter is removed from the params the page was built from, so the URL
+    # is corrected to match, as for `?custom_filter=0`.
     test "is dropped from the URL the visitor is left looking at", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/products")
 
@@ -107,11 +104,9 @@ defmodule ExampleWeb.HostileParamsTest do
                "/products"
     end
 
-    # The flash names the filter whatever actually raised, so without this a
-    # read that merely failed once leaves no trace but a wrong explanation.
-    # A field the list does not offer never gets this far, so this one is an
-    # offered field with a value its type cannot cast, which only the read
-    # refuses.
+    # The flash blames the filter whatever raised, so the error must be logged.
+    # A field the list does not offer never gets this far, so this is an offered
+    # field with a value its type cannot cast, which only the read refuses.
     test "and the error behind it is logged rather than discarded", %{conn: conn, admin: admin} do
       product(name: "Four-season tent", actor: admin)
       filter = %{"operator" => "equals", "field_name" => "id", "value" => "not-a-uuid"}
@@ -122,16 +117,16 @@ defmodule ExampleWeb.HostileParamsTest do
         end)
 
       assert log =~ "Ash.Error.Query.InvalidFilterValue"
-      # Where it was raised, from the error's own frames rather than the
-      # rescue's, which only say where `Ash.read!` re-raised.
+      # Where it was raised, read from the error's own frames. The rescue's
+      # frames only say where `Ash.read!` re-raised.
       assert log =~ "Ecto.Repo.Queryable"
       # And the field it fired on, which the flash deliberately does not name.
       assert log =~ ~s(Filtered fields: "id")
     end
 
-    # A filter's value is whatever the visitor typed into it, an email or a
-    # name, and the data layer's cast error quotes it back. Neither reaches the
-    # log: the field and the kind of error are enough to find the cause.
+    # A filter's value is what the visitor typed, such as an email or a name,
+    # and the data layer's cast error quotes it. It must not reach the log. The
+    # field and the kind of error are enough to find the cause.
     test "without the value it compared against", %{conn: conn, admin: admin} do
       product(name: "Four-season tent", actor: admin)
       # `children: []` is still a leaf, as the filter reads it, so the field is
@@ -154,10 +149,9 @@ defmodule ExampleWeb.HostileParamsTest do
       refute log =~ "secret@example.com"
     end
 
-    # The field names come from the URL as well, so one carrying a newline
-    # would otherwise write a line of the visitor's into the log. It names no
-    # field the list offers, so it is dropped before the read, and never
-    # reaches the log at all.
+    # Field names come from the URL too, so one with a newline could write a
+    # forged line into the log. It names no field the list offers, so it is
+    # dropped before the read and never reaches the log.
     test "with no field name the list does not offer", %{conn: conn} do
       forged = "x\n[error] forged line"
       filter = %{"operator" => "equals", "field_name" => forged, "value" => "1"}
@@ -171,11 +165,10 @@ defmodule ExampleWeb.HostileParamsTest do
       refute log =~ "forged line"
     end
 
-    # The second way a filter fails, and the one that is not only a hostile-URL
-    # case: `filter_input/2` takes a real field without checking the value, so
-    # an uncastable one is refused by the *data layer* instead. `FilterForm`
-    # renders a free-text value box for UUID, money and date columns, so this
-    # is reachable by typing `abc` into a filter rather than by editing a URL.
+    # The second way a filter fails. `filter_input/2` takes a real field without
+    # checking the value, so the data layer refuses a value that does not cast.
+    # `FilterForm` has a free-text box for UUID, money and date columns, so this
+    # can happen by typing `abc` into a filter, not only by editing a URL.
     test "a real field with a value its type cannot cast is dropped too", %{
       conn: conn,
       admin: admin
@@ -207,12 +200,12 @@ defmodule ExampleWeb.HostileParamsTest do
     end
   end
 
-  # The list offers its own fields only: `/products` names no `filterable:`,
-  # so no field through a relationship. A link can still write any JSON, and
-  # every part of a row once went into Ash's filter input as written, so a
-  # relationship's name as the field, its field's name as the operator and a
-  # map as the value read as `%{"brand" => %{"name" => %{"contains" => ...}}}`:
-  # a filter through a relationship the page never offered.
+  # The list offers only its own fields: `/products` names no `filterable:`, so
+  # no field through a relationship. A link can still write any JSON. Passed to
+  # Ash's filter input as written, a relationship's name as the field, a field
+  # name as the operator and a map as the value would read as `%{"brand" =>
+  # %{"name" => %{"contains" => ...}}}`: a filter through a relationship the
+  # page never offered.
   describe "a custom filter reaching past the fields the list offers" do
     setup %{admin: admin} do
       acme = brand(name: "Acme", actor: admin)
@@ -286,10 +279,10 @@ defmodule ExampleWeb.HostileParamsTest do
       assert html =~ "Zenith tent"
     end
 
-    # A filter decodes from JSON, so every slot of a row can hold any JSON: an
-    # object or a list where an operator, a field name or a value goes. The
-    # filter form interpolates the operator and field name, and compares and
-    # renders all three, so none of these may reach it as anything but text.
+    # A filter is decoded from JSON, so every part of a row can hold an object
+    # or a list where an operator, a field name or a value belongs. The filter
+    # form interpolates, compares and renders them, so they must reach it as
+    # text only.
     test "a slot holding a JSON object or list lists everything, form open or not", %{
       conn: conn
     } do
@@ -316,9 +309,8 @@ defmodule ExampleWeb.HostileParamsTest do
       end
     end
 
-    # A group whose rows were all removed is what the form writes once the
-    # visitor removes them, the root included: it filters by nothing, and is
-    # not refused.
+    # A group with no rows is what the form writes after the visitor removes
+    # them, the root included. It filters by nothing and is not refused.
     test "removing the only row and applying is no refused filter", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/products?show_custom_filter=true")
 
@@ -360,9 +352,8 @@ defmodule ExampleWeb.HostileParamsTest do
       refute render(view) =~ "couldn&#39;t be applied"
     end
 
-    # The form writes its root as a group, but a link can write it as one
-    # row, which the form draws as the group's one row rather than taking the
-    # page down.
+    # The form writes its root as a group, but a link can write it as one row.
+    # The form draws that as the group's one row.
     test "a root that is one row filters, form open or not", %{conn: conn} do
       filter = %{"operator" => "equals", "field_name" => "name", "value" => "Acme tent"}
 
@@ -404,11 +395,9 @@ defmodule ExampleWeb.HostileParamsTest do
       end
     end
 
-    # The negative that keeps the library from patching on every render of every
-    # URL its own controls wrote — including the patch it just issued itself,
-    # which is what turns a wrong comparison into an endless loop rather than a
-    # cosmetic bug. `?page=2` is what the pager builds, so it has to be left
-    # exactly as it is.
+    # The library must not patch a URL its own controls wrote, including the
+    # patch it just made, or a wrong comparison becomes an endless loop.
+    # `?page=2` is what the pager builds, so it must be left as it is.
     test "a query its own controls would have written is left alone", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/products")
 
@@ -448,10 +437,9 @@ defmodule ExampleWeb.HostileParamsTest do
     end
   end
 
-  # `URI.encode_query/1` has no `String.Chars` for a map and refuses a list
-  # outright, and `full_path/2` now runs on every pass rather than only where a
-  # list page built its pager links — so a read argument that is not a string
-  # would take down every shape rather than one.
+  # `URI.encode_query/1` has no `String.Chars` for a map and refuses a list, and
+  # `full_path/2` runs on every pass. So a read argument that is not a string
+  # would take down every page shape.
   test "a read argument the query cannot express does not take the page down", %{
     conn: conn,
     admin: admin
@@ -469,9 +457,9 @@ defmodule ExampleWeb.HostileParamsTest do
     end
   end
 
-  # The id is a path segment on a details URL, but the list and create shapes
-  # have no `:id` segment, so there a query's `?id` is what the page reads,
-  # and the query can nest it into a map or a list.
+  # The id is a path segment on a details URL. The list and create shapes have
+  # no `:id` segment, so the page reads the query's `?id`, which can be nested
+  # into a map or a list.
   test "an id the query nests into a map or a list does not take the page down", %{
     conn: conn,
     admin: admin
@@ -502,9 +490,8 @@ defmodule ExampleWeb.HostileParamsTest do
 
   describe "a URL reached at a path the parsed params do not rebuild" do
     # `/create` takes its action from the router's `live_action`, not from a URL
-    # param, so `params.action` is `nil` and `full_path/2` writes the bare base
-    # path for it. Patching to *that* would put the visitor on the list, which
-    # is why the canonical path is asked for by shape instead.
+    # param. So `params.action` is `nil` and `full_path/2` writes the bare base
+    # path. Patching to that would send the visitor to the list.
     test "a create URL keeps its form rather than being sent to the list", %{conn: conn} do
       for url <- [
             ~p"/products/create",
@@ -518,10 +505,9 @@ defmodule ExampleWeb.HostileParamsTest do
       end
     end
 
-    # The gap this describe block used to pin open. A create form renders none
-    # of the list concerns, so a query naming them describes a page that was
-    # never built: `?limit=abc` a page size nothing used, `?custom_filter=` a
-    # filter nothing decoded.
+    # A create form uses none of the list's params, so a query that names them
+    # is corrected: `?limit=abc` is a page size nothing used, `?custom_filter=`
+    # a filter nothing decoded.
     test "and its query is corrected under the create path, not away from it", %{conn: conn} do
       cases = [
         {"/products/create?limit=abc", "/products/create"},
@@ -537,8 +523,8 @@ defmodule ExampleWeb.HostileParamsTest do
       end
     end
 
-    # `/create` carries no `:id` segment, and `action_from_params/3` had no
-    # clause for the combination — a stray param on a link exited the mount.
+    # `/create` carries no `:id` segment, so a stray id param on a link has
+    # nowhere to go. It must not exit the mount.
     test "and an id it has nowhere to put is ignored rather than fatal", %{
       conn: conn,
       admin: admin
@@ -570,10 +556,8 @@ defmodule ExampleWeb.HostileParamsTest do
                "/products/create"
     end
 
-    # The negative that matters most here: the corrected URL is one the page
-    # will not correct again. Every patch is another request, so a create path
-    # that did not compare equal to itself would not be a cosmetic bug — it
-    # would be a loop.
+    # The corrected URL must not be corrected again. Every patch is another
+    # request, so a create path that did not equal itself would loop.
     test "and the corrected URL is then left alone", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/products")
 
@@ -582,15 +566,13 @@ defmodule ExampleWeb.HostileParamsTest do
   end
 
   describe "a URL naming its action in the query" do
-    # The regression this guard exists for. `quick_view/3` serves four shapes —
-    # `""`, `/create`, `/:id`, `/:id/:action` — and none of them is `/<action>`,
-    # so `?action=` is the only way to reach a second create-type action. It is
-    # also priority 1 of the resolution order the moduledoc documents.
+    # `quick_view/3` serves four shapes (`""`, `/create`, `/:id`,
+    # `/:id/:action`) and none is `/<action>`. So `?action=` is the only way to
+    # reach a second create-type action.
     #
-    # `full_path/2` names that action in the query over the base path, as
-    # `/products?action=quick_add`, so it never agrees with the `/create` it was
-    # served at. Canonicalizing the path rather than the query would move the
-    # visitor off the page they asked for.
+    # `full_path/2` writes that action as `/products?action=quick_add`, which
+    # never agrees with the `/create` it was served at. Correcting the path
+    # would move the visitor off the page they asked for.
     test "a second create action is reached, not redirected into a missing record", %{
       conn: conn
     } do
@@ -607,10 +589,9 @@ defmodule ExampleWeb.HostileParamsTest do
       assert refute_patched(navigate(view, "/products/create?action=quick_add")) == :ok
     end
 
-    # And so is anything riding along with it. `?action=` is what makes the
-    # rebuilt path disagree with the one being served, and that disagreement is
-    # the whole refusal — there is no correcting the rest of the query without
-    # also deciding to rewrite the path, which is the one thing this never does.
+    # The rest of the query is left alone too. `?action=` makes the rebuilt path
+    # differ from the served one, and the path is never rewritten, so nothing is
+    # corrected.
     test "including a query alongside it that nothing used", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/products")
 
@@ -618,7 +599,7 @@ defmodule ExampleWeb.HostileParamsTest do
     end
 
     # `?action=` can name any read the resource has. A stock `read` takes no
-    # search argument, and used to raise from inside `handle_params/3`.
+    # search argument, so the list cannot be driven through it.
     test "a read the list cannot be driven through is not found, not a crash", %{
       conn: conn,
       admin: admin
@@ -654,10 +635,10 @@ defmodule ExampleWeb.HostileParamsTest do
       assert html =~ "Four-season tent"
     end
 
-    # A write action named on a shape that does not serve it. Each of these
-    # reached `do_handle_params/4` with no clause — except the last, which
-    # matched the update clause on a nil id and blamed the visitor's
-    # permissions for the record it then could not read.
+    # A write action named on a shape that does not serve it. Without a guard
+    # each would reach `do_handle_params/4` with no clause, except the last,
+    # which would match the update clause with a nil id and blame the visitor's
+    # permissions.
     test "an action the shape does not serve is not found either", %{conn: conn, admin: admin} do
       product = product(name: "Four-season tent", actor: admin)
 
@@ -711,8 +692,8 @@ defmodule ExampleWeb.HostileParamsTest do
   # `quick_view/3`'s `:only` and `:except` choose the routes a base path is
   # served at, and the query is not a way around them.
   describe "a URL reaching past the routes served" do
-    # The finding: `/price_changes` is routed `except: [:create]`, and the
-    # list's own URL used to open a create form for `?action=create`.
+    # `/price_changes` is routed `except: [:create]`, so the list's own URL must
+    # not open a create form for `?action=create`.
     test "a create named in the query needs the create route", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/price_changes?action=create")
 
@@ -762,19 +743,17 @@ defmodule ExampleWeb.HostileParamsTest do
     end
   end
 
-  # Reaches `path` the way a link inside the page does, and hands back a view
-  # whose remaining navigation is the page's own answer: `render_patch/2`
-  # announces the navigation the test asked for, which is not the page saying
-  # anything.
+  # Goes to `path` as a link inside the page does. `render_patch/2` announces
+  # the navigation the test asked for, so any navigation left on the returned
+  # view is the page's own.
   defp navigate(view, path) do
     render_patch(view, path)
     assert_patch(view, path)
     view
   end
 
-  # Decodes perfectly well; names a field `Example.Catalog.Product` does not
-  # have. Written out rather than built through `CustomFilter`, because what is
-  # under test is a URL nobody's controls wrote.
+  # Decodes fine, but names a field `Example.Catalog.Product` does not have.
+  # Written out by hand, because the test is about a URL no control wrote.
   defp refused_filter do
     encode_filter(%{"operator" => "equals", "field_name" => "no_such_field", "value" => "x"})
   end

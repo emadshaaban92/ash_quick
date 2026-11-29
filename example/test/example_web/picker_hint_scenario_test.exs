@@ -47,9 +47,9 @@ defmodule ExampleWeb.PickerHintScenarioTest do
     [created] = Product |> Ash.Query.filter(sku == ^sku) |> Ash.read!(authorize?: false)
     assert created.brand_id == second.id
 
-    # Closed, the update form's Brand reads which of the two it is, and open
-    # it offers that brand with its hint — from the record's own load rather
-    # than the option read.
+    # Closed, the update form's Brand shows which of the two it is. Open, it
+    # offers that brand with its hint, from the record's own load and not the
+    # option read.
     session = conn |> visit(~p"/products/#{created.id}/update")
 
     assert_has(session, "#form_brand_id-picker [data-part=selection] span",
@@ -144,10 +144,9 @@ defmodule ExampleWeb.PickerHintScenarioTest do
     end
   end
 
-  # The option read loads every option's hint, so it runs when the dropdown
-  # opens, and a keystroke elsewhere in the form never repeats it. Shelves
-  # are read by this module alone, so counting their reads counts this
-  # form's.
+  # The option read loads every option's hint. It runs when the picker opens,
+  # not on a keystroke elsewhere in the form. Only this module reads shelves, so
+  # counting their reads counts this form's.
   test "the options are read when the dropdown opens, not on every keystroke", ctx do
     %{conn: conn, admin: admin} = ctx
     conn = log_in(conn, admin)

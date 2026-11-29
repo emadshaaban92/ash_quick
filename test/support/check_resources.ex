@@ -439,9 +439,8 @@ defmodule AshQuick.Test.Check.Router do
     # Right, except that `:rename` has nowhere to patch to.
     quick_view("/widgets", AshQuick.Test.Check.WidgetLive.Quick, only: [:index, :show])
 
-    # A QuickView carrying a base path it is not served under, which only a
-    # hand-written metadata can produce — `quick_view/3` takes the scope prefix
-    # into account.
+    # A QuickView with a base path it is not served under. Only hand-written
+    # metadata can produce this: `quick_view/3` accounts for the scope prefix.
     live("/elsewhere", AshQuick.Test.Check.WidgetLive.Quick, nil,
       metadata: %{ash_quick: %{base_path: "/widgets"}}
     )

@@ -12,11 +12,8 @@ defmodule ExampleWeb.HostConformanceTest do
   """
   use ExUnit.Case, async: true
 
-  # What `ExampleWeb.RouterTest` used to assert by hand, and every resource-level
-  # convention beside it. The whole point of the task is that a host gets these
-  # without writing them, so this app gets them the same way an adopter does —
-  # and `skipped` being empty is what says every check really ran, rather than
-  # passing for want of anything to compare against.
+  # A host gets these checks without writing them, and so does this app. An
+  # empty `skipped` shows that every check really ran.
   test "the application diverges from none of AshQuick's conventions" do
     report = AshQuick.Check.run(otp_app: :example)
 
@@ -46,9 +43,8 @@ defmodule ExampleWeb.HostConformanceTest do
   test "the storage seam is this application's, not the library's default" do
     assert AshQuick.Config.storage() == Example.Uploads.ObjectStore
 
-    # And it is really reached, rather than the config merely naming it: the
-    # URL is built against the host's bucket, which is deliberately not the one
-    # `AshQuick.Storage.S3` would fall back to.
+    # And the store is really used: the URL is built for the host's bucket,
+    # which is not the one `AshQuick.Storage.S3` falls back to.
     refute Example.Uploads.ObjectStore.bucket() == AshQuick.Config.s3_bucket()
 
     value = %AshQuick.AshTypes.Attachment.Value{key: "public/products/x.jpg"}
@@ -59,10 +55,10 @@ defmodule ExampleWeb.HostConformanceTest do
   end
 
   test "export is on, and print is on only through the test build's renderer" do
-    # `chromic_pdf` is deliberately not a dependency — see `mix.exs` — so the
-    # test build's prints (`Example.Test.Printable`) compile because
-    # `config/test.exs` names a renderer. `AshQuick.PrintVerifierTest` pins
-    # that without one they would not.
+    # `chromic_pdf` is not a dependency on purpose (see `mix.exs`). The test
+    # build's prints (`Example.Test.Printable`) compile because
+    # `config/test.exs` names a renderer. `AshQuick.PrintVerifierTest` shows
+    # they would not without one.
     assert AshQuick.Config.export_formats() == [:xlsx, :csv]
     refute Code.ensure_loaded?(ChromicPDF)
     assert AshQuick.Config.print_enabled?()

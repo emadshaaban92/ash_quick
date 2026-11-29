@@ -378,9 +378,9 @@ defmodule AshQuick.LiveView.CustomFilterTest do
     end
 
     # A link can carry any JSON, and Ash's filter input reads a name where an
-    # operator goes as an operator, a field or a relationship: `brand` with
-    # `name` as its operator and a map as its value once read as
-    # `%{"brand" => %{"name" => %{"contains" => "x"}}}`.
+    # operator goes as an operator, a field or a relationship. `brand` with
+    # `name` as its operator and a map as its value would read as `%{"brand" =>
+    # %{"name" => %{"contains" => "x"}}}`.
     test "a row is read only by an operator the form offers, with one value or a list" do
       for {operator, value} <- [
             {"name", %{"contains" => "x"}},
@@ -400,15 +400,14 @@ defmodule AshQuick.LiveView.CustomFilterTest do
                %{"name" => %{"equals" => "x"}}
     end
 
-    # The allow-list repeats what `FilterForm` offers: an operator the form
-    # gained and the list did not would apply, write its URL, and be dropped
-    # from it on the next read. One the list holds and the form never offers
-    # is one a link reaches and the form cannot show. A `Money` is offered
-    # equality and comparisons, as a number is; the package has no AshMoney
-    # to build one with.
+    # The allow-list must match what `FilterForm` offers. An operator only the
+    # form has would be applied, written to the URL and dropped on the next
+    # read. An operator only the list has could be reached by a link but not
+    # shown by the form. A `Money` gets equality and comparisons, like a number.
+    # The package has no AshMoney to build one with.
     #
-    # A map, offered on Postgres only, is asked at a key path, so its rows are
-    # read holding one.
+    # A map, offered on Postgres only, is asked at a key path, so its rows hold
+    # one.
     test "reads every operator the form offers, and only those" do
       enum = %{type: Ash.Type.Atom, constraints: [one_of: [:a, :b]]}
       enums = %{type: {:array, Ash.Type.Atom}, constraints: [items: [one_of: [:a, :b]]]}
@@ -573,9 +572,9 @@ defmodule AshQuick.LiveView.CustomFilterTest do
                |> Map.get(:children)
     end
 
-    # A link writes no `path` or `children` a node does not hold, so a row on
-    # any other field is as short as it can be; reading it back, each is
-    # `nil` again.
+    # A link writes no `path` or `children` that a node does not hold, so a row
+    # on any other field is as short as possible. Read back, each is `nil`
+    # again.
     test "writes no empty path or children into the URL" do
       filter = group([%CustomFilter{row("code") | operator: "equals", value: "x"}])
 

@@ -35,8 +35,8 @@ defmodule AshQuick.LabelsTest do
     assert Labels.name(:destroy) == "Delete"
   end
 
-  # A `label:` option is stored unchecked, so markup that rendered before
-  # labels were translated still renders rather than taking the LiveView down.
+  # A `label:` option is stored unchecked, so a label that is not a string must
+  # still render, not take the LiveView down.
   test "anything but a string is drawn as it is" do
     assigns = %{}
     markup = ~H"<b>Price</b>"
