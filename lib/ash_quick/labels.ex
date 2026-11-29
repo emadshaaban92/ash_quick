@@ -75,9 +75,8 @@ defmodule AshQuick.Labels do
     end
   end
 
-  # Straight to the host's backend: AshQuick's own would only miss and forward.
-  # A label is text, not a message with bindings, so a `%{` in it (or in its
-  # translation) is drawn as written rather than raising.
+  # Asks the host's backend directly. A label is plain text, so a `%{` in it is
+  # drawn as written.
   defp lookup(backend, locale, context, label) do
     msgctxt = if context, do: msgctxt(backend, locale, context, label)
 
@@ -92,9 +91,8 @@ defmodule AshQuick.Labels do
     end
   end
 
-  # The entry to ask for: the contexted one when it is translated, the
-  # context-free one when only that is, and the contexted one when neither is,
-  # so the missing-translation hook names the variant that was wanted.
+  # Which entry to ask for: the one with context when it is translated, the one
+  # without when only that is, and the one with context when neither is.
   defp msgctxt(backend, locale, context, label) do
     case Catalogue.translated(backend, locale) do
       :unknown ->
@@ -189,8 +187,8 @@ defmodule AshQuick.Labels do
   end
 
   @doc false
-  # The English help text of `field` on `resource`'s `action` form, before
-  # translating: the msgid, or nil.
+  # The English help text of `field` on `resource`'s `action` form, or nil. This
+  # is the msgid.
   def english_help(field, resource, action \\ nil) do
     declared = declared_help(resource)
     names = Enum.map(help_fields(field, resource), & &1.name)
@@ -203,8 +201,8 @@ defmodule AshQuick.Labels do
   defp action_name(%{name: name}), do: name
   defp action_name(name) when is_atom(name), do: name
 
-  # A relationship is drawn in place of the attribute it sets, so either
-  # one's help is the input's.
+  # A relationship is drawn in place of its source attribute, so help for either
+  # one applies.
   defp help_fields(%Ash.Resource.Relationships.BelongsTo{} = relationship, resource) do
     attribute =
       Ash.Resource.Info.resource?(resource) &&
@@ -225,7 +223,7 @@ defmodule AshQuick.Labels do
   end
 
   @doc false
-  # The English label of `name` on `resource`, before translating: the msgid.
+  # The English label of `name` on `resource`. This is the msgid.
   def english(name, resource \\ nil) do
     declared(resource, name) || Utils.humanize(name)
   end

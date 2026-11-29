@@ -67,21 +67,15 @@ defmodule AshQuick.LiveView.DetailsUtils do
   end
 
   @doc false
-  # What the details header's actor halves need loaded. The record carries a
-  # foreign key and the header renders a name, so the relationships have to come
-  # with it — nested down to the actor's label and hint, because this load is
-  # strict and an unlisted field on the actor would come back `NotLoaded`.
+  # What the details header needs loaded for the actors: the relationships, down
+  # to the actor's label and hint.
   #
-  # Built from what the resource declared rather than from the two names: a
-  # resource without `updated_by` has no such relationship, and naming it would
-  # fail the whole read rather than drop half a header.
+  # Built from what the resource declared, because loading a relationship it
+  # does not have would fail the read.
   #
-  # This is deliberately the details query and not a global preparation on the
-  # read action. The actor resource carries these fields itself, so a
-  # preparation loading them would recurse through it; and every other read in
-  # the app — lists, exports, relationship loads, the API — would pay for two
-  # joins and the actor resource's read policies to render a header nobody is
-  # looking at.
+  # Loaded here and not in a global preparation: the actor resource has these
+  # fields itself, so a preparation would recurse, and every other read would
+  # pay for the joins.
   def actor_load(resource, tenant \\ nil) do
     case AshQuick.Config.actor_resource() do
       nil ->
@@ -96,10 +90,9 @@ defmodule AshQuick.LiveView.DetailsUtils do
   end
 
   @doc false
-  # The display hint of each record a details or list field names — see
-  # `QuickField.names_record?/2` — since the page links that record and the
-  # hint is the link's tooltip. Merged into the field's own load rather than
-  # strict, so it adds the hint without narrowing what the field selected.
+  # The display hint of each record a field names (see
+  # `QuickField.names_record?/2`). The page links that record and shows the hint
+  # as a tooltip.
   def related_hint_load(resource, fields, tenant \\ nil) do
     for {chain, destination} <- linked_records(resource, fields),
         hint <- Utils.hint_fields(destination, tenant),
@@ -108,19 +101,15 @@ defmodule AshQuick.LiveView.DetailsUtils do
   end
 
   @doc false
-  # Every record the details or list `fields` name, as the relationships
-  # reaching it and its resource.
+  # Every record the `fields` name, as the relationship chain and its resource.
   def linked_records(resource, fields) do
     fields
     |> Enum.flat_map(&QuickField.named_records(resource, &1.path))
     |> Enum.uniq()
   end
 
-  # The details `keep_live(:record)` (and its refetch on a PubSub notification)
-  # can outlive a patch to a create/update form, where `ash_action` is no longer
-  # a read. Refetch with the current action only when it is a read; otherwise use
-  # the configured details read action, so a stale refetch can never be built
-  # against a non-read action.
+  # A refetch can happen after a patch to a form, when `ash_action` is no longer
+  # a read. Then the configured details read action is used.
   defp read_action_name(socket, options) do
     case socket.assigns.ash_action do
       %Actions.Read{name: name} -> name
@@ -150,7 +139,7 @@ defmodule AshQuick.LiveView.DetailsUtils do
 
   defp handle_details_info(_, socket, _options), do: {:cont, socket}
 
-  # Every event the details page handles; see `ListUtils.events/0`.
+  # See `ListUtils.events/0`.
   @events ~w(row_action_click)
 
   @doc false
@@ -173,14 +162,10 @@ defmodule AshQuick.LiveView.DetailsUtils do
 
   defp handle_details_events(_, _, socket, _options), do: {:cont, socket}
 
-  # Every action opens at its own URL, over this page, and runs from there: a
-  # form for one that takes input, a confirmation for one that does not. What
-  # may open and run it is the modal's to decide, as it is for a typed URL.
+  # Every action opens at its own URL over this page.
   #
-  # `load_record!/3` reads through the actor's scope, so an unreadable (or
-  # absent) record leaves `record: nil` and the page shows the 404 panel. The
-  # control is never drawn there, but the event can still be pushed by hand —
-  # refuse it rather than open an action on a record nobody here can see.
+  # With `record: nil` the page shows the 404 panel. The event can still be sent
+  # by hand, so it is refused then.
   defp row_action(id, action, %{assigns: %{record: %{id: id}}} = socket, _options) do
     params = socket.assigns.params |> URLParams.to_action_params(action.name, id: id)
     push_patch(socket, to: URLParams.full_path(socket.assigns.base_path, params))

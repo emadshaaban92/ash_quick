@@ -61,15 +61,12 @@ if Code.ensure_loaded?(Igniter) do
 
     alias Sourceror.Zipper
 
-    # The columns AshQuick generates rather than the ones the resource is about.
-    # `:id` addresses the row and is already the link; `:version` is the
-    # optimistic lock; the bookkeeping four are on the details page by way of
-    # its own header.
+    # Columns AshQuick generates. `:id` is already the row's link, `:version` is
+    # the optimistic lock, and the bookkeeping fields are in the details page's
+    # header.
     @generated [:id, :version]
 
-    # Enough to recognise a record by, and few enough that the list is readable
-    # on the first load. The rest is a decision, and a decision left in a
-    # generated file is one nobody makes.
+    # Enough columns to recognise a record, few enough to read.
     @list_limit 8
 
     @impl Igniter.Mix.Task
@@ -92,10 +89,8 @@ if Code.ensure_loaded?(Igniter) do
       end
     end
 
-    # The field list is read off the compiled resource, so the resource has to
-    # be one: a name that resolves to nothing, or to a module that never took
-    # the extension, is reported as itself rather than as a page that renders
-    # a label of `nil`.
+    # The fields are read from the compiled resource. A name that is no module,
+    # or a module without the extension, is reported.
     defp validate(resource, options) do
       cond do
         options[:file] && Path.extname(options[:file]) != ".ex" ->
@@ -168,8 +163,8 @@ if Code.ensure_loaded?(Igniter) do
       list = fields(resource)
       details = list ++ (AshQuick.Info.timestamp_fields(resource) -- list)
 
-      # An issue rather than a warning: the route and the grant would otherwise
-      # be written for a module that never was.
+      # An issue, not a warning: the route and the grant must not be written for
+      # a module that was not created.
       if Igniter.exists?(igniter, file) do
         Igniter.add_issue(igniter, """
         #{file} already exists, so #{inspect(module)} cannot be written there. \
@@ -195,8 +190,8 @@ if Code.ensure_loaded?(Igniter) do
       end
     end
 
-    # Igniter moves a file it created to the place its module's name maps to
-    # when it writes, which would undo the choice of where it goes.
+    # Igniter moves a file it created to the path its module name maps to. This
+    # keeps it where it was put.
     defp keep_in_place(igniter, file) do
       kept = [file | Igniter.Project.IgniterConfig.get(igniter, :dont_move_files)]
       config = Keyword.put(igniter.assigns[:igniter_exs] || [], :dont_move_files, kept)
@@ -204,11 +199,9 @@ if Code.ensure_loaded?(Igniter) do
     end
 
     # Where the file goes. A custom `action_<name>.html.heex` applies to every
-    # QuickView in its directory, so this decides which templates the view
-    # picks up as well as where a reader finds it: the QuickViews the router
-    # already serves are where the host keeps them, and the new one is laid out
-    # the way they are. Igniter's location for the module's name is for an
-    # application with none yet.
+    # QuickView in its directory, so the directory matters. The new view follows
+    # the layout of the QuickViews the router already serves. Igniter's own
+    # location is used when there are none.
     defp location(igniter, module, resource, router, path) do
       case igniter.args.options[:file] do
         nil ->
@@ -234,15 +227,13 @@ if Code.ensure_loaded?(Igniter) do
       end
     end
 
-    # Igniter keeps its sources by their path relative to the project, and
-    # `dont_move_files` compares paths as strings: `./lib/x.ex` and the
-    # absolute spelling of it would otherwise be moved back.
+    # Igniter keys its sources by path relative to the project, and
+    # `dont_move_files` compares paths as strings.
     defp normalise(file), do: file |> Path.expand() |> Path.relative_to_cwd()
 
-    # The layout most of the routed QuickViews share, as a path with the plural
-    # and the singular of each view's resource taken out. A view whose source is
-    # not in the project, such as one a dependency ships, says nothing about
-    # where this project keeps its own, and neither does one only a test routes.
+    # The layout most routed QuickViews share: a path with each view's plural
+    # and singular replaced by markers. A view whose source is not in the
+    # project, or that only a test routes, is not counted.
     defp routed_layout(igniter, nil), do: {igniter, nil}
 
     defp routed_layout(igniter, router) do
@@ -275,8 +266,8 @@ if Code.ensure_loaded?(Igniter) do
       route_plural = plural(route)
       singular = view_singular(zipper) || Igniter.Inflex.singularize(route_plural)
 
-      # A view routed at its scope's own path has no last segment to offer, and
-      # one whose resource is not written out there has nothing to read at all.
+      # A view routed at its scope's own path has no last segment, and one whose
+      # resource is not written out has nothing to read.
       unless "test" in Path.split(file) or singular == "" do
         plurals =
           [Igniter.Inflex.pluralize(singular), route_plural]
@@ -314,7 +305,7 @@ if Code.ensure_loaded?(Igniter) do
     defp quick_view_node?({:quick_view, _meta, args}) when length(args) in [2, 3], do: true
     defp quick_view_node?(_node), do: false
 
-    # The view's own `use` line names its resource; the module's name may not.
+    # The view's `use` line names its resource. The module's name may not.
     defp view_singular(zipper) do
       {_tree, resource} =
         zipper
@@ -342,14 +333,13 @@ if Code.ensure_loaded?(Igniter) do
       end)
     end
 
-    # Only the directory and the file name are read: those are what the layout
-    # is made of, and a token matched in the application's own name above them
-    # would be a coincidence. A file name that varies under a directory that
-    # does not is a directory the views share, and the new one is given its own.
+    # Only the directory and the file name are read. A file name that varies
+    # under a directory that does not means the views share that directory, and
+    # the new one gets its own.
     #
-    # A directory is read for the plural first and a file name for the
-    # singular first, so a resource whose two are one word gives
-    # `widgets/widget_quick.ex` rather than `widgets/widgets_quick.ex`.
+    # A directory is checked for the plural first and a file name for the
+    # singular first. A resource whose two are one word then gives
+    # `widgets/widget_quick.ex`, not `widgets/widgets_quick.ex`.
     defp layout(file, plurals, singular) do
       case file |> Path.split() |> Enum.split(-2) do
         {parents, [directory, name]} ->
@@ -367,8 +357,8 @@ if Code.ensure_loaded?(Igniter) do
       end
     end
 
-    # The resource's own plural before the route's, which may be named for
-    # something else: `/entries` for a `LedgerEntry` kept in `ledger_entries/`.
+    # The resource's own plural before the route's, which may differ: `/entries`
+    # for a `LedgerEntry` kept in `ledger_entries/`.
     defp tokenize_plural(segment, plurals) do
       Enum.reduce(plurals, segment, &String.replace(&2, token(&1), "\0plural"))
     end
@@ -465,10 +455,9 @@ if Code.ensure_loaded?(Igniter) do
       end)
     end
 
-    # `:only` and `:except` name route shapes rather than resource actions, and
-    # the one worth deciding here is `/create`: the list page reads the routes
-    # back to decide whether to render a New button, so a resource nothing can
-    # create is kept out of the flow by the router rather than by a policy.
+    # `:only` and `:except` name route shapes, not resource actions. The list
+    # page reads the routes to decide whether to show a New button, so a
+    # resource without a create action gets no `/create` route.
     defp route_line(path, name, resource) do
       case Ash.Resource.Info.action(resource, :create) do
         %{type: :create} -> ~s|quick_view "#{path}", #{name}|
@@ -476,9 +465,8 @@ if Code.ensure_loaded?(Igniter) do
       end
     end
 
-    # The path as well as the module, because a `scope` alias means the same
-    # view is spelled two ways: a router already serving this path is already
-    # serving this view, however it named it.
+    # The path is checked as well as the module, because a `scope` alias lets
+    # the same view be written two ways.
     defp routed?(zipper, path, module) do
       match?(
         {:ok, _zipper},
@@ -490,14 +478,12 @@ if Code.ensure_loaded?(Igniter) do
       )
     end
 
-    # Next to the QuickViews already routed, which is where a reader looks for
-    # them. Failing that, inside the live_session running AshQuick's mount —
-    # the one place a QuickView can serve from, since that stage is what
-    # resolves the tab's impersonation and address.
+    # Next to the QuickViews already routed. Failing that, inside the
+    # live_session that runs AshQuick's mount, the only place a QuickView can be
+    # served from.
     #
-    # A candidate is only usable if the view's name can be written there: a
-    # scope prefixes every module inside it, and Phoenix has no escape from
-    # that short of `alias: false`.
+    # A place is usable only if the view's name can be written there: a scope
+    # prefixes every module inside it.
     defp placement(zipper, module) do
       [after_last_quick_view(zipper), in_live_session(zipper)]
       |> Enum.reject(&is_nil/1)
@@ -516,8 +502,8 @@ if Code.ensure_loaded?(Igniter) do
       end
     end
 
-    # The gated session first: a sign-in page's session runs the mount too,
-    # and a QuickView routed there would be served to anyone.
+    # The gated session first. A sign-in page's session runs the mount too, and
+    # a QuickView routed there would be served to anyone.
     defp in_live_session(zipper) do
       gated? = &AshQuick.Igniter.LiveSessions.runs?(&1, AshQuick.LiveView.RouteGate)
 
@@ -547,10 +533,9 @@ if Code.ensure_loaded?(Igniter) do
       end)
     end
 
-    # `scope "/", MyAppWeb` prefixes every module written inside it, so a route
-    # declared there with the full name resolves to `MyAppWeb.MyAppWeb....` — a
-    # module that does not exist. The line is written the way the lines around
-    # it are, and `nil` says this view cannot be written here at all.
+    # `scope "/", MyAppWeb` prefixes every module inside it, so the full name
+    # there would resolve to `MyAppWeb.MyAppWeb....`. The name is written
+    # relative to the scope, and `nil` means the view cannot be written here.
     defp relative(module, []), do: inspect(module)
 
     defp relative(module, prefix) do
@@ -562,8 +547,8 @@ if Code.ensure_loaded?(Igniter) do
 
     defp scope_alias(zipper), do: scope_alias(zipper, [])
 
-    # Stepping out of each scope before looking for the next: `move_upwards/2`
-    # answers with the node it was handed when that node already matches.
+    # Steps out of each scope before looking for the next: `move_upwards/2`
+    # returns the node it was given when that node already matches.
     defp scope_alias(zipper, prefix) do
       case Igniter.Code.Common.move_upwards(zipper, &aliased_scope?/1) do
         {:ok, scope} -> enclosing_alias(scope, alias_parts(scope) ++ prefix)
@@ -595,16 +580,14 @@ if Code.ensure_loaded?(Igniter) do
       Igniter.Code.Function.function_call?(zipper, :quick_view, [2, 3])
     end
 
-    # AshAuthentication's own live session is one too: it hands its stages to
-    # Phoenix's, behind the one that puts the signed-in user on the socket. The
-    # mount is matched however the router spells it, an alias included.
+    # AshAuthentication's own live session counts too. The mount is matched
+    # however the router writes it, an alias included.
     defp ash_quick_live_session?(zipper) do
       AshQuick.Igniter.LiveSessions.runs?(zipper, AshQuick.LiveView.Mount)
     end
 
-    # The route is served either way; what this decides is whether anyone may
-    # navigate to it. A granted route missing here is a page that 403s with
-    # nothing to say why, so the grant is written at the same time as the route.
+    # The route is served either way. The grant decides who may open it, so it
+    # is written together with the route.
     defp grant_route(igniter, path, roles) do
       access_control = Module.concat(Igniter.Libs.Phoenix.web_module(igniter), AccessControl)
 
@@ -627,9 +610,8 @@ if Code.ensure_loaded?(Igniter) do
       end)
     end
 
-    # Per role, into the clause that answers for that role alone. A clause whose
-    # list is built rather than written cannot be appended to without changing
-    # what it means, so the role is reported instead.
+    # Added per role, to the clause for that role alone. A clause whose list is
+    # built by code cannot be appended to safely, so the role is reported.
     defp grant_in(igniter, access_control, path, roles) do
       with {:ok, {igniter, _source, zipper}} <-
              Igniter.Project.Module.find_module(igniter, access_control) do
@@ -655,11 +637,10 @@ if Code.ensure_loaded?(Igniter) do
       zipper
     end
 
-    # The function whose clauses are the roles' lists: the one `routes_for/1`
-    # hands the role to, which is a one-argument function the module defines
-    # by clauses on a literal atom; `routes_for_role/1` when nothing says
-    # otherwise. Only its clauses are read, so a `label(:admin)` or a
-    # `landing_for_role(:admin)` that happens to return a path is left alone.
+    # The function whose clauses hold the roles' lists: the one-argument
+    # function `routes_for/1` passes the role to, defined by clauses on a
+    # literal atom (`routes_for_role/1` by default). Only its clauses are read,
+    # so a `label(:admin)` that returns a path is left alone.
     defp role_function(zipper) do
       tree = Zipper.node(zipper)
       clauses = role_clauses(tree)
@@ -765,7 +746,7 @@ if Code.ensure_loaded?(Igniter) do
       end
     end
 
-    # A word list written one route to a line keeps that shape; any other gets
+    # A word list written one route per line keeps that shape. Any other gets
     # the route after its last word.
     defp append_word(words, path) do
       body = String.trim_trailing(words)
@@ -834,7 +815,7 @@ if Code.ensure_loaded?(Igniter) do
     end
 
     # The resource's own plural name, so the path, the sidebar label and the
-    # resource agree without any of them being restated.
+    # resource agree.
     defp path(resource, options) do
       case options[:path] do
         nil -> "/#{Ash.Resource.Info.plural_name(resource) || inflected(resource)}"

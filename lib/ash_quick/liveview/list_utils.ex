@@ -1,10 +1,8 @@
 defmodule AshQuick.LiveView.ListUtils do
   @moduledoc false
-  # The list page's lifecycle: its params, its events and messages, row
-  # selection and the row actions menu. The read, live rows, the filter
-  # guard, export, bulk actions and the cell filter menu are in `ListRead`,
-  # `ListRows`, `ListFilterGuard`, `ListExport`, `ListBulk` and
-  # `CellFilterMenu`.
+  # The list page: its params, events and messages, row selection and the row
+  # actions menu. See also `ListRead`, `ListRows`, `ListFilterGuard`,
+  # `ListExport`, `ListBulk` and `CellFilterMenu`.
   import Phoenix.LiveView
   import Phoenix.Component, only: [assign: 2, assign: 3, assign_new: 3]
 
@@ -40,8 +38,7 @@ defmodule AshQuick.LiveView.ListUtils do
 
     socket
     |> assign(:params, params)
-    # The records the filter's chips name, read with the list rather than as
-    # the chips render.
+    # The records the filter's chips name.
     |> assign(
       :filter_records,
       FilterRecords.held_by_field(options.resource, params, socket.assigns[:scope])
@@ -49,8 +46,7 @@ defmodule AshQuick.LiveView.ListUtils do
     |> assign(ListRows.fresh_screen(page))
     |> assign(:selected_rows, %{})
     |> assign(:export_data, ListExport.running_export(socket))
-    # Kept across patches: an export a patch interrupted still finishes, and
-    # its modal comes back, so a failed one still needs its format to retry.
+    # Kept across patches, so a failed export can still be retried.
     |> assign_new(:export_format, fn -> nil end)
     |> assign(:row_actions, nil)
     |> assign(:cell_menu, nil)
@@ -83,10 +79,8 @@ defmodule AshQuick.LiveView.ListUtils do
     )
   end
 
-  # A filter the list was too slow to read with is held for the form, which
-  # opens holding it, through the patch that takes it out of the URL, and
-  # for as long as the form stays open with no other filter. See
-  # `ListRead.initial_read/3`.
+  # A filter that timed out is kept for the form while the form stays open with
+  # no other filter. See `ListRead.initial_read/3`.
   defp forget_held_filter(socket, %URLParams{show_custom_filter: true, custom_filter: nil}),
     do: assign_new(socket, :held_filter, fn -> nil end)
 
@@ -102,10 +96,9 @@ defmodule AshQuick.LiveView.ListUtils do
     socket |> assign(page_title: title)
   end
 
-  # Every event the list handles. A name outside it is the host's, and goes on
-  # to the QuickView module; the clause below makes this the only way in, so a
-  # handler added without its name here is never reached. `FormUtils` reads it
-  # to keep these events off a list drawn under the action modal.
+  # Every event the list handles. Any other name is the host's and goes to the
+  # QuickView module. `FormUtils` uses the list to drop these events under the
+  # action modal.
   @events ~w(search page_size new_click export close-export-modal bulk_action bulk_validate
              bulk_save bulk_close row_actions_open row_action_click toggle-filter
              table-form-change reload_list cell_filter_open cell_filter remove_filter_chip
@@ -114,8 +107,7 @@ defmodule AshQuick.LiveView.ListUtils do
   @doc false
   def events, do: @events
 
-  # The export, bulk action and cell filter menu events are handled with the
-  # rest of each, in `ListExport`, `ListBulk` and `CellFilterMenu`.
+  # Handled in `ListExport`, `ListBulk` and `CellFilterMenu`.
   @export_events ~w(export close-export-modal)
   @bulk_events ~w(bulk_action bulk_validate bulk_save bulk_close)
   @cell_filter_events ~w(cell_filter_open cell_filter)
@@ -146,15 +138,13 @@ defmodule AshQuick.LiveView.ListUtils do
     {:halt, push_patch(socket, to: URLParams.full_path(socket.assigns.path, params))}
   end
 
-  # The bar's Reload: the list read afresh from its URL, placeholders and all
-  # dropped, the records it announced in their places.
+  # The bar's Reload: reads the list fresh from its URL.
   defp handle_list_events("reload_list", _, socket, _) do
     {:halt,
      push_patch(socket, to: URLParams.full_path(socket.assigns.path, socket.assigns.params))}
   end
 
-  # A chip's ✕: the node it names dropped from the filter the page holds.
-  # A node the filter no longer has, as a stale page can name, drops
+  # A chip's ✕ removes its node from the filter. An unknown node removes
   # nothing.
   defp handle_list_events("remove_filter_chip", %{"node" => uuid}, socket, _)
        when is_binary(uuid) do
@@ -187,8 +177,7 @@ defmodule AshQuick.LiveView.ListUtils do
     {:halt, push_patch(socket, to: URLParams.full_path(socket.assigns.path, params))}
   end
 
-  # Resolved on open rather than on render — see `ListView.record_actions/1`. Only
-  # the one open row is kept.
+  # Resolved on open, not on render. See `ListView.record_actions/1`.
   defp handle_list_events("row_actions_open", %{"id" => id}, socket, options) do
     {:halt, assign_row_actions(socket, id, options)}
   end
@@ -241,21 +230,16 @@ defmodule AshQuick.LiveView.ListUtils do
     for {id, "on"} <- socket.assigns.selected_rows, id != "all", do: id
   end
 
-  # Only rows the list is showing, read through the actor's scope: a selected id
-  # that is not among them is one the actor cannot read, or one that has left
-  # the list since it was ticked.
+  # Only rows the list is showing.
   def selected_records(socket) do
     selected = selected_ids(socket)
     Enum.filter(socket.assigns.data.results, &(&1.id in selected))
   end
 
-  # Every action opens at its own URL, over this list, and runs from there: a
-  # form for one that takes input, a confirmation for one that does not. What
-  # may open and run it is the modal's to decide, as it is for a typed URL.
+  # Every action opens at its own URL over this list.
   #
-  # The list is read through the actor's scope, so an id that is not in it is
-  # one the actor may not read (or that does not exist) — no row was drawn for
-  # it. A hand-pushed event still names it: refuse rather than open it.
+  # An id that is not on the list is refused, because the event can be sent by
+  # hand.
   defp row_action(id, action, socket, _options) do
     if Enum.any?(socket.assigns.data.results, &(&1.id == id)) do
       params = socket.assigns.params |> URLParams.to_action_params(action.name, id: id)
@@ -270,8 +254,8 @@ defmodule AshQuick.LiveView.ListUtils do
          socket,
          options
        ) do
-    # Only a topic this list still holds: one let go of may still be in the
-    # mailbox, and noting it would leave a refetch owed that never runs.
+    # Only for a topic this list still listens on. A late message for a dropped
+    # topic would leave a refetch that never runs.
     subscribed? =
       case get_in(socket.assigns, [:ash_live_config, :data, :subscribed_topics]) do
         nil -> true
@@ -284,12 +268,9 @@ defmodule AshQuick.LiveView.ListUtils do
     end
   end
 
-  # A refetch `keep_live` deferred inside `:refetch_window` can arrive after a
-  # patch to an action form, which runs no `keep_live` of its own and leaves
-  # this hook in place. The list's callback reads through `ash_action`, which a
-  # form has made a create, update or destroy, so it is dropped there: closing
-  # the modal reads the list afresh, and refetching under it would also listen
-  # again on the rows `Liveness.unsubscribe_all/2` let go of.
+  # A delayed refetch can arrive after a patch to an action form. The list's
+  # callback needs a read action, so the refetch is dropped. Closing the modal
+  # reads the list again.
   defp handle_list_info({:refetch, :data, _refetch_info}, socket, _)
        when not is_struct(socket.assigns.ash_action, Actions.Read),
        do: {:halt, socket}
@@ -298,8 +279,7 @@ defmodule AshQuick.LiveView.ListUtils do
     {:halt, AshPhoenix.LiveView.handle_live(socket, :refetch, :data, refetch_info)}
   end
 
-  # Apply with no row holding a value: the list without a filter, the form
-  # closed, as Apply closes it.
+  # Apply with no values: no filter, and the form closes.
   defp handle_list_info({FilterForm, :none}, socket, _) do
     %URLParams{} = params = URLParams.change_custom_filter(socket.assigns.params, nil)
     params = %URLParams{params | show_custom_filter: false}
@@ -331,11 +311,8 @@ defmodule AshQuick.LiveView.ListUtils do
     assign(socket, :row_actions, %{id: id, actions: actions})
   end
 
-  # An action taken from the menu changes what the menu should offer next —
-  # deactivating a row replaces its Deactivate with Activate — and the row is
-  # still open in front of whoever took it. One row's worth of `Ash.can?` is
-  # what the whole list used to cost per render, so re-resolving the open one
-  # keeps it honest for free.
+  # An action changes what the open menu should offer next (Deactivate becomes
+  # Activate), so the open row's actions are resolved again.
   def refresh_row_actions(socket, options) do
     case socket.assigns.row_actions do
       %{id: id} -> assign_row_actions(socket, id, options)

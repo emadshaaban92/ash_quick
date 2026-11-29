@@ -20,10 +20,8 @@ defmodule Mix.Tasks.AshQuick.Check do
 
   alias AshQuick.Check
 
-  # The resources, the router and the nav are all read by introspection, so the
-  # application has to be compiled and its configuration loaded — but not
-  # started: nothing here opens a connection or a socket, and a check that
-  # needed a database would not run in the CI job it is meant for.
+  # The app must be compiled and configured, but not started: the check needs no
+  # database, so it can run in CI.
   @requirements ["app.config"]
 
   @impl Mix.Task

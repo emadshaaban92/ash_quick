@@ -1,12 +1,11 @@
 defmodule AshQuick.LiveView.Components.RecordOption do
   @moduledoc false
-  # How a relationship picker draws a record option: its name (`:label`), and
-  # its display hint (`:hint`) on a line of its own under it, so two records
-  # sharing a name can be told apart both in the open list and among the
-  # picked tags. The parts are marked so a test can read the name on its own.
+  # How a relationship picker draws a record option: its name (`:label`) and, on
+  # a line under it, its display hint (`:hint`), so two records with the same
+  # name can be told apart. The parts are marked so a test can read the name
+  # alone.
   #
-  # A hint is often one unbroken word (an email), so it wraps anywhere rather
-  # than overflowing a narrow column or squeezing the name beside it.
+  # A hint is often one long word (an email), so it wraps anywhere.
   use Phoenix.Component
 
   attr :option, :map, required: true

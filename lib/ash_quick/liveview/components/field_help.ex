@@ -1,9 +1,8 @@
 defmodule AshQuick.LiveView.Components.FieldHelp do
   @moduledoc false
-  # The help text under a form input (`AshQuick.Labels.help/3`), and the
-  # `aria-describedby` that has a screen reader read it, and the input's
-  # errors, with the input. Kept out of `AshQuick.Components`, which a host's
-  # QuickView imports whole.
+  # The help text under a form input (`AshQuick.Labels.help/3`) and the
+  # `aria-describedby` that points at it and at the input's errors. Kept out of
+  # `AshQuick.Components`, which a host's QuickView imports whole.
   use Phoenix.Component
 
   attr :id, :string, default: nil, doc: "the input's id; the help's is derived from it"
@@ -23,8 +22,7 @@ defmodule AshQuick.LiveView.Components.FieldHelp do
   def id(input_id), do: "#{input_id}-help"
 
   @doc false
-  # An input drawn with no id has nothing to point at: it is only marked
-  # invalid. The help is read before the errors, as it sits above them.
+  # An input without an id is only marked invalid. Help is read before errors.
   def describe_attrs(input_id, help, errors) do
     described_by =
       if input_id,

@@ -33,9 +33,8 @@ defmodule AshQuick.Nav.Info do
   def sections(scope, nav, router) do
     allowed = allowed_routes(scope, nav)
 
-    # Resolving is what costs — a label the declaration left out is humanized
-    # from the resource. A path is enough to know the scope cannot reach it, so
-    # the ones it cannot are dropped before any of them are resolved.
+    # Resolving labels costs, so entries the scope cannot reach are dropped
+    # first.
     entries =
       nav
       |> unresolved(router)
@@ -225,8 +224,7 @@ defmodule AshQuick.Nav.Info do
     for {path, ^resource} <- details_pages(router), do: path
   end
 
-  # Fixed for a compiled router, so worked out once per router and kept until
-  # it is recompiled; a header asking on every render pays for a lookup.
+  # Cached per compiled router.
   defp details_pages(nil), do: []
 
   defp details_pages(router) do
@@ -250,10 +248,9 @@ defmodule AshQuick.Nav.Info do
     end
   end
 
-  # One match against the router rather than a walk over its routes. Any id
-  # other than "create", which the create route takes, reaches the details
-  # route if there is one — and it has to be this QuickView's, not a page
-  # written by hand at the same path.
+  # One match against the router. Any id other than "create" reaches the details
+  # route. It must be this QuickView's route, not a hand-written page at the
+  # same path.
   defp serves_details?(router, base, resource) do
     case Phoenix.Router.route_info(router, "GET", base <> "/0", nil) do
       %{route: route, ash_quick: %{base_path: ^base}, phoenix_live_view: {view, _, _, _}} ->
@@ -284,8 +281,8 @@ defmodule AshQuick.Nav.Info do
     |> Enum.reject(&(&1.entries == []))
   end
 
-  # Every entry paired with the resource its label may be derived from, in the
-  # order they render: declared first, then the QuickViews nothing declared.
+  # Every entry with the resource its label can come from, in render order:
+  # declared first, then the QuickViews nothing declared.
   defp unresolved(nav, router) do
     discovered = discovered(router)
     resources = Map.new(discovered)
@@ -307,10 +304,8 @@ defmodule AshQuick.Nav.Info do
     }
   end
 
-  # A resource names itself better than its path does — but only when it has a
-  # plural name, and only when the path is one it is the subject of. A path
-  # serving a resource under another name (a profile page over a user) states
-  # its own label rather than inheriting one that is wrong.
+  # The resource's plural name is used only when the path's last segment matches
+  # the resource. A path that serves it under another name keeps its own label.
   defp derived_label(path, nil), do: path_label(path)
 
   defp derived_label(path, resource) do
@@ -327,9 +322,8 @@ defmodule AshQuick.Nav.Info do
     end
   end
 
-  # A route reached through a plain `live/3` has no options to read, and a
-  # module the router names may not be loaded yet in a lazily-loading
-  # environment.
+  # A route added with a plain `live/3` has no options, and the module may not
+  # be loaded yet.
   defp resource(route), do: route.metadata.phoenix_live_view |> elem(0) |> view_resource()
 
   defp view_resource(view) do

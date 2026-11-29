@@ -1,11 +1,10 @@
 defmodule AshQuick.LiveView.FormUtils do
   @moduledoc false
-  # An action form's life on the page: building it from the URL, the events it
-  # handles while open, the save and where the page goes after it. What it
-  # hands off lives beside it: `FormParams` shapes the params, `FormSaveErrors`
-  # words a refused save, `FormUploads` and `FormAttachments` carry its files,
-  # `AttachmentKeys` checks the keys a post names, and `AttachmentUpload`
-  # signs and names each upload.
+  # An action form on the page: building it from the URL, its events, the save
+  # and where the page goes next. Helpers: `FormParams` shapes the params,
+  # `FormSaveErrors` words a failed save, `FormUploads` and `FormAttachments`
+  # handle files, `AttachmentKeys` checks posted keys, and `AttachmentUpload`
+  # signs and names uploads.
   require Ash.Query
   require Logger
   import Phoenix.LiveView
@@ -79,11 +78,9 @@ defmodule AshQuick.LiveView.FormUtils do
 
   defp set_record!(socket, action_type, action_name, %URLParams{id: id}, options)
        when action_type in [:update, :destroy] do
-    # A relationship is named whole rather than by a field of it: a dropdown
-    # seeds its currently-selected option from this record rather than from its
-    # own query, and `load_fields/3` brings the destination's display label
-    # along with the relationship — otherwise the one option the user is
-    # actually looking at is the one rendered as a UUID.
+    # A relationship is loaded whole. A picker shows its selected option from
+    # this record, and `load_fields/3` loads the destination's display label
+    # with it.
     action_fields =
       Utils.action_fields(options.resource, action_name)
       |> Enum.map(&Utils.argument_to_relationship(&1, options.resource, action_name))
@@ -96,7 +93,7 @@ defmodule AshQuick.LiveView.FormUtils do
         %Ash.Resource.Relationships.ManyToMany{name: name} -> name
         _ -> []
       end)
-      # What the record is called, which a confirmation names it by.
+      # A confirmation names the record by its label.
       |> then(&[AshQuick.Info.display_label(options.resource) | &1])
 
     record =
@@ -112,10 +109,8 @@ defmodule AshQuick.LiveView.FormUtils do
     socket |> assign(record: record)
   end
 
-  # An update form's dropdowns draw their picked records with the
-  # destination's hint, and the strict relationship load above brings the
-  # label alone. Merged rather than strict, so it adds the hint without
-  # narrowing that load. A destroy confirmation draws no dropdown.
+  # An update form's pickers show the hint of picked records. Merged, so the
+  # strict load above is not narrowed.
   defp picked_hint_load(:update, action_fields, tenant) do
     for %struct{name: name, destination: destination} <- action_fields,
         struct in [
@@ -129,11 +124,9 @@ defmodule AshQuick.LiveView.FormUtils do
 
   defp picked_hint_load(_action_type, _action_fields, _tenant), do: []
 
-  # The related records an update form's sub-forms are built over: unloaded,
-  # the form would draw none of them, and a change that destroys what it is
-  # not sent would destroy them all on save. See `Utils.managed_loads/2`.
-  # Merged rather than strict, so a host's own `load:` of the same relationship
-  # keeps what it reads.
+  # The related records an update form's sub-forms are built from. Unloaded, the
+  # form would draw none, and a change that destroys rows it is not sent would
+  # destroy them all. See `Utils.managed_loads/2`.
   defp managed_load(:update, resource, action), do: Utils.managed_loads(resource, action)
   defp managed_load(_action_type, _resource, _action), do: []
 
@@ -155,10 +148,8 @@ defmodule AshQuick.LiveView.FormUtils do
     socket |> assign(form: form) |> AttachmentKeys.assign_issued_attachment_keys()
   end
 
-  # The read in `set_record!/5` runs through the actor's scope, so a record the
-  # actor may not read comes back as nil — indistinguishable from one that does
-  # not exist. There is no form to build for it: leave `form: nil` and let
-  # `FormView.form_view/1` render the forbidden panel.
+  # A record the actor may not read comes back as nil. No form is built, and
+  # `FormView.form_view/1` shows the forbidden panel.
   defp set_form(%{assigns: %{record: nil}} = socket, action_type, _options)
        when action_type in [:update, :destroy] do
     socket |> assign(form: nil)
@@ -177,9 +168,8 @@ defmodule AshQuick.LiveView.FormUtils do
     socket |> assign(form: form) |> AttachmentKeys.assign_issued_attachment_keys()
   end
 
-  # A field a field policy hides on the record gets no sub-form: Ash read it
-  # as `%Ash.ForbiddenField{}`, which there is nothing to build one over. See
-  # `Utils.form_fields/1`, which keeps every other path off it.
+  # A field hidden by a field policy gets no sub-form. See
+  # `Utils.form_fields/1`.
   defp set_form(socket, :update, _options) do
     %{record: record, resource: resource, ash_action: %{name: action}} = socket.assigns
 
@@ -202,14 +192,10 @@ defmodule AshQuick.LiveView.FormUtils do
     socket |> assign(form: form) |> AttachmentKeys.assign_issued_attachment_keys()
   end
 
-  # The form is open. Building it ran the action's changes once, under the
-  # build stage, prefills included, and nothing they set survives a rebuild:
-  # `AshPhoenix.Form.validate/3` builds a new changeset from `form.data`, the
-  # params and the form's options every time. So whatever the build set on the
-  # action's inputs becomes the form's initial params, and every validate from
-  # here on, a `phx-change` or this module's own (an upload's, which rebuilds
-  # from `raw_params`), runs under the validate stage and agrees with what the
-  # page shows. Nested forms carry their own params, and are left to them.
+  # Building the form ran the action's changes once, under the build stage.
+  # `AshPhoenix.Form.validate/3` builds a new changeset every time, so what the
+  # build set would be lost. It is kept as the form's initial params, and from
+  # here every validate runs under the validate stage.
   defp opened(form) do
     built = built_input_params(form)
     form = put_stage(form, AshQuick.form_validate_stage())
@@ -221,14 +207,10 @@ defmodule AshQuick.LiveView.FormUtils do
     end
   end
 
-  # Each input the action takes that the built changeset holds a value for and
-  # the params do not: an argument set to a value, or an accepted attribute the
-  # build changed. An input left at its static default, or an attribute at the
-  # record's own value, is what the form shows without any build, and stays
-  # out: such a value in the params would read as one the person posted. It is
-  # the value that decides, not `changeset.defaults`: a change that sets an
-  # attribute to its default (`[]` for an attachment list) is just as unposted,
-  # and in the params would read as a list emptied by its ✕.
+  # Each action input that the built changeset has a value for and the params do
+  # not. An input at its static default, or an attribute at the record's own
+  # value, is left out: in the params it would look posted. For example `[]` for
+  # an attachment list would read as emptied by its ✕.
   defp built_input_params(form) do
     held = form.raw_params || %{}
     nested = form.form_keys |> Keyword.keys() |> MapSet.new(&to_string/1)
@@ -279,8 +261,7 @@ defmodule AshQuick.LiveView.FormUtils do
 
   defp static_default(_input), do: :no_static_default
 
-  # A single sub-form the record holds nothing for is added empty, so its
-  # inputs are drawn.
+  # A single sub-form with no value is added empty, so its inputs are drawn.
   defp add_nested_forms(form, form_keys) do
     form_keys
     |> Enum.reject(&(Map.has_key?(form.forms, elem(&1, 0)) or elem(&1, 1)[:type] == :list))
@@ -294,11 +275,8 @@ defmodule AshQuick.LiveView.FormUtils do
   @doc false
   def events, do: @events
 
-  # The page shows the forbidden panel in place of the form: the actor may not
-  # run the action, may change none of what it takes, or may not read the
-  # record, in which case no form was built. Nothing stops someone pushing a
-  # form event at it anyway. Refuse it as the panel words it, rather than build
-  # on a nil form or run what the panel says is refused.
+  # When the page shows the forbidden panel, a form event sent by hand is
+  # refused.
   defp handle_form_events(event, params, socket, options) when event in @events do
     case FormView.held_refusal(socket.assigns) do
       :ok ->
@@ -309,14 +287,10 @@ defmodule AshQuick.LiveView.FormUtils do
     end
   end
 
-  # The page the modal opened over is still drawn under it, inert, from a
-  # snapshot. A click cannot reach it, but its events still arrive: on a
-  # reconnect LiveView's form recovery replays every `phx-change` form with an
-  # id, inert or not (the list's search, selection and page-size forms), and
-  # anything can be sent by hand. The form's hook has replaced that page's, so
-  # passed on, such an event would reach the QuickView module, which has no
-  # clause for it, and crash the view. It is dropped. Any other name is the
-  # host's and goes on.
+  # The page under the modal still sends events: LiveView's form recovery
+  # replays its `phx-change` forms on reconnect. The QuickView has no clause for
+  # them while the form's hook is attached, so they are dropped. Any other event
+  # is the host's and is passed on.
   defp handle_form_events(event, _params, socket, _options) do
     if event in ListUtils.events() or event in DetailsUtils.events(),
       do: {:halt, socket},
@@ -350,15 +324,11 @@ defmodule AshQuick.LiveView.FormUtils do
      |> FormAttachments.clear_form_flash()}
   end
 
-  # The ✕ beside a stored file. The page says which field and, in a list, which
-  # position, and nothing else: there is no value of the client's to take.
+  # The ✕ beside a stored file. The page sends the field and, in a list, the
+  # position.
   #
-  # Without a position it is the ✕ beside a single attachment the field may
-  # leave empty: the field is emptied, and its hidden input then posts it blank.
-  # With one, it names a position in an array attribute of attachments, whose
-  # list is held here. Anything else (a required attachment, a position that is
-  # not there, a field of another kind) is ignored rather than passed on to the
-  # host's own `handle_event/3`.
+  # Without a position it empties a single optional attachment. With one it
+  # removes that item of an array attribute. Anything else is ignored.
   defp handle_open_form_events("remove-attachment", %{"field" => name} = params, socket, _options)
        when is_binary(name) and not is_map_key(params, "index") do
     case FormAttachments.clearable_attachment_field(socket.assigns.form, name) do
@@ -393,10 +363,8 @@ defmodule AshQuick.LiveView.FormUtils do
     end
   end
 
-  # A form whose only inputs are uploads (an action taking nothing but an
-  # `add_*` argument) posts no `form` params at all: a file input's value never
-  # travels with the form. Nor does a confirmation, which has no inputs. Both
-  # are an empty form, not someone else's event.
+  # A form with only upload inputs, or a confirmation, posts no `form` params.
+  # That is an empty form.
   defp handle_open_form_events(event, params, socket, options)
        when event in ["validate", "save"] and not is_map_key(params, "form") do
     handle_open_form_events(event, Map.put(params, "form", %{}), socket, options)
@@ -414,8 +382,8 @@ defmodule AshQuick.LiveView.FormUtils do
 
     case AttachmentKeys.validate_issued(held, params, socket) do
       {_params, form} ->
-        # A row this post brings that the page did not add, as a reconnect's
-        # replay does, gets its uploads here: its input reads them.
+        # A row the page did not add (from a reconnect's replay) gets its
+        # uploads here.
         {:halt,
          socket
          |> assign(form: form)
@@ -447,8 +415,7 @@ defmodule AshQuick.LiveView.FormUtils do
 
   defp held_names(socket), do: FormStateFlow.held_names(socket.assigns[:ash_quick_form_state])
 
-  # The form and the post, with the sub-form fields the page was drawn
-  # without left as they are (`FormStateFlow.hold_back/3`).
+  # See `FormStateFlow.hold_back/3`.
   defp hold_back(socket, params) do
     FormStateFlow.hold_back(
       socket.assigns.form,
@@ -458,23 +425,19 @@ defmodule AshQuick.LiveView.FormUtils do
   end
 
   defp submit_form(form, params, socket) do
-    # A field the state hides takes no upload: the state built at the save
-    # is what the save consults before it stores any file.
+    # The state is built first, because the save checks it before storing files.
     socket =
       assign(socket, ash_quick_form_state: FormStateFlow.build(form, :submit, socket))
 
-    # A socket upload the store refuses at save is left out and the save goes
-    # on, as it would had the file never been picked; the flash says so, so an
-    # update keeping its old file is not read as the new one saved.
+    # A socket upload the store refuses is left out and the save continues. A
+    # flash says so.
     {upload_params, {refused, stored_keys}} =
       params
       |> FormParams.maybe_put_has_many(form, held_names(socket))
       |> FormAttachments.upload_images(socket, form)
 
-    # A socket upload's key is made here, as the save consumes the entry. A
-    # save that fails leaves it in the form — a sub-form's rides its hidden
-    # input — so the next post names it back, and the form must know it issued
-    # it.
+    # A socket upload's key is made as the save consumes the entry. If the save
+    # fails the key stays in the form, so it must be recorded as issued.
     socket =
       stored_keys
       |> Enum.reduce(socket, fn {key, upload_name}, socket ->
@@ -482,8 +445,7 @@ defmodule AshQuick.LiveView.FormUtils do
       end)
       |> FormAttachments.flash_failed_uploads(refused)
 
-    # The post is validated under the submit stage, and the save runs the
-    # form so validated, so the post is validated once.
+    # The post is validated once, under the submit stage.
     checked =
       socket.assigns.form
       |> put_stage(AshQuick.form_submit_stage())
@@ -502,11 +464,8 @@ defmodule AshQuick.LiveView.FormUtils do
         socket = assign(socket, ash_quick_minted_attachment_keys: %{})
         handle_success(rec, params, socket.assigns.ash_action.name, socket)
 
-      # Every message below comes from `AshQuick.LiveView.ActionErrors`, which
-      # owns what a failed action says to a person. Spelling one out here is how
-      # the same condition ends up worded two ways depending on which surface
-      # hit it — and how `Ash.Error.error_descriptions/1`, a debug dump of the
-      # error class and its bread crumbs, ends up in a toast.
+      # All messages come from `AshQuick.LiveView.ActionErrors`, so every page
+      # words an error the same way.
       {:error, %{source: %{errors: [%Ash.Error.Changes.StaleRecord{} = error]}}} ->
         log_failed_save(socket, fn -> "the record changed since it was loaded" end)
 
@@ -516,16 +475,12 @@ defmodule AshQuick.LiveView.FormUtils do
         log_failed_save(socket, fn -> FormSaveErrors.describe_failed_save(form) end)
 
         case FormSaveErrors.input_errors(form) do
-          # Nothing to say about any input, on the form or any sub-form: the
-          # failure is said as every other surface says it. A policy refusing
-          # the save is worded as one, in the policy's own words when it has
-          # some, and nothing else is.
+          # No input error anywhere: the failure gets the general message.
           [] ->
             {:halt, put_flash(socket, :error, FormSaveErrors.failed_save_message(form))}
 
-          # The form stays open, so its next validate runs under the validate
-          # stage. An error on a field the state the save ran with holds back
-          # has no input on the page, so it is flashed.
+          # The form stays open. An error on a field the state holds back has no
+          # input, so it is flashed.
           _errors ->
             socket =
               FormSaveErrors.flash_unplaced_errors(
@@ -543,9 +498,8 @@ defmodule AshQuick.LiveView.FormUtils do
     end
   end
 
-  # Timed as `[:ash_quick, :form, :submit]` (see `AshQuick.Telemetry`).
-  # `form` was validated with the post already, under the submit stage, so
-  # the submit does not validate it again.
+  # Timed as `[:ash_quick, :form, :submit]`. `form` is already validated with
+  # the post, so it is not validated again.
   defp submit(form, socket) do
     scope = Map.get(socket.assigns, :scope)
 
@@ -571,8 +525,8 @@ defmodule AshQuick.LiveView.FormUtils do
     )
   end
 
-  # A destroy hands back the record it destroyed only when asked to, and
-  # everything after the submit — the print, where to go next — reads it.
+  # A destroy only returns the record when asked. The print and the redirect
+  # need it.
   defp action_opts(%AshPhoenix.Form{type: :destroy}),
     do: [context: run_context(), return_destroyed?: true]
 
@@ -586,11 +540,9 @@ defmodule AshQuick.LiveView.FormUtils do
 
   defp stage_context(stage), do: %{AshQuick.form_stage_key() => stage}
 
-  # `AshPhoenix.Form.validate/3` rebuilds the changeset with the context the
-  # form was built with, and `submit/2` builds the one it runs the same way,
-  # running the action's changes there; the run's own `context` is merged in
-  # only after them. So the stage rides in the form's build options, which
-  # every changeset the form builds is given.
+  # `AshPhoenix.Form.validate/3` and `submit/2` rebuild the changeset with the
+  # form's build options, and the run's own `context` is merged only after the
+  # changes ran. So the stage is put in the build options.
   defp put_stage(form, stage) do
     context = stage_context(stage)
 
@@ -612,11 +564,9 @@ defmodule AshQuick.LiveView.FormUtils do
 
   defp attachment_position(_index), do: :error
 
-  # A refused save is an outcome the person was already shown, not an incident,
-  # so it is told at debug — and only as *what* failed. Never the params, the
-  # form, its changeset, the record, the actor or an error struct: each carries
-  # what was submitted, and an error's message can interpolate it from `vars`.
-  # Field names, the resource and action, and error modules are all it says.
+  # A failed save is logged at debug, and only what failed: field names, the
+  # resource, the action and error modules. Never params, the form, the record,
+  # the actor or an error struct, because they hold what was submitted.
   defp log_failed_save(socket, describe) do
     Logger.debug(fn ->
       "form save on #{inspect(socket.assigns.form.resource)}.#{socket.assigns.ash_action.name} " <>
@@ -624,14 +574,11 @@ defmodule AshQuick.LiveView.FormUtils do
     end)
   end
 
-  # A destroy returns to the page it was opened from, unless that page was
-  # the record it destroyed: then to the list.
-  # Matched on the record the page showed, not the id in its URL: that is the
-  # id as typed, and an upper-cased UUID loads the same record without being
-  # equal to it. Only on a details page, since a list the socket patched to
-  # from one still holds that record. A full page reached with nothing before
-  # it names the record's page without having read it, at the id this page's
-  # own URL typed.
+  # A destroy returns to the page it was opened from. If that page was the
+  # destroyed record's own, it goes to the list. The check uses the record the
+  # page showed, not the id in the URL, because an upper-cased UUID loads the
+  # same record. Only on a details page, since a list patched to from one still
+  # holds that record.
   defp handle_success(
          %{id: id},
          _form_params,
@@ -665,9 +612,8 @@ defmodule AshQuick.LiveView.FormUtils do
      socket |> put_flash(:info, gettext("Record deleted successfully")) |> push_patch(to: path)}
   end
 
-  # An update returns to the page it was opened from, which reloads to show
-  # it. A create goes on to the record it made: the next thing anyone does
-  # with it is there.
+  # An update returns to the page it was opened from. A create goes to the new
+  # record.
   defp handle_success(
          _record,
          _form_params,

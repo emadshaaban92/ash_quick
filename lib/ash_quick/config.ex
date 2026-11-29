@@ -456,10 +456,9 @@ defmodule AshQuick.Config do
       else: fallback.()
   end
 
-  # Whether Localize formats in the locale's own language, rather than in the
-  # English it falls back to for a locale it has no data for.
+  # Whether Localize has data for the locale itself.
   # `Localize.Locale.data_locale_id/1` names the locale whose data was loaded
-  # in its place: a parent, or `:en`.
+  # instead: a parent, or `:en`.
   defp number_data?(locale) do
     with true <- Code.ensure_loaded?(Localize),
          {:ok, tag} <- Localize.validate_locale(locale) do
@@ -474,9 +473,8 @@ defmodule AshQuick.Config do
 
   defp language(locale_id), do: locale_id |> to_string() |> String.split("-") |> hd()
 
-  # Localize keeps a locale of its own that nothing sets, so the reader's is
-  # passed. A locale Localize has no data for falls back inside Localize; one it
-  # cannot parse at all is an error, which reads as no Localize.
+  # Localize has its own locale that nothing sets, so the reader's is passed. A
+  # locale it cannot parse is an error and is treated as no Localize.
   defp localized(module, value, opts, fallback) do
     with true <- Code.ensure_loaded?(module),
          {:ok, string} <- module.to_string(value, [locale: AshQuick.Locale.current()] ++ opts) do
@@ -496,9 +494,8 @@ defmodule AshQuick.Config do
     shift(DateTime.utc_now(), timezone)
   end
 
-  # A zone the database cannot load, such as one a browser reported to a host
-  # on Elixir's own database, which knows UTC alone, reads as the configured
-  # one rather than failing the page.
+  # A zone the time zone database does not know falls back to the configured
+  # one.
   defp shift(datetime, timezone) when is_binary(timezone) do
     case DateTime.shift_zone(datetime, timezone) do
       {:ok, shifted} -> shifted
@@ -546,8 +543,7 @@ defmodule AshQuick.Config do
   def gettext do
     case get(:gettext) do
       AshQuick.Gettext ->
-        # It forwards every lookup to this backend, so it would forward to
-        # itself until the stack gave out.
+        # It forwards every lookup to this backend, so it would loop forever.
         raise ArgumentError,
               "config :ash_quick, gettext: names the host's own Gettext backend " <>
                 "(e.g. MyAppWeb.Gettext), not AshQuick.Gettext, which forwards to it"

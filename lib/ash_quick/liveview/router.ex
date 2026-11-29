@@ -52,9 +52,7 @@ defmodule AshQuick.LiveView.Router do
   `/admin/products` too.
   """
 
-  # Order here is match order, and it is load-bearing: `/create` must be
-  # declared before `/:id`, or `/products/create` matches the show route with
-  # an id of "create".
+  # The order is the match order: `/create` must come before `/:id`.
   @shapes [
     index: {"", nil},
     create: {"/create", :create},
@@ -82,14 +80,12 @@ defmodule AshQuick.LiveView.Router do
             unquote(live_action),
             metadata: %{
               ash_quick: %{
-                # The path a `scope` prefix puts the route at, not the literal
-                # written here: the page builds its links from this, and a base
-                # path missing the prefix points every one of them outside the
-                # scope the route lives in.
+                # The path with the `scope` prefix. The page builds its links
+                # from it.
                 base_path: Phoenix.Router.scoped_path(__MODULE__, unquote(path)),
-                # Which of the four shapes this route is. The params a page
-                # reads arrive with path and query merged, so only the route
-                # can say whether an `id` or an `action` came from the path.
+                # The route's shape. Path and query params arrive merged, so
+                # only the route knows whether an `id` or `action` came from the
+                # path.
                 shape: unquote(shape)
               }
             }

@@ -4,38 +4,31 @@ defmodule AshQuick.LiveView.Components.Menu do
 
   # Every AshQuick dropdown: a row's actions, a cell's filter entries, the
   # list's Export and Actions, its saved filters, and a details page's More
-  # actions. A button opens it, and only that button: it is a daisyUI
-  # dropdown held shut by `dropdown-close` and opened by `dropdown-open`, so
-  # tabbing past the button no longer opens it, as daisyUI's focus-within
-  # variant did.
+  # actions. Only its button opens it: it is a daisyUI dropdown held shut by
+  # `dropdown-close` and opened by `dropdown-open`, so tabbing past the button
+  # does not open it.
   #
-  # Its box takes the focus (`tabindex="-1"`) when a click inside it lands
-  # on nothing focusable, a label or its padding, so the click keeps it open
-  # rather than reading as focus leaving it.
+  # Its box takes focus (`tabindex="-1"`) when a click inside lands on nothing
+  # focusable, so that click keeps it open.
   #
-  # The keys are a menu button's (WAI-ARIA's menu button pattern). Enter,
-  # Space or ↓ on the button opens it on its first entry, ↑ on its last; ↓
-  # and ↑ move between the entries, Home and End to either end, and Escape
-  # closes it back onto the button. Tab, a click outside or focus leaving it
-  # close it too, and so does picking an entry, which hands the focus back to
-  # the button: what the entry opened, a modal, takes it from there.
+  # The keys follow WAI-ARIA's menu button pattern. Enter, Space or ↓ on the
+  # button opens it on its first entry, ↑ on its last. ↓ and ↑ move between
+  # entries, Home and End go to either end, and Escape closes it and focuses the
+  # button. Tab, a click outside, focus leaving it and picking an entry close it
+  # too.
   #
-  # An open box that runs past what shows it, the window or an ancestor that
-  # clips its overflow such as a list's card, slides sideways back into
-  # view: a box lines up with its button, and a narrow button leaves too
-  # little room beside it.
+  # An open box that runs past the window, or past an ancestor that clips its
+  # overflow, slides sideways back into view.
   #
-  # `kind: :panel` is a disclosure instead, for a box of checkboxes rather
-  # than a list of commands: the button says whether it is open and Escape
-  # closes it, and Tab walks its contents as it does a page's.
+  # `kind: :panel` is a disclosure, for a box of checkboxes: the button says
+  # whether it is open, Escape closes it, and Tab walks its contents.
   #
-  # Entries are marked by the caller, `role="menuitem"` on what is clicked
-  # and `role="none"` on its `<li>`, since the entries are drawn by the
-  # callers' own components. An entry the hook finds disabled
-  # (`aria-disabled`) is skipped. The entries of a menu whose button asks
-  # the server for them (`phx-click` on the trigger) arrive after it opens,
-  # and the first or last is focused as they do. ↓ and ↑ open a shut menu
-  # by clicking its button, as Enter and Space do, so they ask for them too.
+  # The caller marks the entries: `role="menuitem"` on what is clicked and
+  # `role="none"` on its `<li>`. A disabled entry (`aria-disabled`) is skipped.
+  # When the button asks the server for the entries (`phx-click` on the
+  # trigger), they arrive after it opens, and the first or last is focused then.
+  # ↓ and ↑ open a shut menu by clicking its button, so they ask for the entries
+  # too.
 
   @doc """
   The hook a page's section carries so its menus answer: one for all of

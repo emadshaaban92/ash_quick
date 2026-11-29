@@ -1,9 +1,7 @@
 defmodule AshQuick.PubSub.Verifier do
   @moduledoc false
-  # Refuses a `liveness quiet` entry that names no update action of the
-  # resource. Only an update can change nothing, so any other name would be a
-  # declaration with nothing to act on, and a misspelt one an action that goes
-  # on refreshing every page for nothing.
+  # Refuses a `liveness quiet` entry that does not name an update action of the
+  # resource.
 
   use Spark.Dsl.Verifier
 

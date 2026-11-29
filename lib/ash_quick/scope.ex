@@ -112,8 +112,7 @@ defmodule AshQuick.Scope do
           {:ok, %{shared: %{unquote(@context_key) => AshQuick.Scope.provenance(scope)}}}
         end
 
-        # Tracers are configured in config files, and a scope that could turn
-        # authorization off is a hole nobody asked for.
+        # A scope must not be able to set a tracer or turn authorization off.
         def get_tracer(_scope), do: :error
         def get_authorize?(_scope), do: :error
       end
@@ -242,8 +241,8 @@ defmodule AshQuick.Scope do
   defp get({:ok, value}, _default), do: value
   defp get(:error, default), do: default
 
-  # By id rather than by value, since two loads of the same user differ on
-  # whichever calculations each happened to carry.
+  # Compared by id, because two loads of the same user can differ in loaded
+  # fields.
   defp impersonating?(actor, real_actor), do: identity(real_actor) != identity(actor)
 
   defp identity(%{id: id}), do: id
@@ -253,8 +252,8 @@ defmodule AshQuick.Scope do
   The actor of a scope, a changeset, a query, an action input, or a hook's
   context — `nil` when there is none.
   """
-  # Ash implements `ToOpts` for scopes and for hook contexts, but not for the
-  # three subjects themselves, so those are read off the struct.
+  # Ash implements `ToOpts` for scopes and hook contexts but not for these three
+  # structs.
   def actor(%Ash.Changeset{context: context}), do: get_in(context, [:private, :actor])
   def actor(%Ash.Query{context: context}), do: get_in(context, [:private, :actor])
   def actor(%Ash.ActionInput{context: context}), do: get_in(context, [:private, :actor])

@@ -7,36 +7,27 @@ defmodule AshQuick.ReadOnlyFields.StripReadOnlyFields do
 
   @recorded :ash_quick_read_only_left
 
-  # Runs twice on every create, update and destroy the transformer saw.
+  # Runs twice on every create, update and destroy.
   #
-  # First (`stage: :action`), at the head of the action's own changes, so a
-  # refused input is gone before any of them reads it (a `manage_relationship`
-  # over an argument, a `set_attribute(:x, arg(:y))`). It notes, for each
-  # refused attribute, what it left behind.
+  # First (`stage: :action`), before the action's own changes, so none of them
+  # reads a refused input. It records what each refused attribute was left as.
   #
-  # Then (`stage: :global`), among the global changes, after the action's own.
-  # There it leaves arguments alone: the first run already handled them, and
-  # running again would resolve a function default a second time, so a change
-  # that copied the first value would disagree with an `after_action` reading
-  # the second. It clears a refused attribute only when one of the action's
-  # changes moved it off what the first run left (filled it from another
-  # input, or set it itself), and puts back what the first run left, not a
-  # fresh default. It also registers a `before_action` that checks once more,
-  # after the hooks the action's changes registered, so a hook that writes the
-  # field is undone too. A global change listed after this one registers its
-  # hooks later, and those are not undone.
+  # Then (`stage: :global`), after the action's changes. It leaves arguments
+  # alone, because resolving a function default twice could give two values. It
+  # clears a refused attribute only when a change moved it, and puts back what
+  # the first run left. It also adds a `before_action` hook that checks again,
+  # so a hook that writes the field is undone too. Hooks added by later global
+  # changes are not undone.
   #
-  # An action with no strip of its own (one another extension added after the
-  # transformer ran) gets only the global run, which then strips in full; the
-  # verifier refuses one whose own changes could read a refused input first.
+  # An action without the first run (added by another extension later) gets only
+  # the global run, which strips in full. The verifier refuses one whose own
+  # changes could read a refused input first.
   @impl true
   def change(changeset, opts, context), do: run(changeset, opts, context, true)
 
-  # The same on the atomic path, less the `before_action` recheck: an atomic
-  # write runs no `before_action` hook, the action's own included. An accepted
-  # input arrives there in `changeset.atomics` rather than
-  # `changeset.attributes`, and `Ash.Changeset.clear_change/2` clears both, so
-  # a read-only value is dropped whichever path the write takes.
+  # The same on the atomic path, without the `before_action` recheck, because an
+  # atomic write runs no such hook. `Ash.Changeset.clear_change/2` clears both
+  # `attributes` and `atomics`.
   @impl true
   def atomic(changeset, opts, context), do: {:ok, run(changeset, opts, context, false)}
 
@@ -58,9 +49,8 @@ defmodule AshQuick.ReadOnlyFields.StripReadOnlyFields do
 
   defp recheck_before_action(changeset, []), do: changeset
 
-  # Registered wherever `change/3` runs, whatever `require_atomic?` says: an
-  # atomic write goes through `atomic/3` instead, and a non-atomic one (a
-  # `bulk_update` with `strategy: :stream`, say) runs the action's hooks.
+  # Added whenever `change/3` runs. A non-atomic write runs the hooks whatever
+  # `require_atomic?` says.
   defp recheck_before_action(changeset, refused),
     do: Ash.Changeset.before_action(changeset, &recheck(&1, refused))
 
@@ -81,8 +71,8 @@ defmodule AshQuick.ReadOnlyFields.StripReadOnlyFields do
     end)
   end
 
-  # Every refused field is written afresh, so nothing a caller put in the
-  # context under this key survives for a field that matters.
+  # Written fresh for every refused field, so a caller cannot plant a value
+  # under this context key.
   defp record(changeset, refused) do
     left = Map.new(refused, &{&1, attribute_state(changeset, &1)})
     previous = changeset.context[:private][@recorded] || %{}
@@ -102,9 +92,8 @@ defmodule AshQuick.ReadOnlyFields.StripReadOnlyFields do
   end
 
   # A create fills function defaults after the action's changes and before its
-  # hooks, so the `before_action` run finds one the first run left unset. That
-  # is Ash's default, not a write: it has not moved. (ETS fills them again on
-  # insert, so a test there would not notice; Postgres inserts what is here.)
+  # hooks. That is not a write, so it is left alone. (ETS fills them again on
+  # insert, so only Postgres shows the difference.)
   defp restore_if_moved(changeset, field, {:error, :error, false} = left) do
     if field in changeset.defaults,
       do: changeset,
@@ -120,8 +109,8 @@ defmodule AshQuick.ReadOnlyFields.StripReadOnlyFields do
       else: restore(changeset, field, left)
   end
 
-  # Whether the value is one of Ash's defaults matters as much as the value:
-  # an upsert writes over the existing row only the attributes that are not.
+  # Whether the value is an Ash default matters too: an upsert only overwrites
+  # with attributes that are not defaults.
   defp attribute_state(changeset, field) do
     {Map.fetch(changeset.attributes, field), Keyword.fetch(changeset.atomics, field),
      field in changeset.defaults}
@@ -148,11 +137,9 @@ defmodule AshQuick.ReadOnlyFields.StripReadOnlyFields do
     Enum.any?(action.changes, &match?(%{change: {__MODULE__, _}}, &1))
   end
 
-  # A refused input acts as if it was never sent: what Ash would have done
-  # without it still happens. A cleared attribute takes its default back (the
-  # `default` on a create, the `update_default` on an update), a cleared
-  # argument its `default`, and a required argument with no default is
-  # reported missing, as Ash reports one that was left out.
+  # A refused input acts as if it was never sent. A cleared attribute gets its
+  # default back, a cleared argument its `default`, and a required argument
+  # without a default is reported missing.
   defp clear_attribute(changeset, field) do
     attribute = Ash.Resource.Info.attribute(changeset.resource, field)
 
@@ -201,9 +188,8 @@ defmodule AshQuick.ReadOnlyFields.StripReadOnlyFields do
     end
   end
 
-  # `force_change_attribute/3` takes the field out of `defaults`, so it would
-  # read as a value the caller sent, and an upsert would write it over the
-  # existing row. Marked again, it stays a default, as Ash sets it.
+  # `force_change_attribute/3` removes the field from `defaults`, and then an
+  # upsert would write it over the existing row. So it is marked again.
   defp mark_default(changeset, field) do
     %{changeset | defaults: Enum.uniq([field | changeset.defaults])}
   end

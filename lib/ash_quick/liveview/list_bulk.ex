@@ -1,7 +1,7 @@
 defmodule AshQuick.LiveView.ListBulk do
   @moduledoc false
-  # The list's bulk actions: opened over the list for the ticked rows, their
-  # form, the run, and what the flash says of rows it did not write.
+  # The list's bulk actions: opening one for the ticked rows, its form, the run
+  # and the flash about rows it did not write.
   import Phoenix.Component, only: [assign: 2, assign: 3]
   import Phoenix.LiveView, only: [put_flash: 3]
   use Gettext, backend: AshQuick.Gettext
@@ -30,14 +30,13 @@ defmodule AshQuick.LiveView.ListBulk do
     end
   end
 
-  # Nothing to validate or run: no bulk action is open, so the event was forged.
+  # No bulk action is open, so the event was sent by hand.
   def handle_list_events(event, _params, %{assigns: %{ash_quick_bulk: nil}} = socket, _options)
       when event in ["bulk_validate", "bulk_save"] do
     {:halt, ListUtils.refuse_action(socket)}
   end
 
-  # A confirmation, or a form whose only inputs a field policy hides, posts
-  # nothing.
+  # A confirmation, or a form whose inputs are all hidden, posts nothing.
   def handle_list_events(event, params, socket, options)
       when event in ["bulk_validate", "bulk_save"] and not is_map_key(params, "form") do
     handle_list_events(event, Map.put(params, "form", %{}), socket, options)
@@ -74,13 +73,11 @@ defmodule AshQuick.LiveView.ListBulk do
 
   def handle_list_events(_, _, socket, _options), do: {:cont, socket}
 
-  # Opened over the list rather than at a URL of its own: a patch would reset
-  # the selection it is about to act on. Who may run it is left to the run,
-  # which asks of each selected row: asked here of no row, a policy that only
-  # a row can answer would refuse a selection it allows.
+  # Opened over the list, not at its own URL: a patch would reset the selection.
+  # Authorization is left to the run, which checks each selected row. Asked here
+  # without a row, a policy that needs one would refuse a selection it allows.
   #
-  # A refused open closes whatever bulk action was open before it, so no later
-  # event runs one the page no longer shows.
+  # A refused open closes any bulk action that was open.
   defp open_bulk_action(action, socket, options) do
     if ListUtils.selected_records(socket) == [] do
       refuse_bulk_action(socket)
@@ -91,9 +88,7 @@ defmodule AshQuick.LiveView.ListBulk do
         if Utils.action_fields(options.resource, action.name, scope) != [],
           do: BulkForm.new(options.resource, action, scope)
 
-      # Inputs it takes, every one hidden from the actor: nothing left that
-      # they may set, and a confirmation would run it over values they never
-      # saw.
+      # Every input is hidden from the actor, so there is nothing they may set.
       if form && Utils.form_fields(form, scope) == [] do
         refuse_bulk_action(socket)
       else
@@ -131,14 +126,13 @@ defmodule AshQuick.LiveView.ListBulk do
     socket = socket |> PrintUtils.print(result) |> DownloadUtils.deliver(result)
 
     case result do
-      # `transaction: :all` rolled every row back, so the modal stays as it was
-      # for the values to be corrected or the run abandoned.
+      # `transaction: :all` rolled back every row, so the modal stays open.
       %{status: :error, errors: errors} ->
         put_flash(socket, :error, bulk_error_message(errors, options.resource))
 
-      # A bulk write that matches no row (a stale one, say) is not an error, so
-      # `:success` does not mean every selected row was written. The records it
-      # returns are the ones that were; the rest are reported and kept selected.
+      # A bulk write that matches no row (a stale one) is not an error. The
+      # returned records are the ones written. The rest are reported and stay
+      # selected.
       %{records: written} ->
         written_ids = Enum.map(written || [], & &1.id)
         skipped_ids = selected -- written_ids
@@ -147,8 +141,7 @@ defmodule AshQuick.LiveView.ListBulk do
 
         socket
         |> assign(:ash_quick_bulk, nil)
-        # The reader's own run, so the list closes up: a queue it worked
-        # through empties, and the rows after it move up.
+        # The list is read again, so written rows that left the filter are gone.
         |> assign(data: data)
         |> assign(ListRows.fresh_screen(data))
         |> assign(
@@ -161,9 +154,8 @@ defmodule AshQuick.LiveView.ListBulk do
     end
   end
 
-  # A bulk result holds an error class per failed batch. Unwrapped into one
-  # class, the errors inside are what `ActionErrors` words; left wrapped, a
-  # class inside a class reads as an error of ours.
+  # A bulk result has one error class per failed batch. They are unwrapped into
+  # one class so `ActionErrors` can word the errors inside.
   defp bulk_error_message([_ | _] = errors, resource) do
     errors
     |> Enum.flat_map(fn
@@ -176,7 +168,7 @@ defmodule AshQuick.LiveView.ListBulk do
 
   defp bulk_error_message(_no_errors, _resource), do: ActionErrors.generic_message()
 
-  # Timed as `[:ash_quick, :bulk, :run]` (see `AshQuick.Telemetry`).
+  # Timed as `[:ash_quick, :bulk, :run]`.
   defp timed_bulk_run(records, action, input, socket, options) do
     AshQuick.Telemetry.span(
       [:bulk, :run],
@@ -195,13 +187,12 @@ defmodule AshQuick.LiveView.ListBulk do
     )
   end
 
-  # `transaction: :all` rolls a run that did not succeed back whole, so it
-  # wrote nothing, whatever records it hands back.
+  # With `transaction: :all`, a run that did not succeed wrote nothing.
   defp written(%Ash.BulkResult{status: :success, records: records}), do: length(records || [])
   defp written(_rolled_back), do: 0
 
-  # Stamped as every other run is, whatever surface offered it: a policy scoped
-  # to `:ash_quick_list_bulk` decides what the menu shows, not what runs.
+  # The context is stamped as on every run. A policy scoped to
+  # `:ash_quick_list_bulk` decides what the menu shows, not what runs.
   defp bulk_run(records, %Actions.Update{} = action, input, socket) do
     Ash.bulk_update(records, action.name, input, bulk_opts(socket))
   end
@@ -217,29 +208,23 @@ defmodule AshQuick.LiveView.ListBulk do
         :action_source => AshQuick.form_source(),
         AshQuick.form_stage_key() => AshQuick.form_submit_stage()
       },
-      # A write that names an actor is authorized under every domain
-      # `authorize` setting, and a `use AshQuick.Scope` scope always names one,
-      # even `nil`. A host scope with its own `Ash.Scope.ToOpts` may name none,
-      # and a `:when_requested` domain then skips authorization. The run's
-      # policy, not the menu, is what refuses a forged bulk event, so it asks.
+      # Always authorize: the run's policy, not the menu, is what refuses a
+      # forged bulk event. A host scope with its own `Ash.Scope.ToOpts` may name
+      # no actor, and a `:when_requested` domain would then skip authorization.
       authorize?: true,
       strategy: :stream,
       transaction: :all,
       stop_on_error?: true,
       return_records?: true,
-      # A refused run is worded for the person who asked for it, which needs
-      # the error that refused it.
+      # The error is needed to word the flash.
       return_errors?: true,
-      # One publication per row written, so a page holding a row hears about a
-      # bulk write as it does a row action's. A batch that errors is rolled back
-      # whole by `transaction: :all` and publishes nothing, so nothing is
-      # announced that was then undone.
+      # One publication per written row. A failed run is rolled back and
+      # publishes nothing.
       notify?: true
     ]
   end
 
-  # A print's pages follow the rows as the list showed them, whatever order the
-  # bulk run hands its records back in.
+  # A print follows the order of the rows on the list.
   defp in_selection_order(%Ash.BulkResult{records: [_ | _] = written} = result, records) do
     position =
       records |> Enum.with_index() |> Map.new(fn {record, index} -> {record.id, index} end)
@@ -255,8 +240,7 @@ defmodule AshQuick.LiveView.ListBulk do
     put_flash(socket, :error, skipped_rows_message(action, selected, length(skipped_ids)))
   end
 
-  # With nothing applied there is no "other" row to speak of, so the flash says
-  # the action did not go through at all.
+  # Nothing was applied, so the flash says the action did not go through.
   defp skipped_rows_message({resource, action}, selected, selected) do
     ngettext(
       "%{action} was not applied. The selected row was not changed and is still selected: check it and try again.",

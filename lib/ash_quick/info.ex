@@ -216,8 +216,8 @@ defmodule AshQuick.Info do
   def display_hint_value(_record), do: nil
 
   @doc false
-  # How a `sensitive?` value reads wherever AshQuick shows or writes it. One
-  # fixed mark rather than one per character, so not even the length leaks.
+  # How a `sensitive?` value is shown. One fixed mask, so the length does not
+  # leak.
   def mask(_value), do: "********"
 
   @doc false
@@ -457,8 +457,8 @@ defmodule AshQuick.Info do
     end
   end
 
-  # Spark hands back a section's defaults for any module at all, so without this
-  # every module in the app would read as carrying all four fields.
+  # Spark returns a section's defaults for any module, so the extension is
+  # checked first.
   defp declared?(resource) do
     Ash.Resource.Info.resource?(resource) and AshQuick in Spark.extensions(resource)
   end
@@ -478,11 +478,8 @@ defmodule AshQuick.Info do
     Spark.Dsl.Extension.get_opt(resource, [:ash_quick, :activation], option, default)
   end
 
-  # The default is carried by `AshQuick.Lookup.Declaration` rather than read
-  # back from the schema: Spark hands back nothing for a section the resource
-  # never entered, so a resource following the convention silently declares
-  # nothing at all. The extension is what is actually checked here — a resource
-  # carrying it has an answer either way, and one without it was never asked.
+  # The default comes from `AshQuick.Lookup.Declaration`, because Spark returns
+  # nothing for a section the resource never entered.
   defp lookup_option(resource, reader) do
     if Ash.Resource.Info.resource?(resource) and AshQuick in Spark.extensions(resource) do
       reader.(resource)
@@ -499,21 +496,14 @@ defmodule AshQuick.Info do
     end
   end
 
-  # `nil` for anything the transformer never ran on — a struct that is not a
-  # resource at all, or a resource without the extension.
+  # `nil` for anything that is not a resource with the extension.
   defp declared_label(resource) do
     if Ash.Resource.Info.resource?(resource) do
       Spark.Dsl.Extension.get_opt(resource, [:ash_quick, :display], :label, nil)
     end
   end
 
-  # A field the query never materialized is `nil`, so a caller shows the
-  # record's id rather than a `#Ash.NotLoaded<...>` inspect or a raise
-  # mid-render. Everything else is whatever the value prints as, so a label
-  # declared on a ci_string, decimal or date renders rather than silently
-  # degrading to the id.
-  # A blank hint tells nothing apart, so it is no hint rather than an empty
-  # tooltip or an empty line under a label.
+  # A blank hint counts as no hint.
   defp blank_to_nil(""), do: nil
   defp blank_to_nil(value), do: value
 

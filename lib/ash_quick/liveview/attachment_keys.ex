@@ -1,7 +1,7 @@
 defmodule AshQuick.LiveView.AttachmentKeys do
   @moduledoc false
-  # The attachment keys a form takes back from a post: those it issued when it
-  # was built and those this page minted for an upload, each held to its
+  # The attachment keys a form accepts from a post: the ones it issued when it
+  # was built and the ones this page minted for an upload, each tied to its
   # top-level field.
   require Logger
   import Phoenix.Component, only: [assign: 2]
@@ -10,22 +10,18 @@ defmodule AshQuick.LiveView.AttachmentKeys do
   alias AshQuick.LiveView.FormUploads
   alias AshQuick.Storage
 
-  # The attachment keys this form will take from a post, per top-level field:
-  # what the form held in that field when it was built, read off the form
-  # itself rather than the page's `record` assign, which a create form reached
-  # by a patch still carries from the page before. That covers the record's
-  # own values (`form.data`), what the action's changes put there before anyone
-  # touched it (a seeded embed, say), and every sub-form under the field — an
-  # embed's, or a related record's under a managed relationship. Keyed by field
-  # so a key cannot move between fields of the same visibility: out of one the
-  # actor cannot see or the action does not accept, into one it can.
+  # Records the attachment keys this form accepts, per top-level field. They are
+  # read from the form itself, not the page's `record` assign, which can be
+  # stale after a patch. That covers the record's own values, values the
+  # action's changes set, and every sub-form under the field. Keys are tied to a
+  # field so one cannot be moved from a field the actor cannot see into one it
+  # can.
   #
-  # Keys this page mints for an upload are held apart, in
-  # `ash_quick_minted_attachment_keys`, each with the top-level field whose
-  # upload made it (`mint_attachment_key/3`). They belong to this form, so a
-  # new form starts without any, as it does after a save: a key uploaded for
-  # one record must not be taken into the next. So do the single attachments
-  # this form's ✕ emptied (`kept_attachment/4`).
+  # Keys this page mints for an upload are kept apart in
+  # `ash_quick_minted_attachment_keys` (`mint_attachment_key/3`). A new form
+  # starts with none, so a key uploaded for one record is not accepted for the
+  # next. The same goes for single attachments the ✕ emptied
+  # (`kept_attachment/4`).
   @doc false
   def assign_issued_attachment_keys(socket) do
     socket
@@ -37,9 +33,8 @@ defmodule AshQuick.LiveView.AttachmentKeys do
     |> assign(ash_quick_cleared_attachments: MapSet.new())
   end
 
-  # Every attachment key a form holds, by the top-level field it sits under.
-  # `with_data?` adds what the forms' records already store; without it this is
-  # only what the forms would write, which is what a post can have put there.
+  # Every attachment key a form holds, by top-level field. `with_data?` adds
+  # what the forms' records already store.
   defp attachment_keys_by_field(form, with_data?) do
     own =
       form
@@ -83,10 +78,8 @@ defmodule AshQuick.LiveView.AttachmentKeys do
 
   defp record_values(_no_record), do: []
 
-  # A key is minted for the field its upload belongs to, read off the upload's
-  # name: whatever sub-form it sits on, the first segment after the root
-  # form's name is the top-level field (`upload_name/3`). Each key is recorded
-  # where it is made, so it does not matter which path consumes the entry.
+  # A minted key is tied to the top-level field of its upload, read from the
+  # upload's name (`upload_name/3`).
   @doc false
   def mint_attachment_key(%Phoenix.LiveView.Socket{} = socket, key, upload_name) do
     minted = Map.get(socket.assigns, :ash_quick_minted_attachment_keys, %{})
@@ -94,7 +87,7 @@ defmodule AshQuick.LiveView.AttachmentKeys do
     assign(socket, ash_quick_minted_attachment_keys: Map.put(minted, key, field))
   end
 
-  # Called outside a LiveView there is no form to take the key back.
+  # Outside a LiveView there is no form to record the key on.
   def mint_attachment_key(socket, _key, _upload_name), do: socket
 
   defp upload_field(%{name: root}, upload_name) when is_binary(root) do
@@ -110,26 +103,17 @@ defmodule AshQuick.LiveView.AttachmentKeys do
 
   defp upload_field(_no_form, _upload_name), do: nil
 
-  # A post names attachments by value: a single one rides its hidden input as
-  # JSON, an embed's ride its sub-form's, and nothing stops a hand-sent post
-  # naming any field at all. The type checks only the visibility prefix, so a
-  # key is accepted on its shape — another record's private object included,
-  # which the page would then sign a URL for, on the next render as much as
-  # after a save. So a post may name only keys this form issued
+  # A post names attachments by value, and a hand-made post can name any key,
+  # such as another record's private object, which the page would then sign a
+  # URL for. So a post may only name keys this form issued
   # (`assign_issued_attachment_keys/1`).
   #
-  # The check reads the validated form rather than the post: what the type's
-  # own cast made of it, on the root form and every sub-form, whatever shape
-  # carried it there — an attachment, a list, an embed, a union, a typed map, a
-  # related record's form under a managed relationship. A field holding a key
-  # the form never issued for it goes back to the value the form already held,
-  # and the post is validated again. Whether the post named the key is not
-  # asked: a cast can decode or normalise a string on its way to the value, so
-  # the text of the post is no measure of what it set. An action's change that
-  # adds a key of its own during `validate` has it refused the same way; one
-  # that wants it should set the value when the form is built.
+  # The validated form is checked, not the post, because a cast can change the
+  # posted text. A field holding a key that was not issued for it goes back to
+  # the value the form held, and the post is validated again. A key that an
+  # action's change adds during `validate` is refused the same way.
   #
-  # Returns the params to go on with and the form validated with them, or
+  # Returns the params to continue with and the form validated with them, or
   # `:refused` when even that holds such a key.
   @doc false
   def validate_issued(form, params, socket) do
@@ -140,7 +124,7 @@ defmodule AshQuick.LiveView.AttachmentKeys do
         {params, validated}
 
       fields ->
-        # Names only: the keys themselves are what was forged.
+        # Only field names are logged, never the keys.
         Logger.warning(fn ->
           "form post on #{inspect(form.resource)}.#{form.action} named attachment keys " <>
             "the form did not issue, dropped from: #{Enum.join(fields, ", ")}"
@@ -155,19 +139,14 @@ defmodule AshQuick.LiveView.AttachmentKeys do
     end
   end
 
-  # A key this page minted is taken in the field it was uploaded for, and in no
-  # other field the action takes as input: the upload checked the file against
-  # that field's types and size, and a post can carry the key anywhere. A
-  # field the action does not take can hold a value only because a change put
-  # it there — `add_images` folding `:new_images` onto `:images` — from input
-  # that was itself checked, so a minted key counts there wherever it was
-  # uploaded. That holds only while the input it folds from is an attachment
-  # field: a change that builds an attachment from an argument of another type
-  # (a string, a map) makes its target trust any key this page minted.
+  # A minted key is accepted only in the field it was uploaded for, among the
+  # fields the action takes as input. A field the action does not take can only
+  # get a value from a change (`add_images` folding `:new_images` into
+  # `:images`), so a minted key is accepted there. This is only safe while that
+  # change folds from an attachment field.
   #
-  # The binding is per top-level field, as the issued keys are: a key uploaded
-  # for one attachment field of a sub-form can still move to another attachment
-  # field under the same top-level field (a row's `:scan` into a row's `:photo`).
+  # The binding is per top-level field. Inside one sub-form a key can still move
+  # between two attachment fields.
   defp unissued_fields(form, socket) do
     issued = Map.get(socket.assigns, :ash_quick_issued_attachment_keys, %{})
     minted = Map.get(socket.assigns, :ash_quick_minted_attachment_keys, %{})
@@ -192,16 +171,15 @@ defmodule AshQuick.LiveView.AttachmentKeys do
     Enum.map(accepted ++ arguments, &to_string/1)
   end
 
-  # No action to read inputs from: every field is one a post could set.
+  # No action to read inputs from, so every field counts as input.
   defp action_inputs(_source), do: :all
 
   defp input?(:all, _name), do: true
   defp input?(inputs, name), do: name in inputs
 
-  # Each field goes back to what the form held for it: its last accepted
-  # params, or — where it has none yet — nothing, so the record's own value
-  # stands. An embed left out of the params would be cleared instead, so it is
-  # carried from the changeset the way an upload's fold carries it.
+  # Each field goes back to its last accepted params, or to nothing when it has
+  # none, so the record's own value stays. An embed left out of the params would
+  # be cleared, so it is carried over from the changeset.
   defp restore_held_params(params, form, fields) do
     keys = Enum.map(fields, &to_string/1)
 

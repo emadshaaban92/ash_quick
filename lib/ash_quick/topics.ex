@@ -114,9 +114,8 @@ defmodule AshQuick.Topics do
   def delimiter, do: ":"
 
   @doc false
-  # The `Ash.Notifier.PubSub` template part that renders the tenant segment of
-  # a multitenant resource's topics, or `nil` for one without multitenancy.
-  # Takes a resource or, while it compiles, its DSL state.
+  # The `Ash.Notifier.PubSub` template part for the tenant segment, or `nil`
+  # without multitenancy. Takes a resource or DSL state.
   def tenant_template(resource) do
     case Ash.Resource.Info.multitenancy_strategy(resource) do
       :attribute -> Ash.Resource.Info.multitenancy_attribute(resource)
@@ -131,8 +130,8 @@ defmodule AshQuick.Topics do
   @crossing [:allow_global, :bypass, :bypass_all]
 
   @doc false
-  # Whether some reader may read this resource across tenants, and so listens
-  # on the bare topics. Takes a resource or, while it compiles, its DSL state.
+  # Whether the resource can be read across tenants, so the bare topics are used
+  # too. Takes a resource or DSL state.
   def publishes_bare?(resource) do
     is_nil(Ash.Resource.Info.multitenancy_strategy(resource)) or
       Ash.Resource.Info.multitenancy_global?(resource) or
@@ -142,8 +141,8 @@ defmodule AshQuick.Topics do
   end
 
   @doc false
-  # Whether a notification's tenant segment names a topic: false only for a
-  # value containing the delimiter. A `nil` one is skipped by the template.
+  # False only when the tenant value contains the delimiter. A `nil` tenant is
+  # skipped by the template.
   def nameable?(%Ash.Notifier.Notification{resource: resource} = notification) do
     value =
       case tenant_template(resource) do
@@ -155,10 +154,7 @@ defmodule AshQuick.Topics do
     is_nil(value) or not String.contains?(to_string(value), delimiter())
   end
 
-  # The same value the publishing side renders: what Ash compares an attribute
-  # tenant against (`parse_attribute` over `Ash.ToTenant`), or the tenant a
-  # context resource's changeset carries (`Ash.ToTenant`). The template joins
-  # it with `to_string/1`, and so does this.
+  # The same value the publishing side renders, joined with `to_string/1`.
   defp tenant_value(_resource, nil), do: nil
 
   defp tenant_value(resource, tenant) do

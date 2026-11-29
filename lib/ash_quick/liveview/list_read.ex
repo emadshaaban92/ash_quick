@@ -1,8 +1,8 @@
 defmodule AshQuick.LiveView.ListRead do
   @moduledoc false
-  # The list's read: which rows, in which order and which page of them, with
-  # the fields its table draws loaded, and the first read of a page, which
-  # reads it once more without a custom filter that raised.
+  # The list's read: which rows, their order and page, with the table's fields
+  # loaded. The first read of a page is retried without a custom filter that
+  # raised.
   require Ash.Query
   require Logger
   import Phoenix.LiveView, only: [put_flash: 3]
@@ -16,8 +16,7 @@ defmodule AshQuick.LiveView.ListRead do
   alias AshQuick.LiveView.Utils
   alias AshQuick.LiveView.QuickView.Options
 
-  # Timed as `[:ash_quick, :list, :read]` (see `AshQuick.Telemetry`), the
-  # query's building with it: loading the fields is part of what a read costs.
+  # Timed as `[:ash_quick, :list, :read]`, including building the query.
   def load_data!(socket, %URLParams{} = params, %Options{} = options) do
     limit = params.limit
     offset = get_offset(params.page, limit)
@@ -58,10 +57,8 @@ defmodule AshQuick.LiveView.ListRead do
     |> read_query(params, options)
     |> Utils.load_fields(options.list_fields, strict?: true)
     |> Ash.Query.load(options.load ++ options.list_load, strict?: true)
-    # Not drawn as a column unless listed, but every row's checkbox is named
-    # after it. An aggregate label needing a tenant the reader has not got is
-    # skipped, not failing the whole read, and those rows' checkboxes are
-    # named by id.
+    # Each row's checkbox is named by the display label. A label that cannot be
+    # loaded is skipped, and the checkbox is named by id.
     |> Utils.load_display_label()
     |> then(
       &Ash.Query.load(
@@ -72,8 +69,7 @@ defmodule AshQuick.LiveView.ListRead do
     |> maybe_load_active(options.resource)
   end
 
-  # Which rows, in which order: the list's read through its search, filters
-  # and sort, loading nothing.
+  # The list's query with search, filters and sort, loading nothing.
   def read_query(socket, %URLParams{} = params, %Options{} = options) do
     options.resource
     |> Ash.Query.for_read(
@@ -87,10 +83,8 @@ defmodule AshQuick.LiveView.ListRead do
     |> apply_sort(params, options)
   end
 
-  # An action that counts on request (Ash's default, `countable true`) is asked
-  # to, so its pager can say how many pages there are. One that declares
-  # `countable false` refuses the request outright, and its list pages without
-  # a total.
+  # Counts unless the action declares `countable false`. Then the list pages
+  # without a total.
   defp countable?(%{pagination: %{countable: countable}}), do: countable != false
   defp countable?(_action), do: false
 
@@ -109,8 +103,7 @@ defmodule AshQuick.LiveView.ListRead do
 
   defp maybe_apply_custom_filter(query, nil, _scope, _options), do: query
 
-  # On Day reads its date in the reader's zone, the one the list shows
-  # timestamps in.
+  # On Day uses the reader's time zone.
   defp maybe_apply_custom_filter(query, custom_filter, scope, options) do
     case CustomFilter.build_ash_filter(custom_filter,
            fields: row_fields(query, options),
@@ -121,55 +114,27 @@ defmodule AshQuick.LiveView.ListRead do
     end
   end
 
-  # The fields a row can name, the ones the list offers, whose types say how
-  # some rows are asked: Is Empty on a string or a list, and a row comparing
-  # a `Money`. `ListFilterGuard.drop_refused_rows/4` has dropped a row on any
-  # other, and `build_ash_filter/2` reads none.
+  # The fields a row can name. `ListFilterGuard.drop_refused_rows/4` already
+  # dropped rows on any other field.
   defp row_fields(query, options), do: ListFilterGuard.listed_fields(query.resource, options)
 
-  # A custom filter is the one part of this query a visitor authors, and there
-  # is no asking in advance whether it works.
-  # `ListFilterGuard.drop_refused_rows/4` has dropped every row on a field the
-  # list does not offer, or by an operator the form does not offer, but a row
-  # can still fail where nothing before the read sees it:
+  # A custom filter comes from the visitor and can still fail in the data layer,
+  # for example a hand-written link with a value the field's type cannot cast.
+  # `FilterForm` checks typed values, but it cannot know everything the data
+  # layer refuses.
   #
-  #   * a real field carrying a value its type cannot cast — which
-  #     `filter_input/2` accepts, and the *data layer* refuses, as an
-  #     `Ecto.Query.CastError`. `FilterForm` refuses such a value on Apply,
-  #     under its row, by asking the field's type as Ash's filter does
-  #     (`Ash.Type.coerce/3`), so a typed one never gets here. A link still
-  #     can, written by hand;
-  #   * anything else the data layer refuses that the form cannot know of.
+  # So a read that raises with a filter is tried once more without it. If that
+  # works, the filter is dropped from the params with a flash. If it raises too,
+  # the error stands, because the host's own `base_filter`, `filters` and
+  # `sort_by` should fail loudly.
   #
-  # Each arrives the same way: raised by `Ash.read!` from inside
-  # `handle_params/3`, taking the mount down rather than showing on the page.
-  # The form's check is for the visitor, who is told which row was wrong; it
-  # sees only what the form offers, and only the cast, not everything the data
-  # layer will refuse. So the filter is not validated here — it is tried, and
-  # this path stays the backstop for whatever reaches it.
+  # `ash_error?/1` lets an error from outside the read keep raising.
   #
-  # A read that raises with a filter applied is read once more without it. If
-  # that succeeds the filter was the problem: it is dropped from the params the
-  # whole page is built from, with a flash saying so, and the list, the export
-  # query, the filter form and `full_path/2` all follow. If it raises too, the
-  # filter was never the problem and that error stands — `base_filter`,
-  # `filters` and `sort_by` are the host's own, and a bug in one should keep
-  # raising loudly rather than become a flash a visitor can do nothing about.
+  # The flash can be wrong when a read fails once and works on the retry, so the
+  # error is logged first.
   #
-  # Neither is recognisable. An uncastable value reaches us as an
-  # `Ash.Error.Unknown` whose `:error` is the data layer's
-  # `Ecto.Query.CastError` already rendered to a string — the same struct a
-  # bug in the read produces, so there is nothing to tell them apart. What the
-  # rescue can say is that the error came from the read at all:
-  # `ash_error?/1` lets a raise out of `load_data!/3`'s own pipeline keep
-  # raising instead of being reported as the visitor's filter.
-  #
-  # Rescued either way means the flash can be wrong — a read that fails once and
-  # succeeds on the retry gets it too — so the error is logged before the retry.
-  #
-  # The page is handed to `keep_live/4` as `:initial`, so this is the render's
-  # one read rather than a probe in front of another one. Refetches re-run the
-  # closure below, which closes over the corrected params.
+  # The page is given to `keep_live/4` as `:initial`, so this is the render's
+  # only read.
   def initial_read(socket, %URLParams{custom_filter: nil} = params, %Options{} = options),
     do: {socket, params, load_data!(socket, params, options)}
 
@@ -185,16 +150,11 @@ defmodule AshQuick.LiveView.ListRead do
   end
 
   defp retry_without_filter(socket, %URLParams{} = params, %Options{} = options, error) do
-    # Never the filter's values: they are what the visitor typed (an email, a
-    # name), and the data layer's cast error quotes them back, so each value is
-    # redacted out of the messages. The start of a message stays, because it is
-    # what tells a refused value from a host bug or a dropped connection; the
-    # rest goes, because an error such as `InvalidFilterValue` goes on to
-    # inspect the whole query, the actor and their email included. The field
-    # names come from the URL too, so they are inspected, and a message is cut
-    # to one line, or a newline in one would forge a log line. The frames are
-    # each inner error's own: the rescue's trace is only where `Ash.read!`
-    # re-raised, the same for every failure.
+    # The log never holds the filter's values: they are redacted from the
+    # messages. Only the start of each message is kept, because the rest can
+    # inspect the whole query and the actor. Field names come from the URL, so
+    # they are inspected, and each message is cut to one line: a newline in one
+    # would forge a log line.
     values = CustomFilter.values(params.custom_filter)
     timed_out? = timed_out?(error)
 
@@ -215,9 +175,8 @@ defmodule AshQuick.LiveView.ListRead do
     """)
 
     if timed_out? do
-      # The filter was read, and too slowly: the list is read without it,
-      # as any other, but the visitor is told so, and the filter form opens
-      # holding the filter, to narrow it rather than write it again.
+      # The read timed out. The list is read without the filter, the visitor is
+      # told, and the filter form opens with the filter in it.
       held = params.custom_filter
       params = %URLParams{params | custom_filter: nil, show_custom_filter: true}
 
@@ -237,14 +196,9 @@ defmodule AshQuick.LiveView.ListRead do
         "Reading the list with that filter took too long, so the list shows unfiltered. Narrow the filter and apply it again."
       )
 
-  # Whether the read failed for taking too long, rather than for the
-  # filter: Postgres cancelling it at its `statement_timeout`. It reaches the
-  # rescue as Ash's unknown error around Postgrex's own, which may be
-  # rendered to text by then. A connection error is not one: the pool says
-  # `connection is closed because of an error, disconnect or timeout` for a
-  # dropped connection as for one that ran out of time, and the visitor is
-  # not told a filter took too long over a disconnect. The module is named
-  # rather than matched: AshQuick does not depend on Postgrex.
+  # Whether the read failed on Postgres's `statement_timeout`. A dropped
+  # connection does not count. The module is written as a bare name: AshQuick
+  # does not depend on Postgrex.
   @doc false
   def timed_out?(error) do
     error
@@ -275,8 +229,8 @@ defmodule AshQuick.LiveView.ListRead do
     "#{inspect(error.__struct__)}: #{summary(error, values)}\n#{frames(error)}"
   end
 
-  # The message without Ash's bread crumbs, values redacted, on one line and cut
-  # short of whatever context the error inspects after it.
+  # The message without Ash's bread crumbs, with values redacted, on one line
+  # and cut short.
   defp summary(error, values) do
     summary =
       error
@@ -300,9 +254,8 @@ defmodule AshQuick.LiveView.ListRead do
 
   @redacted "[filter value]"
 
-  # Quoted wherever it appears; bare only from four characters up, below which
-  # it would be cut out of words and numbers the message needs. A value that
-  # short identifies no one.
+  # A quoted value is always redacted. A bare one only from four characters up,
+  # or it would be cut out of other words.
   defp redact(message, values) do
     Enum.reduce(values, message, fn value, message ->
       message = String.replace(message, inspect(value), @redacted)
@@ -313,13 +266,10 @@ defmodule AshQuick.LiveView.ListRead do
     end)
   end
 
-  # A column the visitor sorted by goes first, then the QuickView's `sort_by`,
-  # then the action's own sort, each ordering the rows the one before ties on;
-  # Ash ends every paginated read with the primary key, so ties left after all
-  # of them keep their order across pages. The column goes through
-  # `sort_input/3`, as a visitor's input: Ash refuses a private field there,
-  # and authorizes it against field policies. Prepending it shifts the indices
-  # Ash keeps of input sorts, so `sort_by` is not authorized as one.
+  # Sort order: the column the visitor picked, then the QuickView's `sort_by`,
+  # then the action's own sort. The column goes through `sort_input/3`, which
+  # refuses private fields and applies field policies. Putting it first shifts
+  # the indexes Ash keeps of input sorts, so `sort_by` is not authorized as one.
   defp apply_sort(query, %URLParams{} = params, %Options{} = options) do
     query = maybe_apply_sort(query, options.sort_by)
 

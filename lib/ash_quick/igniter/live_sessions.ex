@@ -1,11 +1,10 @@
 if Code.ensure_loaded?(Igniter) do
   defmodule AshQuick.Igniter.LiveSessions do
     @moduledoc false
-    # The router's live sessions as `mix ash_quick.install` and
-    # `mix ash_quick.gen.quick_view` read them: which run AshQuick's mount,
-    # which have the route gate, and which serve QuickViews. A stage is matched
-    # by the module it names, however the router spells it: written out, as
-    # `{Module, :stage}`, or through an `alias` in scope where it is used.
+    # Reads the router's live sessions for `mix ash_quick.install` and `mix
+    # ash_quick.gen.quick_view`: which run AshQuick's mount, which have the
+    # route gate, and which serve QuickViews. A hook is matched by its module,
+    # written in full, as `{Module, :stage}` or through an `alias`.
 
     alias Igniter.Code.Common
     alias Igniter.Code.Function
@@ -124,10 +123,9 @@ if Code.ensure_loaded?(Igniter) do
       end
     end
 
-    # Resolved against the router's own `alias` forms rather than through
-    # Igniter's environment, which stops at the first `use` it cannot expand
-    # (a router's `use MyAppWeb, :router`) and hands the short name back.
-    # Compared as text, so reading a router creates no atoms.
+    # Resolved against the router's own `alias` lines. Igniter's environment
+    # stops at the first `use` it cannot expand. Compared as text, so no atoms
+    # are created.
     defp module?(zipper, module, aliases) do
       case zipper |> Common.maybe_move_to_single_child_block() |> Zipper.node() do
         {:__aliases__, _meta, parts} ->
@@ -150,11 +148,9 @@ if Code.ensure_loaded?(Igniter) do
 
     defp dotted(parts), do: Enum.map_join(parts, ".", &Atom.to_string/1)
 
-    # The aliases in scope where `zipper` is: every `alias` written before it
-    # in each block enclosing it, the innermost winning, as short name to the
-    # full module's segments. `alias A.B`, `alias A.B, as: C` and
-    # `alias A.{B, C.D}`; one whose module is not written out in full, such as
-    # `alias __MODULE__.X`, is left out.
+    # The aliases in scope at `zipper`, as short name to the full module's
+    # segments. The innermost wins. An alias whose module is not written in
+    # full, such as `alias __MODULE__.X`, is left out.
     defp aliases_in_scope(zipper), do: aliases_in_scope(zipper, %{})
 
     defp aliases_in_scope(zipper, acc) do

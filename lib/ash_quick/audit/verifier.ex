@@ -1,28 +1,14 @@
 defmodule AshQuick.Audit.Verifier do
   @moduledoc false
-  # Refuses to compile a resource that audits with no usable store behind it.
+  # Refuses to compile a resource that audits without a usable store.
   #
-  # Auditing is on by default, and there is deliberately no degraded mode to
-  # fall back to: a resource whose store is missing, names nothing, is not a
-  # resource, or cannot take the row, compiles clean today and then fails on
-  # every create, update and destroy — from inside the action's transaction,
-  # across the resource's whole surface. Over-auditing is cheap and reversible;
-  # under-auditing is discovered by whoever needed the log and did not have it,
-  # so the gap belongs at compile time, against the configuration that caused
-  # it rather than against whoever next saves a record.
+  # Without this, a missing or wrong store would fail every write at runtime.
   #
-  # Keyed on the attached change rather than on the declaration, so both routes
-  # into auditing are covered at once: `AshQuick.Audit.Transformer` has already
-  # appended it by the time verifiers run, and a resource auditing only some of
-  # its actions attaches it by hand without entering the section at all. That
-  # also means the resources the transformer never attaches to — the store
-  # itself, embedded resources — are not asked for a store of their own.
+  # Checks for the attached change, not the declaration, so a resource that
+  # attaches the change by hand is covered too.
   #
-  # Only the *presence and shape* of the store are settled here — which store a
-  # write goes to is still read per write, since nothing about a resource's
-  # compiled form depends on it. A host configuring `:audit_resource` in
-  # `runtime.exs` therefore has to move it to `config.exs`, the same constraint
-  # `AshQuick.Bookkeeping.Verifier` already puts on `:actor_resource`.
+  # The store is checked at compile time, so a host must set `:audit_resource`
+  # in `config.exs`, not `runtime.exs`. Only its presence and shape are checked.
   use Spark.Dsl.Verifier
 
   alias AshQuick.Audit.Declaration
@@ -47,9 +33,8 @@ defmodule AshQuick.Audit.Verifier do
     end
   end
 
-  # `read_actions` names reads to record, and both ways it can name nothing are
-  # a resource that believes its reads are recorded when none are: a name that
-  # is not one of its read actions, and a resource that records nothing at all.
+  # A name in `read_actions` that is not a read action, or one on a resource
+  # that records nothing, would record no reads.
   defp check_read_actions(_dsl_state, []), do: :ok
 
   defp check_read_actions(dsl_state, names) do
@@ -65,11 +50,7 @@ defmodule AshQuick.Audit.Verifier do
     end
   end
 
-  # `record_context` names context keys a row keeps, so on a resource that
-  # writes no row it keeps nothing, and the resource believes otherwise. Keyed on
-  # the attached change, as the store check is: a resource that turns auditing
-  # off and attaches the change to some actions by hand writes rows for those,
-  # and they read the same list.
+  # `record_context` on a resource that writes no row would keep nothing.
   defp check_record_context(_dsl_state, []), do: :ok
 
   defp check_record_context(dsl_state, _keys) do
@@ -147,18 +128,11 @@ defmodule AshQuick.Audit.Verifier do
 
   defp check(nil, dsl_state), do: {:error, error(dsl_state, no_store())}
 
-  # `:nofile` is a name that resolves to nothing — a typo in `config.exs` or in
-  # `store`, which is the likeliest way to reach this verifier at all and is
-  # caught nowhere else: the schema's `{:spark, Ash.Resource}` takes an
-  # unresolvable module without complaint. Every other reason is a module that
-  # exists and the compiler could not produce, which is not this verifier's to
-  # report — answering that with a message about auditing would bury the error
-  # that actually happened.
+  # `:nofile` means the name resolves to nothing, most likely a typo. Any other
+  # reason is a compile failure that is not ours to report.
   #
-  # The store is reached through a variable, so no resource picks up a tracked
-  # compile-time dependency on it — but the answer still needs it compiled, and
-  # `ensure_compiled/1` is what waits for the parallel compiler instead of
-  # reading a module that is not there yet.
+  # `ensure_compiled/1` waits for the parallel compiler. The store is reached
+  # through a variable, so no compile-time dependency is tracked.
   defp check(store, dsl_state) do
     case Code.ensure_compiled(store) do
       {:module, _module} -> check_resource(store, dsl_state)
@@ -175,9 +149,7 @@ defmodule AshQuick.Audit.Verifier do
     end
   end
 
-  # A store is written through its `:create` action, so one without it takes no
-  # row at all — reported as itself rather than as every column an action that
-  # is not there does not accept.
+  # The store is written through its `:create` action.
   defp check_create(store, dsl_state) do
     case Ash.Resource.Info.action(store, :create) do
       nil -> {:error, error(dsl_state, no_create_action(store))}
@@ -196,12 +168,8 @@ defmodule AshQuick.Audit.Verifier do
     end
   end
 
-  # A write with no actor is recorded with `actor_id: nil` and
-  # `real_actor_id: nil`, so a store that refuses `nil` in either fails every
-  # background job, scheduled task and integration that writes an audited
-  # resource. Read off the attribute either way: a `belongs_to` hands its
-  # `allow_nil?` to the source attribute. An argument carrying the id into the
-  # action refuses `nil` on its own.
+  # A write with no actor records `actor_id: nil` and `real_actor_id: nil`, so
+  # the store must allow `nil` in both.
   defp check_actor_ids(store, action, dsl_state) do
     case Enum.find_value([:actor_id, :real_actor_id], &refuses_nil(store, action, &1)) do
       nil -> check_changes(store, action, dsl_state)
@@ -225,13 +193,8 @@ defmodule AshQuick.Audit.Verifier do
     end
   end
 
-  # `changes` is the one column a store is allowed not to have: it was added
-  # after the rest, and a host still on the older store has to keep writing rows
-  # rather than stop dead on the next `mix deps.update`. So its absence is
-  # nothing to report — AshQuick leaves the key out of the row entirely. A store
-  # that *has* it is held to the same standard as every other column, because a
-  # column of the wrong type or one the `:create` action will not take fails
-  # every write exactly as those do.
+  # A store may lack the `changes` column. If it has it, it is checked like the
+  # others.
   defp check_changes(store, action, dsl_state) do
     case Ash.Resource.Info.attribute(store, :changes) do
       nil -> :ok
@@ -248,10 +211,7 @@ defmodule AshQuick.Audit.Verifier do
     end
   end
 
-  # A column the store has but its `:create` will not take is the same failure
-  # one write later — `NoSuchInput`, on a private attribute `accept :*` skips.
-  # An argument of that name is taking it too: a store relating its actor takes
-  # `actor_id` through one rather than through `accept`.
+  # An argument with the column's name counts as accepting it.
   defp accepted(%{accept: accept, arguments: arguments}) do
     accept ++ Enum.map(arguments, & &1.name)
   end

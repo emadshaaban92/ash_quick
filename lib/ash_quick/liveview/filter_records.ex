@@ -1,12 +1,10 @@
 defmodule AshQuick.LiveView.FilterRecords do
   @moduledoc false
-  # The records a record row of the list's filter picks from, and those it
-  # holds, as `AshQuick.LiveView.Picker` options: read through the
-  # destination's lookup action with the reader's scope, so a record they
-  # may not read is neither offered nor named. An option is
-  # `%{value:, label:, hint:}`, its label the record's display name, its hint
-  # the display hint, and its value its primary key as the row holds it and
-  # the URL carries it, a string.
+  # The records a record row of the filter offers and holds, as
+  # `AshQuick.LiveView.Picker` options. They are read through the destination's
+  # lookup action with the reader's scope. An option is `%{value:, label:,
+  # hint:}`: the display label, the display hint and the primary key as a
+  # string.
   use Gettext, backend: AshQuick.Gettext
   require Ash.Query
   require Logger
@@ -16,8 +14,7 @@ defmodule AshQuick.LiveView.FilterRecords do
   alias AshQuick.LiveView.URLParams
   alias AshQuick.LiveView.Utils
 
-  # A destination can hold thousands of records, so the picker offers the
-  # first few a search matches, and the search narrows them.
+  # The picker shows the first few matches and the search narrows them.
   @limit 20
 
   @doc """
@@ -103,9 +100,7 @@ defmodule AshQuick.LiveView.FilterRecords do
   """
   def unavailable(id), do: %{label: gettext("Unavailable record"), value: id, hint: nil}
 
-  # Inactive records are offered too, though a relationship dropdown hides
-  # them: a list is filtered by what its rows hold, and a row can hold a
-  # record that has since been deactivated.
+  # Inactive records are offered too, because a row can hold one.
   defp query(resource, key, search, scope) do
     resource
     |> Ash.Query.for_read(
@@ -114,17 +109,14 @@ defmodule AshQuick.LiveView.FilterRecords do
       scope: scope
     )
     |> Ash.Query.select(key.name)
-    # An aggregate label needing a tenant the reader has not got is skipped
-    # rather than failing the read, and the record is named by its key, as a
-    # list row's checkbox is.
+    # A label that cannot be loaded is skipped, and the record is named by its
+    # key.
     |> Utils.load_display_label()
     |> Utils.load_display_hint()
   end
 
-  # The options read, and whether there are more past them. A read the
-  # destination refuses offers nothing, as one it filters to nothing does,
-  # and is logged: the visitor sees an empty picker, or a record they picked
-  # named as unavailable, and nothing more.
+  # The options read, and whether there are more. A refused read offers nothing
+  # and is logged.
   defp read(query, key) do
     case Ash.read(query) do
       {:ok, %{results: records} = page} ->

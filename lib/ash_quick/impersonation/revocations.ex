@@ -81,10 +81,10 @@ defmodule AshQuick.Impersonation.Revocations do
       Keyword.get_lazy(opts, :pubsub_server, &AshQuick.BrowserSessionPresence.pubsub_server/0)
 
     :ok = Phoenix.PubSub.subscribe(pubsub, @topic)
-    # Nodes connect after the tree is up, and reconnect after a netsplit, so
-    # the exchange happens on every connection rather than once at boot.
+    # Nodes connect and reconnect at any time, so the sync runs on every
+    # connection.
     :ok = :net_kernel.monitor_nodes(true)
-    # Whoever is already connected answers with what they hold.
+    # Nodes already connected reply with what they hold.
     Phoenix.PubSub.broadcast_from(pubsub, self(), @topic, {:sync, self()})
     Process.send_after(self(), :purge, @purge_interval)
 
@@ -104,8 +104,7 @@ defmodule AshQuick.Impersonation.Revocations do
     {:noreply, state}
   end
 
-  # Both ends see the connection, so each asks the other: this side learns
-  # what that one holds, and that side learns ours from its own request.
+  # Both sides see the connection, so each asks the other.
   def handle_info({:nodeup, node}, state) do
     send({__MODULE__, node}, {:sync, self()})
     {:noreply, state}
@@ -129,9 +128,8 @@ defmodule AshQuick.Impersonation.Revocations do
     :ets.insert(@table, Enum.filter(entries, fn {_id, expires_at} -> expires_at > now end))
   end
 
-  # A second past the token's own expiry. The token is signed a moment after
-  # `started_at` and checked to the millisecond, while this keeps whole
-  # seconds, so without it the entry could lapse before the token does.
+  # One second past the token's expiry. Whole seconds are kept here, so without
+  # it the entry could expire before the token.
   defp expires_at(started_at) do
     DateTime.to_unix(started_at) + Config.impersonation_max_age() + 1
   end

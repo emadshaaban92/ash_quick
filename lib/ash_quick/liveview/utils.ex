@@ -23,9 +23,8 @@ defmodule AshQuick.LiveView.Utils do
     |> Enum.map_join(" ", &String.capitalize/1)
   end
 
-  # Only a create, update or destroy offers fields. A form can still be built
-  # for a read: AshPhoenix builds a sub-form for one where a relationship looks
-  # its records up (`on_lookup`), and the page draws none of it.
+  # Only a create, update or destroy has fields. AshPhoenix can build a sub-form
+  # for a read (`on_lookup`), but the page draws none.
   def action_fields(resource, action_name) do
     case Ash.Resource.Info.action(resource, action_name) do
       %{type: type} = action when type in [:create, :update, :destroy] ->
@@ -292,8 +291,8 @@ defmodule AshQuick.LiveView.Utils do
 
   def created_values(_argument, _relationship, _action), do: nil
 
-  # The options as the change will run them: its `type`'s defaults under
-  # what it says, resolved by Ash as `manage_relationship` resolves them.
+  # The options as the change will run them: its `type`'s defaults under its
+  # own.
   defp manage_opts(relationship, change) do
     opts = change[:opts] || []
     defaults = if opts[:type], do: Ash.Changeset.manage_relationship_opts(opts[:type]), else: []
@@ -333,8 +332,8 @@ defmodule AshQuick.LiveView.Utils do
   def public_action?(resource, action_name),
     do: match?(%{public?: true}, Ash.Resource.Info.action(resource, action_name))
 
-  # `action_changes/2` puts global changes first; the action's own change is the
-  # more specific statement, so it is the one looked at first.
+  # `action_changes/2` puts global changes first. The action's own change is
+  # checked first.
   defp managed_relationship(resource, action, argument) do
     case managed_change(resource, action, argument) do
       nil -> nil
@@ -524,21 +523,18 @@ defmodule AshQuick.LiveView.Utils do
     |> load_fields(rest, opts)
   end
 
-  # A path through relationships (`[bin: :item_count]`,
-  # `[packing: [box: :bin]]`) loaded by the rule its last field would be
-  # loaded by at the top: an aggregate needing a tenant the query has not got
-  # is left out, though the relationships reaching it are still loaded, so the
-  # record it would have named is still there to link; and a path stopping at a
-  # relationship brings the destination's label too. Returns the path's load,
-  # and the label load beside it, or `nil` — merged rather than strict, for the
-  # reason `maybe_load_field/3` gives.
+  # Loads a path through relationships (`[bin: :item_count]`, `[packing: [box:
+  # :bin]]`) by the rule for its last field. An aggregate that needs a tenant
+  # the query lacks is left out, but the relationships are still loaded. A path
+  # that stops at a relationship loads the destination's label too. Returns the
+  # path's load and the label load, or `nil`.
   defp path_loads(resource, [{name, nested}], tenant) when is_atom(name) do
     case Ash.Resource.Info.relationship(resource, name) do
       %{destination: destination} ->
         {load, labels} = path_loads(destination, nested, tenant)
         {[{name, load}], labels && [{name, labels}]}
 
-      # Not a relationship: loaded as written, so Ash says what is wrong.
+      # Not a relationship. Loaded as written, so Ash reports the problem.
       nil ->
         {[{name, nested}], nil}
     end
@@ -571,13 +567,10 @@ defmodule AshQuick.LiveView.Utils do
     end
   end
 
-  # A field that stops at a relationship renders as the destination's display
-  # label, so the label is named rather than left to the plain load: that one
-  # brings every attribute of the destination only while nothing else has
-  # narrowed its select, and an attribute label would silently go missing when
-  # something had. The nested load is deliberately not `strict?` for the
-  # opposite reason — the same relationship is usually also listed under an
-  # explicit path, and narrowing its select here would drop whatever that reads.
+  # A field that stops at a relationship renders the destination's display
+  # label, so the label is loaded by name. The nested load is not `strict?`: the
+  # same relationship is often listed under another path, and a strict load
+  # would narrow its select.
   defp maybe_load_field(query, %struct{name: name, destination: destination}, opts)
        when struct in @relationships do
     query
@@ -602,14 +595,10 @@ defmodule AshQuick.LiveView.Utils do
     Ash.Query.load(query, field_name, opts)
   end
 
-  # What a field stopping at a relationship renders the record from: the
-  # record as a plain load brings it, every attribute selected by default,
-  # and its label. The attributes are named rather than left to that load,
-  # because a strict load brings them only while nothing else has narrowed the
-  # destination's select: a field listed earlier reaching one field of the same
-  # record (`[bin: :item_count]` before `:bin`) would otherwise leave a widget
-  # handed the record with `NotLoaded` attributes. Merged, so it widens the
-  # select and never narrows it.
+  # What such a field loads from the record: its default attributes and its
+  # label. The attributes are named, because an earlier field that reaches one
+  # field of the same record (`[bin: :item_count]` before `:bin`) could
+  # otherwise leave them `NotLoaded`.
   defp record_fields(destination, tenant) do
     Enum.to_list(Ash.Resource.Info.selected_by_default_attribute_names(destination)) ++
       label_fields(destination, tenant)
@@ -737,11 +726,10 @@ defmodule AshQuick.LiveView.Utils do
   def field_path(field), do: field
 
   @doc false
-  # Whether a single attachment argument stands for the record's own attachment
+  # Whether a single attachment argument stands for the record's attachment
   # attribute of the same name, as in `change set_attribute(:image,
-  # arg(:image))`: it then starts from, and on a save with no upload keeps,
-  # what the record holds. Any other argument, a list among them, starts from
-  # nothing: an append-style action would add the stored files again.
+  # arg(:image))`. Then it starts from the record's value and keeps it on a save
+  # without an upload. Any other argument starts from nothing.
   def mirrors_attachment_attribute?(resource, %Ash.Resource.Actions.Argument{
         name: name,
         type: AshQuick.AshTypes.Attachment

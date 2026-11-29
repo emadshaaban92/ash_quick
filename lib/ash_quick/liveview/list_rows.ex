@@ -1,33 +1,22 @@
 defmodule AshQuick.LiveView.ListRows do
   @moduledoc false
-  # Rows hold their place
-  # ---------------------
+  # Rows on a live list do not move unless the reader asks. A refetch re-reads
+  # the rows on screen by id, with the list's search and filters and the
+  # reader's scope, and puts each back in its place.
   #
-  # Nothing on a live list moves unless its reader asks: a row that shifted
-  # under the pointer is a click or a tick on the wrong record. So a refetch
-  # re-reads the rows already on screen, by id, with the list's own search and
-  # filters and through the reader's scope, and puts each back in its slot.
+  # A row that does not come back becomes a placeholder: "No longer available".
+  # The same text covers a destroyed row, one that left the filter and one the
+  # reader may no longer read. Why a record left is not the reader's to know.
   #
-  # A row that does not come back keeps its slot as a placeholder: no data, no
-  # link, no checkbox, only "No longer available". That one wording covers a
-  # row destroyed, one edited out of the filter and one the reader may no
-  # longer read: why a record left is not the reader's to know, and telling
-  # the last two apart would mean reading past the reader's policies.
+  # A record that now belongs on the page but is not on it is not inserted. A
+  # bar offers a Reload. Whether to show it is decided by the reader's own read
+  # (see `news?/6`).
   #
-  # A record that would now belong on the page but is not on it — created
-  # elsewhere, or edited into the filter — is announced, not inserted: a bar
-  # over the table offers a Reload, which reads the list afresh from its URL.
-  # Whether there is one is asked of the reader's own read of their page (see
-  # `news?/6`), so a record they may not read never raises the bar.
+  # The reader's own actions read the list fresh.
   #
-  # The reader's own actions are the exception, being what they asked for: a
-  # row action returns through its modal to a fresh read, and a bulk run reads
-  # the list afresh, so a queue the reader works through closes up.
-  #
-  # `:row_order` is the screen: the ids drawn, in the order drawn, the
-  # placeholders' among them. `:data` holds only the records still read back,
-  # so everything that acts on rows — selection, bulk runs, row menus, export —
-  # sees none of the placeholders.
+  # `:row_order` is the ids drawn, in order, placeholders included. `:data`
+  # holds only the records still readable, so selection, bulk runs, row menus
+  # and export never see placeholders.
   require Ash.Query
   import Phoenix.Component, only: [assign: 2, assign: 3]
 
@@ -44,9 +33,8 @@ defmodule AshQuick.LiveView.ListRows do
     }
   end
 
-  # The rows on screen that are not placeholders yet, read again and put back
-  # in screen order. Which of them did not come back is `after_refetch/4`'s to
-  # work out, since the refetch callback can only return the page.
+  # Re-reads the rows on screen that are not placeholders, in screen order.
+  # `after_refetch/4` works out which did not come back.
   defp read_rows!(socket, params, options, order, gone) do
     case Enum.reject(order, &MapSet.member?(gone, &1)) do
       [] ->
@@ -66,10 +54,9 @@ defmodule AshQuick.LiveView.ListRows do
     end
   end
 
-  # What a refetch reads depends on what woke it. A row on screen, or a record
-  # one of them shows, re-reads the rows; a record off screen only asks whether
-  # the bar should go up. Woken by nothing it recorded (a host's own
-  # `handle_live/4`), it re-reads the rows.
+  # A notice for a row on screen, or for a record one shows, re-reads the rows.
+  # One for a record off screen only checks whether to show the bar. With
+  # nothing noted (a host's own `handle_live/4`), the rows are re-read.
   def refetch_rows(socket, params, options) do
     %{data: data, row_order: order, gone_rows: gone, list_pending: pending} = socket.assigns
 
@@ -96,16 +83,12 @@ defmodule AshQuick.LiveView.ListRows do
     |> keep_to_shown_rows(back)
   end
 
-  # Whether a record this page was told about, and is not showing, now belongs
-  # on it. Asked of the reader's own read of the page they are on (its offset
-  # and limit), so a record they may not read never counts.
+  # Whether a noted record that is not shown now belongs on the page. Decided by
+  # the reader's own read of this page.
   #
-  # A created record on that page is new. An updated one may only have moved
-  # up from the next page because a row above it left, which is no news at
-  # all, so it counts only where a move-up cannot explain it: sorted in among
-  # the rows still shown, or on a page that was the last when drawn, which had
-  # no next page to move up from. What that leaves out — an edit that sorts a
-  # record onto the very end of a full page — waits for the next navigation.
+  # A created record on the page is news. An updated one may have only moved up
+  # from the next page, so it counts only when it sorts among the rows still
+  # shown, or when the page was the last one.
   defp news?(socket, params, options, order, gone, candidates) do
     fresh = page_ids(socket, params, options)
     shown = order |> Enum.reject(&MapSet.member?(gone, &1)) |> MapSet.new()
@@ -129,7 +112,7 @@ defmodule AshQuick.LiveView.ListRows do
     end)
   end
 
-  # The ids on the reader's page, and nothing else: no loads, no count.
+  # Only the ids on the reader's page: no loads, no count.
   defp page_ids(socket, params, options) do
     socket
     |> ListRead.read_query(params, options)
@@ -144,8 +127,8 @@ defmodule AshQuick.LiveView.ListRows do
     |> Enum.map(& &1.id)
   end
 
-  # A tick on a row no longer shown would keep the bulk menu open over nothing,
-  # and "all" stays ticked only while every row shown still is.
+  # Ticks on rows no longer shown are removed. "All" stays ticked only while
+  # every shown row is ticked.
   defp keep_to_shown_rows(socket, shown) do
     selected_rows = Map.get(socket.assigns, :selected_rows, %{})
 
@@ -167,16 +150,11 @@ defmodule AshQuick.LiveView.ListRows do
     assign(socket, selected_rows: selected, row_actions: row_actions)
   end
 
-  # A notice is noted before the refetch it may defer, so a coalesced refetch
-  # still knows everything that woke it. One heard on the resource's own
-  # collection topic (in the tenant the list reads in) names its record: on
-  # screen, it refreshes that row; off screen, or shown as "No longer
-  # available", a create or an update makes it a candidate for the bar — a row
-  # edited back into the search comes back through Reload. A destroy off screen
-  # adds nothing. One heard on a record's own topic is a record a row shows,
-  # whatever its resource: the list holds no row's own topic, and a category's
-  # parent arrives on both, where the collection topic's copy alone would only
-  # make it a candidate.
+  # Notes a notice before the refetch, so a delayed refetch knows everything
+  # that woke it. A notice on the resource's collection topic names its record:
+  # on screen, that row is refreshed. Off screen or a placeholder, a create or
+  # update makes it a candidate for the bar. A notice on a record's own topic is
+  # for a record a row shows, whatever its resource.
   def note_notice(socket, topic, %AshQuick.PubSub.Notice{} = notice, options) do
     current = socket.assigns.list_pending
 
@@ -199,8 +177,7 @@ defmodule AshQuick.LiveView.ListRows do
           %{current | refresh?: true}
       end
 
-    # Unchanged means either nothing to do, or a refetch already deferred that
-    # will do it.
+    # Unchanged means nothing to do, or a refetch is already pending.
     if pending == current,
       do: :ignore,
       else: {:ok, assign(socket, :list_pending, pending)}
@@ -219,7 +196,7 @@ defmodule AshQuick.LiveView.ListRows do
 
   defp note_candidate(pending, _id, _destroy), do: pending
 
-  # Created and then edited inside one window is still a create.
+  # Created and then edited in one window is still a create.
   defp max_kind(:create, _type), do: :create
   defp max_kind(_kind, type), do: type
 end

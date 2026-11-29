@@ -17,9 +17,8 @@ defmodule AshQuick.PdfRenderer.ChromicPDF do
     pdf
   end
 
-  # Each source rendered on its own keeps Chrome's headers, footers and page
-  # numbers; MergePdf joins the pages without re-processing fonts, which
-  # Ghostscript's pdfwrite mangles.
+  # Each source is rendered on its own, which keeps Chrome's headers, footers
+  # and page numbers. MergePdf joins the pages without touching the fonts.
   def render(sources) when is_list(sources) do
     {:ok, merged} =
       sources

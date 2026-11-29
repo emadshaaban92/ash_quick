@@ -1,8 +1,8 @@
 defmodule AshQuick.LiveView.QuickView.Page do
   @moduledoc false
-  # The page's own lifecycle: what a mount assigns, the load each action
-  # shape goes through, the assigns the generic templates render from, and
-  # leaving a page for a URL it cannot serve.
+  # The page's lifecycle: what a mount assigns, the load for each action shape,
+  # the assigns the generic templates use, and leaving a page for a URL it
+  # cannot serve.
   import Phoenix.Component, only: [assign: 2, assign: 3]
   alias Ash.Resource.Actions
   alias Phoenix.LiveView.JS
@@ -16,11 +16,10 @@ defmodule AshQuick.LiveView.QuickView.Page do
 
   def do_mount(socket, _params, _session, %Options{} = options) do
     socket
-    # The layout renders the nav, so the option has to reach it from here — a
-    # view is what knows it wants the width, and the layout is what wraps it.
+    # The layout renders the nav, so it needs this option.
     |> assign(:sidebar, options.sidebar)
     |> assign(:filters, options.filters)
-    # Once: a record-less `Ash.can?` answers from the scope alone.
+    # Once per mount: without a record, `Ash.can?` only depends on the scope.
     |> assign(:bulk_actions, AshQuick.LiveView.BulkActions.menu(options, socket))
     |> assign(:ash_quick_bulk, nil)
     |> assign(:action_running, false)
@@ -33,7 +32,7 @@ defmodule AshQuick.LiveView.QuickView.Page do
     |> prepare_assigns(ash_action, options)
   end
 
-  # Timed as `[:ash_quick, :page, :load]` (see `AshQuick.Telemetry`).
+  # Timed as `[:ash_quick, :page, :load]`.
   defp load_page(socket, params, ash_action, %Options{} = options) do
     AshQuick.Telemetry.span(
       [:page, :load],
@@ -79,21 +78,16 @@ defmodule AshQuick.LiveView.QuickView.Page do
     FormUtils.do_handle_params(socket, params, action, options)
   end
 
-  # Assigns what the generic templates render from, beyond what
-  # `load_params/4` loaded: the component id, the field list, the bulk action
-  # menu, the pagination path builder, and the list's linker. After the load because the
-  # list read can still drop a refused filter from `:params`, and
-  # `path_for_page` has to build from what the page rendered; before
-  # `after_handle_params/2` so a host can still override any of these.
+  # Assigns what the generic templates need besides what `load_params/4` loaded.
+  # After the load, because the list read can still drop a filter from
+  # `:params`. Before `after_handle_params/2`, so a host can override any of
+  # them.
   #
-  # It runs against the socket rather than inside `render/1`. A key assigned
-  # during a render is never stored on the socket, so the next render finds it
-  # absent again and change tracking marks it changed every time, re-rendering
-  # every part of the template that reads it — every row, through `@fields` —
-  # on every event. Assigned here, a key is only marked changed when its value
-  # actually differs, which is when the URL moved.
+  # Done on the socket, not in `render/1`: a key assigned during a render is not
+  # stored, so it would count as changed on every render and re-render every
+  # row.
   #
-  # Public only so a test can drive it without a data layer to read through.
+  # Public only so a test can call it without a data layer.
   def prepare_assigns(socket, ash_action, %Options{} = options) do
     do_prepare_assigns(socket, socket.assigns.params, ash_action, options)
   end
@@ -111,9 +105,9 @@ defmodule AshQuick.LiveView.QuickView.Page do
     socket
     |> assign(:id, "#{Ash.Resource.Info.trace_name(options.resource)}-list")
     |> assign(:fields, fields)
-    # The columns whose cells offer to filter the list by their value.
+    # The columns whose cells have a filter menu.
     |> assign(:cell_filters, CellFilterMenu.cell_filters(socket, fields, action, options))
-    # The columns holding numbers, drawn against the column's right edge.
+    # The number columns, which are right-aligned.
     |> assign(:number_columns, NumberColumns.columns(fields, options.resource))
     |> assign(:sortable, options.list_sortable)
     |> assign(:filterable, options.list_filterable)
@@ -141,11 +135,9 @@ defmodule AshQuick.LiveView.QuickView.Page do
     |> assign(:id, "#{id}-form")
   end
 
-  # What a record a list column names links to, the way the details page
-  # links it: one `AshQuick.Nav.Info.details_linker/3` over the resources the
-  # columns name, asked of every cell. Built again it is an equal function,
-  # so a navigation that changes neither the scope nor the routes leaves the
-  # rows untouched.
+  # Links the records the list's columns name, as the details page does
+  # (`AshQuick.Nav.Info.details_linker/3`). A rebuilt linker is an equal
+  # function, so the rows are not re-rendered.
   defp list_linker(socket, %Options{} = options) do
     options.resource
     |> DetailsUtils.linked_records(options.list_fields)
@@ -153,22 +145,17 @@ defmodule AshQuick.LiveView.QuickView.Page do
     |> AshQuick.Nav.Info.details_linker(socket.assigns[:scope])
   end
 
-  # A column every row would show as hidden is left out instead. Recomputed per
-  # navigation, but the answer only changes with the scope, so the assign is
-  # only marked changed when it does.
+  # A column every row would show as hidden is left out.
   defp visible_fields(socket, fields, action, %Options{resource: resource}) do
     AshQuick.LiveView.Utils.visible_fields(fields, resource, action, socket.assigns[:scope])
   end
 
   # Public only because the generated `handle_params/3` calls it.
   #
-  # A patch to a URL this page cannot serve leaves the page it came from. The
-  # hooks that page attached would otherwise stay: a list's refetch already
-  # scheduled would read through an action that is now nil and crash the view,
-  # and its events would act on a selection the not-found page does not show.
-  # So the page's own events and messages are dropped here, as the form drops
-  # the page under it, and the selection goes with the page. Anything else is
-  # the host's and goes on.
+  # A patch to a URL this page cannot serve leaves the page's hooks attached. A
+  # pending list refetch would then crash on a nil action. So the page's own
+  # events and messages are dropped here, and the selection is cleared. Anything
+  # else is the host's and is passed on.
   def leave_page(socket) do
     page_events = ListUtils.events() ++ DetailsUtils.events() ++ FormUtils.events()
 

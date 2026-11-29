@@ -1,47 +1,35 @@
 defmodule AshQuick.Audit.Redaction do
   @moduledoc false
-  # The `sensitive?` fields nested inside one value, found by its type rather
-  # than by its shape: an embedded resource, a list of them, a union holding
-  # one, a map, struct, keyword list or tuple whose `fields` constraint types
-  # one, and any new type over those. `AshQuick.Audit.Change` redacts a
-  # resource's own `sensitive?` attributes and arguments by name; this is the
-  # same rule one level down, and the next, as far as the value goes.
+  # Finds and redacts the `sensitive?` fields nested inside a value, by its
+  # type: an embedded resource, a list of them, a union, a map, struct, keyword
+  # list or tuple with a `fields` constraint, and any new type over those.
   #
-  # A nested field is always redacted. `record_sensitive` names the audited
-  # resource's own attributes and arguments, and an embedded resource carries
-  # no AshQuick extension to name its own (see `AshQuick.Info`).
+  # A nested field is always redacted. `record_sensitive` only names the audited
+  # resource's own attributes and arguments.
   #
-  # One walk serves every form a value takes on its way to the row: the cast
-  # value a changeset holds (an embedded record, an `%Ash.Union{}`), the raw
-  # input in its params (a map under atom or string keys, a list of embeds sent
-  # as a map keyed by index), and the dumped value an entry in `changes` holds
-  # (a map under atom keys, a union as its `storage` holds it). A value of a
-  # type it does not know is left as it is.
+  # The same walk handles a cast value, raw params (atom or string keys, a list
+  # sent as a map keyed by index) and a dumped value. A value of an unknown type
+  # is left as it is.
 
   alias Ash.Resource.Info
   alias Ash.Type.NewType
 
-  # Ash's own marker for a value it will not print (`Ash.Helpers.redact/1`).
+  # The marker Ash itself uses for a hidden value (`Ash.Helpers.redact/1`).
   @redacted "**redacted**"
 
   @doc false
-  # `value`, with every `sensitive?` field nested inside it replaced with
-  # `"**redacted**"`.
+  # `value` with every nested `sensitive?` field redacted.
   def redact(value, type, constraints), do: value |> walk(type, constraints) |> elem(0)
 
   @doc false
-  # The values `redact/3` replaces in `value`, for what an expression may not
-  # show (`AshQuick.Audit.Expression.secrets/3`).
+  # The values `redact/3` would replace in `value`.
   def secrets(value, type, constraints), do: value |> walk(type, constraints) |> elem(1)
 
   @doc false
-  # `action`'s arguments, each one a `manage_relationship` change reads typed
-  # as `{:managed, destination, type, constraints}`. Its value is walked twice:
-  # by the type the argument declares, which can be an embedded input resource
-  # with `sensitive?` fields of its own, and then as input to the related
-  # resource — its `sensitive?` attributes, and the `sensitive?` arguments of
-  # any of its actions, since which one runs is the change's to decide. One
-  # level: the related resource's own managed arguments are not followed.
+  # The action's arguments. One read by a `manage_relationship` change is typed
+  # `{:managed, destination, type, constraints}`: its value is walked by its
+  # declared type and then as input to the related resource. Only one level: the
+  # related resource's own managed arguments are not followed.
   def arguments(resource, action) do
     managed =
       for %Ash.Resource.Change{change: {Ash.Resource.Change.ManageRelationship, opts}} <-
@@ -103,8 +91,7 @@ defmodule AshQuick.Audit.Redaction do
 
   defp kind(_type), do: :other
 
-  # A list is walked item by item. A form submits a list of embeds as a map
-  # keyed by index, which reaches the params that way.
+  # A form sends a list of embeds as a map keyed by index.
   defp items(list, type, constraints) when is_list(list) do
     Enum.map_reduce(list, [], fn item, found ->
       {item, more} = walk(item, type, constraints)
@@ -121,9 +108,8 @@ defmodule AshQuick.Audit.Redaction do
 
   defp items(value, _type, _constraints), do: {value, []}
 
-  # Managed input is one item or a list of them, and a form sends the list as a
-  # map keyed by index. An item that is not a map — an id, a record's primary
-  # key — holds no field.
+  # Managed input is one item or a list, and a form sends the list as a map
+  # keyed by index. An item that is not a map (an id) holds no field.
   defp managed(list, destination) when is_list(list) do
     Enum.map_reduce(list, [], fn item, found ->
       {item, more} = managed(item, destination)
@@ -156,12 +142,9 @@ defmodule AshQuick.Audit.Redaction do
     |> Enum.reduce({value, found}, &field(&2, &1.name, true, &1.type, &1.constraints))
   end
 
-  # A cast union names its member. Anything else — raw input, or a value as
-  # the store holds it — is read by the union's `storage`: `:type_and_value`
-  # (the default) holds the member under `value` and names it under `type`,
-  # and `:map_with_tag` is the member's own map, named by its tag field. A
-  # value that names no member is walked as every member in turn, which
-  # redacts a field that is sensitive in any of them.
+  # A cast union names its member. Raw input and stored values are read by the
+  # union's `storage`. A value that names no member is walked as every member,
+  # so a field that is sensitive in any of them is redacted.
   defp union(%Ash.Union{type: name, value: value} = union, constraints) do
     case member(Keyword.get(constraints, :types, []), name) do
       nil ->
@@ -245,9 +228,9 @@ defmodule AshQuick.Audit.Redaction do
     end)
   end
 
-  # A map, struct, keyword list or tuple typed field by field, or a struct
-  # that is a resource's record. A cast keyword list holds its fields by name
-  # and a cast tuple by position, in `fields` order; dumped, either is a map.
+  # A value typed field by field, or a resource's record. A cast keyword list
+  # holds its fields by name and a cast tuple by position, in `fields` order.
+  # Dumped, both are maps.
   defp fielded(value, constraints) do
     fields = constraints[:fields]
 
@@ -317,9 +300,8 @@ defmodule AshQuick.Audit.Redaction do
 
   defp resource(value, _resource), do: {value, []}
 
-  # Under whichever key kind the value uses: a record and a dumped value use
-  # atoms, a form's params strings. Only a key that is there is touched, so the
-  # value says nothing about a field it did not hold.
+  # Tries the atom key and the string key. Only a key that is present is
+  # touched.
   defp field({value, found}, name, sensitive?, type, constraints) do
     Enum.reduce([name, to_string(name)], {value, found}, fn key, {value, found} ->
       case Map.fetch(value, key) do

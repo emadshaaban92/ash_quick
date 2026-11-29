@@ -1,19 +1,14 @@
 defmodule AshQuick.Check.Storage do
   @moduledoc false
-  # The router held to where a store that serves objects from the
-  # application's origin (`AshQuick.Storage.Local`, `AshQuick.Storage.S3.Proxy`)
-  # builds its URLs.
+  # Checks that the router serves the path where `AshQuick.Storage.Local` or
+  # `AshQuick.Storage.S3.Proxy` builds its URLs.
   #
-  # The storage reads its `:at` from configuration, and the forward that serves
-  # it is written in the router, so the two can drift apart with nothing to say
-  # so: every image becomes a broken link, and an export's download a 404. A
-  # forward inside a pipeline is as bad, more quietly: `:browser`'s `accepts`
-  # turns an image request away, and a session-only plug turns away the link
-  # that was meant to work for whoever holds it.
+  # `:at` is set in config and the forward is written in the router, so they can
+  # differ. A forward inside a pipeline is also wrong: `:browser` rejects image
+  # requests.
   #
-  # Asked through `Phoenix.Router.route_info/4` with a path under `:at`, which
-  # answers the route the request would really take, scope prefixes and
-  # pipelines included.
+  # `Phoenix.Router.route_info/4` returns the route a request would really take,
+  # with scope prefixes and pipelines.
 
   alias AshQuick.Check.Finding
   alias AshQuick.Storage.Local

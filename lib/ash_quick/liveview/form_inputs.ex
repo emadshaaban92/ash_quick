@@ -1,21 +1,17 @@
 defmodule AshQuick.LiveView.FormInputs do
   @moduledoc false
-  # What a form's generic input (`FormView.field_input/1`'s last clause) is
-  # drawn as, from the field's Ash type and constraints. Every attribute here
-  # is a hint for the browser; Ash still casts and validates what is posted.
+  # The HTML attributes of a form's generic input (`FormView.field_input/1`'s
+  # last clause), from the field's Ash type and constraints. They are hints for
+  # the browser. Ash still casts and validates.
   #
   # Numbers stay `type="text"`. A `type="number"` input empties a value it
-  # cannot parse, so the server would answer "required" rather than
-  # "invalid", the scroll wheel changes it, and browsers differ on the digits
-  # it takes. `inputmode` brings up a phone's number pad instead, and
-  # `AshQuick.LiveView.FormParams` turns Arabic-Indic and Persian digits into
-  # 0-9 on the way in. A phone's number pad may have no minus key, so a field
-  # whose constraints allow a negative value keeps the full keyboard.
+  # cannot parse, changes on scroll, and differs between browsers. `inputmode`
+  # opens a phone's number pad, unless the field allows a negative value: the
+  # pad may have no minus key. `AshQuick.LiveView.FormParams` converts Arabic
+  # and Persian digits.
   #
-  # Dates and times get the browser's picker, which always posts 0-9 digits.
-  # They name no zone, as the types hold none. A time held to the microsecond
-  # stays text: a time input carries milliseconds at most, so an untouched
-  # one would post back a different value.
+  # Dates and times use the browser's picker. A time with microseconds stays
+  # text, because a time input keeps milliseconds at most.
 
   alias Ash.Type.NewType
 
@@ -25,9 +21,8 @@ defmodule AshQuick.LiveView.FormInputs do
     attrs(base, constraints || [], value)
   end
 
-  # `:integer` or `:fraction` for a field that holds a number, whose posted
-  # value `FormParams.normalize_digits/3` reads as Ash reads one, `:money` for
-  # a `Money`, whose posted amount it reads as a fraction, else nil.
+  # `:integer` or `:fraction` for a number field, `:money` for a `Money`, else
+  # nil. `FormParams.normalize_digits/3` uses it.
   @doc false
   def number_kind(%{type: type, constraints: constraints}) do
     case base(type, constraints) do
@@ -59,9 +54,8 @@ defmodule AshQuick.LiveView.FormInputs do
       else: []
   end
 
-  # A naive datetime is held to the second, which `datetime-local` shows only
-  # with a `step` under a minute and a value carrying the seconds: Phoenix's
-  # own rendering of one cuts them off.
+  # `datetime-local` only shows seconds with a `step` under a minute and a value
+  # that has them.
   defp attrs(Ash.Type.NaiveDatetime, _constraints, value) do
     [type: "datetime-local", step: "1"] ++ naive_value(value)
   end
@@ -71,9 +65,8 @@ defmodule AshQuick.LiveView.FormInputs do
 
   defp attrs(_type, _constraints, _value), do: []
 
-  # Digits and a sign read left to right inside a right-to-left page too: a
-  # bare minus would otherwise land after the number. The value still lines
-  # up with the page's other inputs, on the right of a right-to-left page.
+  # Digits and a sign are shown left to right on a right-to-left page too. The
+  # value is still aligned with the other inputs.
   defp number(constraints, mode) do
     rtl = [dir: "ltr", class: "rtl:text-right"]
     if negative_allowed?(constraints), do: rtl, else: [inputmode: mode] ++ rtl
@@ -102,14 +95,9 @@ defmodule AshQuick.LiveView.FormInputs do
 
   defp naive_value(_value), do: []
 
-  # `minlength` from `min_length`, where a browser's count is never under
-  # Ash's. It counts UTF-16 code units, one per code point and two for one
-  # past U+FFFF: never under Ash's graphemes or code points, but under its
-  # bytes. It counts the value untrimmed too, which only makes it laxer than
-  # Ash's check on the trimmed one. No `maxlength`: a browser stops typing, and cuts a
-  # pasted value short without a word, at its own count of the untrimmed
-  # value, so `"  ABCDEFGHIJ"` under a limit of 10 would be saved as
-  # `"ABCDEFGH"`. Ash's error under the input says when a value is too long.
+  # `minlength` from `min_length`, only where the browser's count is never below
+  # Ash's. No `maxlength`: a browser silently cuts a pasted value at its own
+  # count of the untrimmed text.
   defp lengths(constraints) do
     if constraints[:min_length] &&
          Ash.Type.String.length_count(constraints) in [:graphemes, :codepoints],

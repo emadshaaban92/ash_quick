@@ -1,7 +1,7 @@
 defmodule AshQuick.LiveView.ListExport do
   @moduledoc false
-  # The list's export: its events, the query it streams, which is the page's
-  # own, and the run, in a task.
+  # The list's export: its events, its query (the page's own) and the run in a
+  # task.
   require Ash.Query
   import Phoenix.LiveView
   import Phoenix.Component, only: [assign: 2, assign: 3]
@@ -12,17 +12,15 @@ defmodule AshQuick.LiveView.ListExport do
   alias AshQuick.LiveView.ListUtils
   alias AshQuick.LiveView.Utils
 
-  # A patch closes a finished export's modal and leaves a running one in
-  # place. The running one is also what refuses a second export, so dropping
-  # it here would let a patch between two requests run them side by side.
+  # A patch closes a finished export's modal and keeps a running one. The
+  # running one also blocks a second export.
   def running_export(%{assigns: %{export_data: %AsyncResult{loading: loading} = export}})
       when not is_nil(loading),
       do: export
 
   def running_export(_socket), do: nil
 
-  # One export per page at a time. Each one streams a whole list, so a second
-  # asked for while the first runs is left unanswered rather than run beside it.
+  # One export per page at a time.
   def handle_list_events(
         "export",
         _params,
@@ -32,9 +30,8 @@ defmodule AshQuick.LiveView.ListExport do
       when not is_nil(loading),
       do: {:halt, socket}
 
-  # A format the menu does not offer, because the host lacks its library or
-  # because no format by that name exists, is a forged event, left unanswered
-  # before anything runs: a span would carry whatever string it named.
+  # A format the menu does not offer was sent by hand. It is ignored before
+  # anything runs, so no telemetry span carries the string it named.
   def handle_list_events("export", %{"format" => format}, socket, options) do
     if format in Enum.map(AshQuick.Config.export_formats(), &Atom.to_string/1),
       do: start_export(format, socket, options),
@@ -72,13 +69,12 @@ defmodule AshQuick.LiveView.ListExport do
       |> build_export_query(selection, options)
       |> Utils.load_fields(options.export_fields, strict?: true)
 
-    # The header and the dates are in the reader's language, and a task
-    # inherits no locale. The scope's is the one a host puts on its pages;
-    # set process-wide, the host's backend falls back to it.
+    # A task inherits no locale, so the scope's locale and time zone are read
+    # here.
     locale = AshQuick.Scope.locale(socket.assigns.scope)
     timezone = AshQuick.Scope.timezone(socket.assigns.scope)
 
-    # Read here: the task has no socket.
+    # Read here because the task has no socket.
     metadata = %{
       quick_view: socket.view,
       resource: options.resource,
@@ -90,7 +86,7 @@ defmodule AshQuick.LiveView.ListExport do
     socket =
       case Ash.Scope.ToOpts.get_actor(socket.assigns.scope) do
         {:ok, actor} when not is_nil(actor) ->
-          # The format stays with the modal, so its Retry runs this same export.
+          # The format is kept so Retry runs the same export.
           socket
           |> assign(:export_format, format)
           |> assign_async(:export_data, fn ->
@@ -106,8 +102,7 @@ defmodule AshQuick.LiveView.ListExport do
     {:halt, socket}
   end
 
-  # The page's own query either way: a selection narrows what the page lists,
-  # it does not step outside the base filter, the filters or the search.
+  # The page's own query. A selection only narrows it.
   defp build_export_query(socket, selection, options) do
     socket
     |> ListRead.read_query(socket.assigns.params, options)
@@ -117,9 +112,8 @@ defmodule AshQuick.LiveView.ListExport do
   defp only_selected(query, :all), do: query
   defp only_selected(query, ids) when is_list(ids), do: Ash.Query.filter(query, id in ^ids)
 
-  # Nothing ticked exports the whole list. Anything ticked exports the ticked
-  # rows the page is showing, as a bulk action runs over them: an id that is
-  # not among them came from somewhere other than this page's checkboxes.
+  # Nothing ticked exports the whole list. Otherwise only the ticked rows the
+  # page is showing.
   defp export_selection(socket) do
     case ListUtils.selected_ids(socket) do
       [] -> :all
@@ -127,7 +121,7 @@ defmodule AshQuick.LiveView.ListExport do
     end
   end
 
-  # Timed as `[:ash_quick, :export]` (see `AshQuick.Telemetry`).
+  # Timed as `[:ash_quick, :export]`.
   defp run_export(query, actor, options, metadata, timezone) do
     AshQuick.Telemetry.span([:export], metadata, fn ->
       case AshQuick.LiveView.ExportUtils.generate_export_url(
@@ -140,8 +134,7 @@ defmodule AshQuick.LiveView.ListExport do
         {:ok, url} ->
           {{:ok, %{export_data: %{url: url}}}, %{result: :ok}}
 
-        # A refusal, not a failure: the modal words it and offers no Retry,
-        # since the same list would be refused again.
+        # A refusal, not a failure. The modal offers no Retry.
         {:error, {:too_many_rows, _max}} = refused ->
           {refused, %{result: :too_many_rows}}
       end

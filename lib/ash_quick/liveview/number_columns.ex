@@ -1,30 +1,24 @@
 defmodule AshQuick.LiveView.NumberColumns do
   @moduledoc false
-  # The list's columns that hold numbers: an integer, a float, a decimal or a
-  # `Money`, on the resource or through a relationship path, a type of the
-  # host's own built on one of those included. The list draws their cells and
-  # their headers against the column's right edge, in digits of one width, so
-  # a column of amounts lines up by its units the way a ledger does. A number
-  # reads left to right on a right-to-left page too (`FieldValue` isolates it
-  # as such), so its units sit at its right there as well, and the column is
-  # pinned to the right rather than to the page's end.
+  # The list's number columns: an integer, float, decimal or `Money`, on the
+  # resource or through a relationship path, including host types built on
+  # those. Their cells and headers are right-aligned with digits of one width. A
+  # number reads left to right on a right-to-left page too, so the column is
+  # pinned to the right there as well.
   #
-  # A column drawn by a widget is left as the widget draws it, and so is a
-  # number with a fixed set of values, which the list names rather than prints.
-  # The details page shows each value alone on its own row and is left alone.
+  # A column drawn by a widget and a number with a fixed set of values are left
+  # alone.
 
   alias AshQuick.LiveView.EnumOptions
   alias AshQuick.LiveView.QuickField
 
   @number_types [Ash.Type.Integer, Ash.Type.Float, Ash.Type.Decimal]
 
-  # AshMoney's type, named rather than referenced: AshQuick does not depend on
-  # AshMoney.
+  # Written as a bare name: AshQuick does not depend on AshMoney.
   @money_type AshMoney.Types.Money
 
   @doc false
-  # The `QuickField.data_field/1` names of the columns among `fields` that hold
-  # numbers, for `resource`, the resource the list reads.
+  # The `QuickField.data_field/1` names of the number columns in `fields`.
   def columns(fields, resource) do
     for %QuickField{widget: nil, path: path} = field <- fields,
         number?(resource, path),
@@ -33,8 +27,7 @@ defmodule AshQuick.LiveView.NumberColumns do
 
   defp number?(resource, name) when is_atom(name) do
     case Ash.Resource.Info.field(resource, name) do
-      # An aggregate's struct carries no type: Ash works it out from its kind
-      # and the field it reads.
+      # An aggregate has no type on its struct. Ash works it out.
       %Ash.Resource.Aggregate{} = aggregate ->
         case Ash.Resource.Info.aggregate_type(resource, aggregate) do
           {:ok, type} -> number_type?(type)

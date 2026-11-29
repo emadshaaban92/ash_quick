@@ -1,8 +1,8 @@
 defmodule AshQuick.LiveView.Components.ChoiceInput do
   @moduledoc false
   # A field picked from a fixed set (`AshQuick.LiveView.EnumOptions`): an
-  # `Ash.Type.Enum`, or an atom with `one_of`. `multiple` picks a list of them.
-  # `resource`, the form's, labels the values as it declares them.
+  # `Ash.Type.Enum`, or an atom with `one_of`. `multiple` picks a list.
+  # `resource` is the form's and labels the values.
   use Phoenix.LiveComponent
   import AshQuick.LiveView.Components.PickerInput
   alias AshQuick.LiveView.EnumOptions
@@ -13,8 +13,8 @@ defmodule AshQuick.LiveView.Components.ChoiceInput do
     resource = assigns[:resource]
     narrowed = narrowed(assigns[:state_field])
     offered = attribute |> EnumOptions.options(resource) |> offered(narrowed)
-    # Under options a hook narrows, a stored value they leave out is not
-    # offered again: it stays picked, under its label, and can be unpicked.
+    # When a hook narrowed the options, a stored value outside them is not
+    # offered again. It stays picked and can be removed.
     stored = if narrowed, do: [], else: stored(form.data, attribute, resource)
 
     assigns =
@@ -45,7 +45,7 @@ defmodule AshQuick.LiveView.Components.ChoiceInput do
   end
 
   # The values `adjust_form/2` narrowed the field to
-  # (`AshQuick.FormState.options/3`), or nil for all its type lists.
+  # (`AshQuick.FormState.options/3`), or nil for all.
   defp narrowed(%{options: options}) when is_list(options), do: options
   defp narrowed(_state_field), do: nil
 
@@ -56,9 +56,9 @@ defmodule AshQuick.LiveView.Components.ChoiceInput do
     Enum.filter(options, fn {_label, value} -> MapSet.member?(kept, to_string(value)) end)
   end
 
-  # The values the record holds lead the list when nothing is typed, so one
-  # the type no longer lists can still be seen and unpicked; typing narrows
-  # only the values on offer, by label.
+  # With nothing typed, the record's values come first, so a value the type no
+  # longer lists can still be seen and removed. Typing searches the offered
+  # values by label.
   defp search(stored, offered, nil),
     do: Enum.uniq_by(stored ++ Enum.map(offered, &option/1), & &1.value)
 

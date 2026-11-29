@@ -2,11 +2,8 @@ defmodule AshQuick.Nav.Verifier do
   @moduledoc false
   # Refuses to compile a nav whose declarations contradict each other.
   #
-  # Only what is answerable from the declaration alone is checked here. Whether
-  # a path is one the router serves, and whether any role can reach it, are
-  # questions about two other modules — and a nav that reads the router while
-  # it compiles is a cycle, since the router is what compiles the views the nav
-  # names. Those belong to a test over the assembled application, not here.
+  # Only the declaration is checked. Reading the router here would be a compile
+  # cycle, so route and role checks are left to `mix ash_quick.check`.
   use Spark.Dsl.Verifier
 
   alias AshQuick.Nav.Entry
@@ -26,9 +23,7 @@ defmodule AshQuick.Nav.Verifier do
     end
   end
 
-  # A path is the identity of an entry — the thing groups reference and the
-  # router resolves. Declaring it twice leaves two labels for one link and no
-  # way to say which won.
+  # A path identifies an entry, so it can be declared once.
   defp verify_unique_entries(entries, dsl_state) do
     case duplicates(Enum.map(entries, & &1.path)) do
       [] ->
@@ -61,10 +56,8 @@ defmodule AshQuick.Nav.Verifier do
     end
   end
 
-  # Paths are matched against the router and against the access-control lists
-  # by comparing strings, so a missing leading slash is not a near miss — it
-  # matches nothing anywhere, and renders as an entry that quietly never
-  # appears.
+  # Paths are compared as strings, so one without a leading slash matches
+  # nothing.
   defp verify_paths(entries, groups, dsl_state) do
     declared = Enum.map(entries, & &1.path) ++ Enum.flat_map(groups, & &1.paths)
 

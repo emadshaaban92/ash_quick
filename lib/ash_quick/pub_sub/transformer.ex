@@ -23,10 +23,8 @@ defmodule AshQuick.PubSub.Transformer do
       Transformer.get_option(dsl_state, [:ash_quick, :liveness], :enabled?, true)
   end
 
-  # Whatever the resource wrote in its own `pub_sub` block stays: the module is
-  # only defaulted, and the entities are appended to. The prefix is the one
-  # option AshQuick owns, because the subscribe side derives it from
-  # `AshQuick.Topics` and has no other way to know it.
+  # The resource's own `pub_sub` options are kept. Only the prefix is set by
+  # AshQuick, because subscribers derive it from `AshQuick.Topics`.
   defp put_options(dsl_state) do
     dsl_state
     |> set_default([:pub_sub], :module, AshQuick.Config.endpoint())
@@ -42,31 +40,20 @@ defmodule AshQuick.PubSub.Transformer do
     end
   end
 
-  # Appended unconditionally. Publications from several `pub_sub` blocks
-  # accumulate into one list, so a resource declaring its own publication for a
-  # type it also gets here ends up with both — which is the point: a resource
-  # wanting an extra topic shape for updates should not have to give up the
-  # standard one every QuickView depends on.
+  # Always added, even when the resource declares its own publication for the
+  # same type.
   #
-  # `[[:id, nil]]` publishes both `"product:<id>"` and the bare `"product"`: the
-  # `nil` alternative drops the id segment. One publication feeds both a
-  # row-scoped and a collection-wide subscriber.
+  # `[[:id, nil]]` publishes both `"product:<id>"` and the bare `"product"`.
   #
-  # A multitenant resource publishes inside its tenant instead,
-  # `["tenant", <tenant>, [:id, nil]]`, and one some reader may read across
-  # tenants on the bare topics as well; see `AshQuick.Topics`. An attribute tenant is read off the record
-  # as written. Not off the record as it was too (`previous_values?`): that
-  # needs the original row, which a fully atomic update does not read, so
-  # every `require_atomic?` update of the resource would refuse to run.
+  # A multitenant resource publishes inside its tenant, `["tenant", <tenant>,
+  # [:id, nil]]`, and also on the bare topics when it can be read across
+  # tenants. See `AshQuick.Topics`. `previous_values?` is not used: it needs the
+  # original row, which an atomic update does not read.
   #
-  # Each one sends an `AshQuick.PubSub.Notice`, never the notification: every
-  # subscriber on a topic gets the same message, and the record, changeset and
-  # actor in a notification are not every subscriber's to read.
+  # Each publication sends an `AshQuick.PubSub.Notice`, not the notification,
+  # because the record, changeset and actor are not for every subscriber.
   #
-  # The update publication carries `AshQuick.PubSub.Filter`, so a quiet update
-  # that changes nothing publishes nothing; see there. Creates and destroys
-  # always change something, and the resource's own publications are not
-  # filtered.
+  # The update publication uses `AshQuick.PubSub.Filter`.
   defp put_publications(dsl_state) do
     for type <- @types, {topic, filter} <- topics(dsl_state), reduce: dsl_state do
       dsl_state ->
@@ -99,17 +86,16 @@ defmodule AshQuick.PubSub.Transformer do
     end
   end
 
-  # A tenanted publication also refuses a tenant whose value contains the
-  # delimiter, which would land on another tenant's record topic.
+  # A tenanted publication also refuses a tenant value that contains the
+  # delimiter, which would land on another tenant's topic.
   defp filter(:update, :bare), do: [filter: &AshQuick.PubSub.Filter.publish?/1]
   defp filter(:update, :tenanted), do: [filter: &AshQuick.PubSub.Filter.publish_tenanted?/1]
   defp filter(_type, :tenanted), do: [filter: &AshQuick.Topics.nameable?/1]
   defp filter(_type, :bare), do: []
 
-  # `notifiers:` is an extension list, which a transformer cannot add to — but
-  # `Ash.Resource.Info.notifiers/1` reads `:simple_notifiers` alongside it, and
-  # that is persisted state. So `extensions: [AshQuick]` is the whole opt-in: no
-  # resource has to remember a second line for its liveness to work.
+  # A transformer cannot add to `notifiers:`, but
+  # `Ash.Resource.Info.notifiers/1` also reads the persisted
+  # `:simple_notifiers`.
   defp put_notifier(dsl_state) do
     notifiers = Transformer.get_persisted(dsl_state, :simple_notifiers, [])
 

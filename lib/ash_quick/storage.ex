@@ -386,8 +386,7 @@ defmodule AshQuick.Storage do
   def attachment_keys(_record), do: []
 
   @doc false
-  # Every attachment key inside one attribute's value: an attachment, a list of
-  # them, or a union, a typed map or an embed holding any of those.
+  # Every attachment key inside one attribute's value.
   def keys_in(%Value{key: key}) when is_binary(key), do: [key]
   def keys_in(values) when is_list(values), do: Enum.flat_map(values, &keys_in/1)
   def keys_in(%Ash.Union{value: value}), do: keys_in(value)
@@ -395,8 +394,8 @@ defmodule AshQuick.Storage do
   def keys_in(values) when is_map(values) and not is_struct(values),
     do: values |> Map.values() |> keys_in()
 
-  # Everything else a struct-valued attribute can hold — a `DateTime`, an
-  # `Ash.NotLoaded`, a `Money` — is not an Ash resource and stops the walk here.
+  # Any other struct (a `DateTime`, an `Ash.NotLoaded`, a `Money`) ends the
+  # walk.
   def keys_in(%resource{} = embedded) do
     if Ash.Resource.Info.resource?(resource) and Ash.Resource.Info.embedded?(resource),
       do: attachment_keys(embedded),
@@ -405,8 +404,8 @@ defmodule AshQuick.Storage do
 
   def keys_in(_value), do: []
 
-  # A prefetched map is the whole batch, so a missing key means "no state
-  # held" rather than "not fetched yet".
+  # A prefetched map holds the whole batch, so a missing key means no state is
+  # held.
   defp state(key, opts) do
     case Keyword.fetch(opts, :states) do
       {:ok, states} -> Map.get(states, key, :ready)
@@ -425,8 +424,7 @@ defmodule AshQuick.Storage do
     impl().url(key, [visibility: visibility(key)] ++ Keyword.take(opts, [:expires_in]))
   end
 
-  # Anchored, so a `public/` nested under another prefix (a quarantine, say)
-  # is private.
+  # Only a key that starts with `public/` is public.
   defp visibility("public/" <> _rest), do: :public
   defp visibility(_key), do: :private
 
@@ -515,9 +513,8 @@ defmodule AshQuick.Storage do
     do: lifecycle(:object_referenced, [keys, resource, resource_id], opts, :ok)
 
   @doc false
-  # RFC 6266: a plain-ASCII `filename` for old clients, with quotes and
-  # backslashes dropped so it cannot end the quoted string early, and the
-  # exact name in `filename*` for every client that reads it.
+  # RFC 6266: a plain-ASCII `filename` without quotes or backslashes for old
+  # clients, and the exact name in `filename*`.
   def attachment_disposition(filename) do
     fallback = String.replace(filename, ~r/[^\x20-\x7E]|["\\]/u, "_")
     encoded = URI.encode(filename, &URI.char_unreserved?/1)
@@ -526,8 +523,7 @@ defmodule AshQuick.Storage do
 
   defp impl, do: AshQuick.Config.storage()
 
-  # The lifecycle callbacks are optional, so a storage module that leaves one
-  # out is answered for it here rather than made to say "nothing" three times.
+  # The lifecycle callbacks are optional. A missing one gets the default answer.
   defp lifecycle(callback, args, passthrough) do
     impl = impl()
 
@@ -536,9 +532,8 @@ defmodule AshQuick.Storage do
       else: passthrough
   end
 
-  # `object_states` and `object_referenced` took no opts before the scope was
-  # passed. A module written against that arity is still called with it, so
-  # adding `opts` is not a change every host has to make on the same day.
+  # A storage module may implement `object_states` and `object_referenced`
+  # without `opts`. That arity is still called.
   defp lifecycle(callback, args, opts, passthrough) do
     impl = impl()
     Code.ensure_loaded?(impl)
@@ -555,8 +550,7 @@ defmodule AshQuick.Storage do
     end
   end
 
-  # A call that may reach the storage itself, timed as
-  # `[:ash_quick, :storage, :call]` (see `AshQuick.Telemetry`).
+  # Timed as `[:ash_quick, :storage, :call]`.
   defp call(impl, operation, fun) do
     AshQuick.Telemetry.span([:storage, :call], %{operation: operation, storage: impl}, fn ->
       answer = fun.()
@@ -764,12 +758,11 @@ defmodule AshQuick.Storage do
 
     defp ex_aws_config(opts), do: ExAws.Config.new(:s3, Keyword.get(opts, :ex_aws, []))
 
-    # Virtual-hosted URLs (`bucket.host/key`) unless the ExAws configuration
-    # says `virtual_host: false`, for a store that only answers path-style
-    # ones (`host/bucket/key`).
+    # Virtual-hosted URLs (`bucket.host/key`) unless the ExAws config says
+    # `virtual_host: false`.
     defp virtual_host?(config), do: Map.get(config, :virtual_host, true) != false
 
-    # As ExAws builds the URLs it signs: no port when it is a default one.
+    # No port when it is a default one, as ExAws does when it signs.
     defp port(%{port: port}) when port in [nil, "", 80, "80", 443, "443"], do: ""
     defp port(%{port: port}), do: ":#{port}"
     defp port(_config), do: ""

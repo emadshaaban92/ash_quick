@@ -1,15 +1,9 @@
 defmodule AshQuick.ReadOnlyFields.Verifier do
   @moduledoc false
-  # Refuses a `read_only` entry that would protect nothing: a field no create,
-  # update or destroy it covers takes as input (a misspelt name, an attribute
-  # no action accepts, or a private argument, which Ash never takes as input),
-  # or an `on:` naming a read or generic action, one the resource lacks, or one
-  # that does not take the field. Each would leave the field writable, or
-  # the entry doing nothing, with no sign of why. And it refuses a covered
-  # action whose own changes run before the strip (see `order_problem/2`).
-  #
-  # It only sees resources carrying the `AshQuick` extension, which are the
-  # only ones that can declare it.
+  # Refuses a `read_only` entry that protects nothing: a field no covered action
+  # takes as input, or an `on:` naming an action that is missing, is a read or
+  # generic action, or does not take the field. It also refuses a covered action
+  # whose own changes run before the strip (see `order_problem/2`).
 
   use Spark.Dsl.Verifier
 
@@ -85,12 +79,9 @@ defmodule AshQuick.ReadOnlyFields.Verifier do
     end
   end
 
-  # The transformer puts the strip first among each action's changes, so a
-  # refused input is gone before any of them reads it. An action another
-  # extension adds after the transformer has run carries no strip of its own,
-  # and only the global one runs, after its changes: one of those changes could
-  # still write a refused input. So a covered action that takes the field and
-  # runs any change before the strip does not compile.
+  # An action another extension adds after the transformer has no strip of its
+  # own. Only the global one runs, after the action's changes, so one of those
+  # could still use a refused input. Such an action is refused.
   defp order_problem(%{field: field, on: on}, actions) do
     actions
     |> Enum.filter(&(&1.type in @covered and (is_nil(on) or &1.name in List.wrap(on))))
@@ -118,7 +109,7 @@ defmodule AshQuick.ReadOnlyFields.Verifier do
     not match?(%{change: {StripReadOnlyFields, _}}, first)
   end
 
-  # A private argument is never taken as input, so it counts for nothing.
+  # A private argument is never input.
   defp takes?(action, field) do
     field in (action.accept || []) or
       Enum.any?(action.arguments, &(&1.name == field and &1.public?))

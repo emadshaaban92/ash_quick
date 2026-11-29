@@ -1,39 +1,29 @@
 defmodule AshQuick.LiveView.MapFilter do
   @moduledoc false
-  # A filter row on a map column: one whose type says only that it holds a
-  # map, so its keys are known at runtime only, as an audit row's `changes`
-  # are. The row names a key path inside the map, `["price", "to"]`, or none
-  # to look at every value at any depth, and compares what it finds there.
+  # A filter row on a map column, whose keys are only known at runtime, such as
+  # an audit row's `changes`. The row names a key path, `["price", "to"]`, or
+  # none to search every value at any depth.
   #
-  # Asked of Postgres as an SQL/JSON path, `changes @? '$."price"."to" ? (@ >
-  # 10)'`, so it is offered only on an AshPostgres resource, where a map is
-  # stored as `jsonb`. Ash's portable `get_path` with a cast was the other
-  # way, but a single row holding `"abc"` where the others hold numbers makes
-  # Postgres raise on the cast, and the whole list fails with it. A path
-  # compares each value by what it holds: one of another type than the value
-  # typed just does not match, and the rest of the list reads as before.
+  # It is run in Postgres as an SQL/JSON path, `changes @? '$."price"."to" ? (@
+  # > 10)'`, so it is only offered on an AshPostgres resource. Ash's `get_path`
+  # with a cast would raise when one row holds `"abc"` where the others hold
+  # numbers. A path just does not match such a value.
   #
-  # The path is built here as text and passed to the query as a bound
-  # parameter, never spliced into the SQL. Every key and every string in it is
-  # written as a quoted JSON string, so nothing typed can end a key or a
-  # string early and add to the path.
+  # The path is built as text and passed as a bound parameter. Every key and
+  # string in it is a quoted JSON string, so typed text cannot change the path.
   #
-  # Lax mode, Postgres's default, reads through arrays: `$."items"."sku"`
-  # finds the `sku` of each item of an `items` list, and a row matches when
-  # any value found does.
+  # Postgres's lax mode reads through arrays: `$."items"."sku"` finds the `sku`
+  # of each item.
 
   use Gettext, backend: AshQuick.Gettext
 
   require Ash.Expr
   import Ash.Expr, only: [expr: 1, ref: 1]
 
-  # The operators a map row compares what it finds by, each with a value, in
-  # the order the form offers them: what a person most often asks of a map
-  # whose keys they half know is whether it mentions something.
+  # The operators that take a value, in the form's order.
   @operators ~w(contains not_contains equals not_equals starts_with ends_with gt gte lt lte)
 
-  # And the ones asking whether a key is there at all, which need a key. A
-  # key holding `null` is there.
+  # The operators that ask whether a key exists. A key holding `null` exists.
   @key_operators ~w(has_key missing_key)
 
   @doc "The operators a map row compares a value by, in the form's order."
@@ -88,9 +78,8 @@ defmodule AshQuick.LiveView.MapFilter do
 
   def readable?(_row), do: false
 
-  # A key as the form can show and write it back: typed with dots, and
-  # trimmed, so a key holding a dot, blank at either end or empty is one
-  # editing the row would split or change. A link holding one is refused.
+  # A key must be non-empty, trimmed and without a dot, because the form shows
+  # the path joined with dots.
   defp key?(key),
     do:
       is_binary(key) and key != "" and key == String.trim(key) and
@@ -164,47 +153,31 @@ defmodule AshQuick.LiveView.MapFilter do
 
   def build(_name, _path, _operator, _value), do: nil
 
-  # A row is kept only where the reader may see the map. Ash reads a field a
-  # field policy hides from them as `nil` where a filter names it, but never
-  # reaches the column inside a fragment, which would answer from the value
-  # they may not see: Contains, a character at a time, would read it back.
-  # So the plain reference beside it decides first. Key Missing, above, keeps
-  # a hidden map as one holding nothing, as Is Empty does a hidden field;
-  # `ListFilterGuard` refuses it on a map hidden on some rows, as it does Is
-  # Empty.
+  # A row only matches where the reader may see the map. Ash never reaches the
+  # column inside a fragment, so the fragment would answer from a value a field
+  # policy hides, and Contains could read it back one character at a time. So
+  # the plain reference is checked first. `ListFilterGuard` refuses Key Missing
+  # on a map hidden on some rows.
   defp seen(name, matches), do: expr(not is_nil(^ref(name)) and ^matches)
 
-  # Not Equals and Not Contains keep a row whose map holds the key, with no
-  # value there that equals or contains the one typed, as a column's Not
-  # Equals keeps a row only where it has a value. A row lacking the key is
-  # asked about with Missing Key. With no key named, a map that holds no such
-  # value anywhere.
+  # Not Equals and Not Contains match a row whose map has the key with no
+  # matching value there. With no key, a map with no matching value anywhere.
   defp without(name, path, predicate),
     do: expr(^matches(name, target(path)) and not (^negated(name, filtered(path, predicate))))
 
-  # `col @? path`, bare, so that a GIN index on the column (`jsonb_path_ops`
-  # or `jsonb_ops`) can serve it: Postgres reads one for Equals and Key
-  # Exists, but not through a function wrapped around the operator. Bare, it
-  # answers `NULL` for a `NULL` column, which drops the row from the read as
-  # `false` would. The path is bound as text and cast by Postgres, which
-  # Postgrex has no type of its own for, inside a scalar subselect: under a
-  # generic plan, which Postgres switches a connection to after a few runs
-  # of the same query, a bare cast is evaluated once per row, and a large
-  # table reads several times slower; a subselect is evaluated once. A GIN
-  # index still serves it. A `?` in a fragment is a slot, so the operator's
-  # is escaped.
+  # A bare `col @? path`, so a GIN index on the column can be used. The path is
+  # bound as text and cast inside a scalar subselect: under a generic plan a
+  # bare cast would run once per row. A `?` in a fragment is a slot, so the
+  # operator's is escaped.
   #
-  # Built as the function itself rather than with `expr(fragment(...))`: a
-  # filter's input, which a list's filter is read as so that its fields are
-  # asked as a visitor may see them, takes no fragment by name, since a link
-  # could otherwise write any SQL. This one is written here, never read from
-  # the link, which only gives its path its keys and value.
+  # Built as the function itself, not `expr(fragment(...))`. A filter's input
+  # accepts no fragment by name, or a link could write any SQL. This fragment is
+  # written here, and the link only gives its path's keys and value.
   defp matches(name, json_path),
     do: path_query("(? @\\? (select (?::text)::jsonpath))", name, json_path)
 
-  # The same, to sit under a `not`, which would leave the `NULL` it answers
-  # for a `NULL` column `NULL`: such a row holds no key and no value, so it
-  # reads `false`, and `not` keeps it.
+  # The same for use under a `not`. A `NULL` column gives `NULL`, so it is
+  # turned into `false`.
   defp negated(name, json_path),
     do: path_query("coalesce(? @\\? (select (?::text)::jsonpath), false)", name, json_path)
 
@@ -213,17 +186,15 @@ defmodule AshQuick.LiveView.MapFilter do
     fragment
   end
 
-  # Where a row looks: the value at its key path, or with no key every value
-  # at any depth, the map itself included.
+  # The value at the key path, or with no key every value at any depth.
   defp target([]), do: "$.**"
   defp target(path), do: "$" <> Enum.map_join(path, &("." <> string(&1)))
 
   defp filtered(path, predicate), do: "#{target(path)} ? (#{predicate})"
 
-  # Equals is loose: a value typed as `10` matches the number, or text
-  # reading as that number, `"10"` or `"10.00"`, and `true` the boolean or
-  # the text, since a person cannot tell which a map holds from how it
-  # reads. An audit row holds a decimal as text, `"229.00"`.
+  # Equals is loose: `10` matches the number and the texts `"10"` and `"10.00"`,
+  # and `true` matches the boolean and the text. An audit row holds a decimal as
+  # text, `"229.00"`.
   defp predicate("equals", value) do
     ["@ == #{string(value)}"]
     |> Kernel.++(if number = number(value), do: ["@.number() == #{number}"], else: [])
@@ -231,10 +202,8 @@ defmodule AshQuick.LiveView.MapFilter do
     |> Enum.join(" || ")
   end
 
-  # Compared as numbers when the value is one, text reading as a number
-  # included, and as text otherwise, so an ISO 8601 date compares by its
-  # order in time. A value of the other kind does not match: `.number()` on
-  # `"abc"` is an error, which `@?` reads as no match for that value alone.
+  # Compared as numbers when the value is a number, else as text, so ISO 8601
+  # dates compare in time order.
   defp predicate(operator, value) when operator in ~w(gt gte lt lte) do
     case number(value) do
       nil -> "@ #{comparison(operator)} #{string(value)}"
@@ -242,9 +211,9 @@ defmodule AshQuick.LiveView.MapFilter do
     end
   end
 
-  # Case-insensitive, and literal: every character of the value that a
-  # regular expression would read as syntax is escaped. `.string()` reads a
-  # number or a boolean as text too, so Contains `10` finds `100`.
+  # Case-insensitive and literal: regex characters in the value are escaped.
+  # `.string()` reads numbers and booleans as text, so Contains `10` finds
+  # `100`.
   defp predicate("contains", value), do: like("#{escape(value)}")
   defp predicate("starts_with", value), do: like("^#{escape(value)}")
   defp predicate("ends_with", value), do: like("#{escape(value)}$")
@@ -256,11 +225,9 @@ defmodule AshQuick.LiveView.MapFilter do
   defp comparison("lt"), do: "<"
   defp comparison("lte"), do: "<="
 
-  # A plain decimal, as written in JSON: `10`, `-3`, `1.50`, of at most 100
-  # digits; a longer one is compared as text. Its leading zeros are dropped,
-  # so `007` reads as `7`, which a path, as JSON, would refuse. Rewritten by
-  # hand rather than through `Decimal`, which refuses more than about 40
-  # digits by raising.
+  # A plain decimal of at most 100 digits, such as `10`, `-3` or `1.50`. Leading
+  # zeros are dropped, because JSON refuses `007`. `Decimal` is not used: it
+  # raises on more than about 40 digits.
   defp number(value) do
     case Regex.run(~r/\A(-?)(\d{1,100})((?:\.\d{1,100})?)\z/, value) do
       [_value, sign, whole, fraction] ->
@@ -275,19 +242,17 @@ defmodule AshQuick.LiveView.MapFilter do
   defp boolean(value) when value in ~w(true false), do: value
   defp boolean(_value), do: nil
 
-  # A value as text, trimmed, whatever JSON a link carried it as.
+  # A value as trimmed text.
   defp text(nil), do: ""
   defp text(value) when is_binary(value), do: value |> String.replace(<<0>>, "") |> String.trim()
   defp text(value), do: value |> to_string() |> text()
 
-  # A key or a string as a path writes one: a quoted JSON string, whose
-  # escapes a path reads as JSON does. A NUL is dropped, which no `jsonb`
-  # string can hold.
+  # A quoted JSON string. A NUL is dropped, because `jsonb` cannot hold one.
   defp string(value), do: value |> String.replace(<<0>>, "") |> JSON.encode!()
 
-  # Each ASCII punctuation character a regular expression could read as
-  # syntax, behind a backslash: Postgres reads a backslash before anything
-  # but a letter or a digit as that character itself.
+  # Escapes every ASCII punctuation character a regex could read as syntax.
+  # Postgres reads a backslash before anything but a letter or digit as that
+  # character itself, so over-escaping is safe.
   defp escape(value),
     do: Regex.replace(~r/[\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e]/, value, "\\\\\\0")
 end

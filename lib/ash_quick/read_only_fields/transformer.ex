@@ -1,17 +1,13 @@
 defmodule AshQuick.ReadOnlyFields.Transformer do
   @moduledoc false
-  # Puts the read-only strip first among the changes of every create, update
-  # and destroy (a soft destroy can accept fields), so it drops a refused
-  # input before any of the action's own changes can read it: a
-  # `manage_relationship` over an argument, or a `set_attribute(:x, arg(:y))`.
-  # A global change would come too late for those, since Ash runs an action's
-  # changes before the global ones.
+  # Puts the read-only strip first in the changes of every create, update and
+  # destroy, so a refused input is dropped before the action's own changes read
+  # it. A global change alone would run too late.
   #
-  # The global change stays too: it undoes a read-only attribute an action's
-  # own change wrote, and the input of an action another
-  # extension adds after this transformer has run. Such an action has no strip
-  # ahead of its own changes, so `AshQuick.ReadOnlyFields.Verifier` refuses one
-  # that has changes and takes a read-only field.
+  # The global change stays too. It undoes a read-only attribute that an
+  # action's own change wrote, and it covers actions another extension adds
+  # later. `AshQuick.ReadOnlyFields.Verifier` refuses such an action when it has
+  # changes and takes a read-only field.
   use Spark.Dsl.Transformer
 
   alias AshQuick.ReadOnlyFields.Info

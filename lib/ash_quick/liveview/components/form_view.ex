@@ -72,9 +72,8 @@ defmodule AshQuick.LiveView.Components.FormView do
 
   defp fields(form, scope), do: Utils.form_fields(form, scope)
 
-  # A modal's record is on the page underneath it. An update drawn with nothing
-  # underneath (a `full_page` action) names the record under its title, as a
-  # confirmation does.
+  # A `full_page` update has no page underneath, so the record is named under
+  # the title.
   defp subtitle(%{ash_action: %{type: :update}, record: %{} = record} = assigns) do
     unless match?(%{assigns: %{}}, assigns.ash_quick_background),
       do: AshQuick.Info.display_value(record)
@@ -96,8 +95,8 @@ defmodule AshQuick.LiveView.Components.FormView do
   attr :submit, :string, default: "save"
   attr :applies_to, :integer, default: nil, doc: "how many selected rows a bulk run writes"
 
-  # An action that asks for nothing is a confirmation rather than a form: the
-  # action and what it acts on, and the one button that runs it.
+  # An action without inputs is a confirmation: the action, the record and one
+  # button.
   @doc false
   def confirm_form(assigns) do
     assigns =
@@ -151,9 +150,8 @@ defmodule AshQuick.LiveView.Components.FormView do
   attr :close, :any, default: nil, doc: "a path or a `JS` command, in place of `background`"
   attr :class, :string, default: nil
 
-  # Back to the page the modal opened over, without running anything. A
-  # button rather than a link, so LiveView disables it with the rest of the
-  # form while the action runs: a link would stay live to the keyboard.
+  # Goes back to the page under the modal. A button, not a link, so LiveView
+  # disables it while the action runs.
   @doc false
   def cancel_link(assigns) do
     assigns =
@@ -220,10 +218,8 @@ defmodule AshQuick.LiveView.Components.FormView do
     end
   end
 
-  # An update whose every input a field policy hides on this record has
-  # nothing its reader may change. Drawn as a confirmation, it would run the
-  # action anyway, its changes and bookkeeping included, over values they
-  # never saw; it is refused instead.
+  # An update whose inputs are all hidden by field policies is refused. As a
+  # confirmation it would run over values the reader never saw.
   defp every_input_hidden?(%{form: %{} = form, ash_action: %{type: :update} = action} = assigns) do
     Utils.form_fields(form, assigns.scope) == [] and
       Utils.action_fields(assigns.resource, action.name, assigns.scope) != []
@@ -231,20 +227,19 @@ defmodule AshQuick.LiveView.Components.FormView do
 
   defp every_input_hidden?(_assigns), do: false
 
-  # An update form with no record: the actor cannot read it, or it does not
-  # exist. Both look the same from here, and neither offers an action to run.
+  # An update or destroy with no record: the actor cannot read it, or it does
+  # not exist.
   defp refusal(%{type: type}, nil, _resource, _scope) when type in [:update, :destroy],
     do: {:forbidden, nil}
 
-  # A create form has no record by nature — fall back to a record-less check.
+  # A create has no record, so the check is made without one.
   defp refusal(action, nil, resource, scope), do: run_refusal({resource, action}, scope)
 
   defp refusal(action, record, _resource, scope), do: run_refusal({record, action}, scope)
 
-  # Asked as the run will be stamped, so a policy refusing the form source
-  # shows the forbidden panel here rather than a form whose submit it refuses.
-  # A check Ash cannot settle before the run lets the form open, as
-  # `Ash.can?/3` does, and the run decides.
+  # Checked with the context the run will have, so a policy that refuses the
+  # form shows the forbidden panel. A check Ash cannot decide before the run
+  # lets the form open.
   defp run_refusal(target, scope) do
     case Ash.can(target, scope,
            log_policy_breakdown?: false,
@@ -253,8 +248,7 @@ defmodule AshQuick.LiveView.Components.FormView do
            context: %{action_source: AshQuick.form_source()}
          ) do
       {:ok, true} -> :ok
-      # `maybe_is` settles only the authorizer's own maybe; Ash also answers
-      # `:maybe` outright for a record with no primary key value yet.
+      # Ash also returns `:maybe` for a record without a primary key value.
       {:ok, :maybe} -> :ok
       {:ok, false, error} -> {:forbidden, ActionErrors.policy_message(error)}
       {:ok, false} -> {:forbidden, nil}
@@ -262,10 +256,9 @@ defmodule AshQuick.LiveView.Components.FormView do
     end
   end
 
-  # The root form is drawn from the state its page holds, which the
-  # QuickView's `adjust_form/2` has been through, and each sub-form from its
-  # own state in it. A bulk form, or a sub-form drawn without one, is drawn
-  # from a state built here, as the form would be without a hook.
+  # The root form is drawn from the page's form state, after `adjust_form/2`,
+  # and each sub-form from its own state in it. A bulk form, or a sub-form
+  # without a state, gets one built here.
   def form_fields(%{form: form, scope: scope} = assigns) do
     assigns =
       assigns
@@ -326,15 +319,12 @@ defmodule AshQuick.LiveView.Components.FormView do
     """
   end
 
-  # The state of the sub-form `form` among its field's, by name. None when the
-  # page holds no state, and `form_fields/1` builds one.
+  # The state of the sub-form `form`, found by name.
   defp sub_state(states, form), do: Enum.find(states, &(&1.form.name == form.name))
 
-  # A disabled field shows its value, read-only, the way the details page
-  # shows it, and posts nothing: the server drops its params anyway. On an
-  # update an attribute or relationship reads off the record, or the stored
-  # row of a sub-form, which is the value it keeps. Anything else reads the
-  # value the form holds.
+  # A disabled field shows its value read-only and posts nothing. On an update,
+  # an attribute or relationship is read from the record (or the sub-form's
+  # stored row). Anything else shows the form's value.
   defp disabled_field(assigns) do
     %{state: state, state_field: field} = assigns
     id = "#{state.form.id}_#{field.name}_disabled"
@@ -382,16 +372,16 @@ defmodule AshQuick.LiveView.Components.FormView do
     """
   end
 
-  # A row of an embed is a value, not a record a path can be read from: its
-  # attribute is read off it and drawn as that attribute's type.
+  # An embed's row is a value, not a record: its attribute is read from it and
+  # drawn by that attribute's type.
   defp disabled_value(%row{} = record, field, source) do
     if Ash.Resource.Info.embedded?(row),
       do: {Map.get(record, field.name), [], source},
       else: {record, field.name, nil}
   end
 
-  # A field drawn as sub-forms reads as its rows, each the public fields of
-  # the embed or map it holds, the way a stored map's cell reads.
+  # A field drawn as sub-forms is shown as its rows, each with the public fields
+  # of the embed or map it holds.
   defp nested_rows(state, field) do
     value =
       case {state.record, field.source} do
@@ -415,23 +405,20 @@ defmodule AshQuick.LiveView.Components.FormView do
   defp row_pairs(row) when is_map(row), do: row
   defp row_pairs(row), do: %{"value" => row}
 
-  # A configured widget replaces this field's input entirely. It receives the
-  # same assigns the built-in clauses do — `@field`, `@phx_field`, `@form`,
-  # `@uploads`, `@scope`, and `@help`, the field's help text or nil — so it
-  # can render its own controls over the same `AshPhoenix.Form` — and
-  # `@state_field`, the field's `AshQuick.FormState.Field`, whose flags it can
-  # follow (a hidden or disabled field never reaches it). Only the
-  # top-level fields of the action are matched: nested embed sub-forms render
-  # through `form_fields/1` without a widget map, since the key is a bare
-  # field name and would otherwise collide with a same-named field one level
-  # down.
+  # A configured widget replaces the field's input. It gets the assigns the
+  # built-in clauses get (`@field`, `@phx_field`, `@form`, `@uploads`, `@scope`,
+  # `@help`) and `@state_field`, the field's `AshQuick.FormState.Field`. A
+  # hidden or disabled field never reaches it.
+  #
+  # Only the action's top-level fields are matched. A widget is keyed by a bare
+  # field name, which could also name a field inside a sub-form.
   defp field_input(%{widget: widget} = assigns) when is_function(widget) do
     widget.(assigns)
   end
 
-  # A `sensitive?` input never carries the stored value: the page would hold
-  # it in plain sight. It shows only what was typed into this form, and on an
-  # update a blank one keeps the value — `FormParams` drops it from the params.
+  # A `sensitive?` input never shows the stored value, only what was typed into
+  # this form. On an update a blank one keeps the value: `FormParams` drops it
+  # from the params.
   defp field_input(%{field: %{sensitive?: true}} = assigns) do
     assigns =
       assigns
@@ -455,16 +442,15 @@ defmodule AshQuick.LiveView.Components.FormView do
   end
 
   # The input `config :ash_quick, form_inputs:` names for the field's type, or
-  # AshQuick's own for it (`AshQuick.FormInput`). Unlike a widget it reaches
-  # every form, sub-forms included: a type names no field, so nothing collides.
+  # AshQuick's own (`AshQuick.FormInput`). It is keyed by type, so it applies in
+  # sub-forms too.
   defp field_input(%{form_input: form_input} = assigns) when not is_nil(form_input) do
     form_input.render(assigns)
   end
 
-  # The dropdowns below are live components, so each id has to be unique on
-  # the page. It takes the input's id (`form_rows_0_kind`), which carries the
-  # sub-form's path: two rows of a sub-form, or a row and its parent, share
-  # field names.
+  # The dropdowns below are live components, so each id must be unique on the
+  # page. The input's id (`form_rows_0_kind`) is used, because it includes the
+  # sub-form's path.
   defp field_input(%{state_field: %{kind: :many_to_many}} = assigns) do
     relationship =
       Utils.argument_to_relationship(assigns.field, assigns.resource, assigns.form.action)
@@ -509,8 +495,8 @@ defmodule AshQuick.LiveView.Components.FormView do
     """
   end
 
-  # A value picked from a fixed set (`AshQuick.LiveView.EnumOptions`): an
-  # `Ash.Type.Enum`, or an atom with `one_of`, alone or in a list.
+  # A value picked from a fixed set (`AshQuick.LiveView.EnumOptions`), alone or
+  # in a list.
   defp field_input(%{choice: choice} = assigns) when choice in [:single, :array] do
     ~H"""
     <.live_component
@@ -529,16 +515,15 @@ defmodule AshQuick.LiveView.Components.FormView do
     """
   end
 
-  # An array of attachments: a row per stored file, each with a ✕, over a drop
-  # zone for more. Nothing here posts the list — the form holds it on the server
-  # (`FormAttachments.carry_uploaded_attachments/2`), an upload appends to it, and the
-  # ✕ names a position. Stored rows stay up while a pick uploads, so the pick
-  # reads as an addition rather than a replacement.
+  # A list of attachments: a row per stored file, each with a ✕, above a drop
+  # zone for more. The form holds the list on the server
+  # (`FormAttachments.carry_uploaded_attachments/2`). An upload adds to it and
+  # the ✕ names a position. Stored rows stay visible while a file uploads.
   defp field_input(%{field: %{type: {:array, AshQuick.AshTypes.Attachment}}} = assigns) do
     upload = assigns.uploads["#{assigns.phx_field.name}_upload"]
 
-    # Positions are counted before anything is filtered out, so a ✕ names the
-    # same position in the list the form holds.
+    # Positions are counted before filtering, so a ✕ names the same position in
+    # the list the form holds.
     rows =
       assigns.field
       |> attachment_value(assigns.phx_field)
@@ -553,9 +538,8 @@ defmodule AshQuick.LiveView.Components.FormView do
         do: gettext("Add %{name}", name: name),
         else: gettext("Add more %{name}", name: name)
 
-    # Only the root form's attributes hold their list on the server. An argument
-    # is the action's to fold, and a nested form's params are not addressed from
-    # the root, so their rows have no ✕ that could do anything.
+    # Only the root form's attributes hold their list on the server, so only
+    # their rows get a ✕.
     removable? =
       match?(%Ash.Resource.Attribute{}, assigns.field) and
         not String.contains?(assigns.form.name, "[")
@@ -599,21 +583,18 @@ defmodule AshQuick.LiveView.Components.FormView do
   defp field_input(%{field: %{type: AshQuick.AshTypes.Attachment}} = assigns) do
     upload_name = "#{assigns.phx_field.name}_upload"
 
-    # Only values that resolved to an attachment can be previewed. An argument
-    # of this type posts back an empty string when nothing was picked, and a
-    # param that failed to cast stays a raw string — neither is previewable, and
-    # both reach here before the field has an error to render instead.
+    # Only a value that resolved to an attachment can be previewed. An argument
+    # posts back `""` when nothing was picked, and a param that failed to cast
+    # stays a string.
     saved_values =
       assigns.field
       |> attachment_value(assigns.phx_field)
       |> List.wrap()
       |> Enum.filter(&match?(%AshQuick.AshTypes.Attachment.Value{}, &1))
 
-    # A field that may be empty offers a ✕ that empties it. The value rides the
-    # hidden input below, so the ✕ asks the server to put nil there, and the
-    # next post sends it blank. Only the root form's: a nested form's params are
-    # not addressed from the root. A required field has no ✕, since the only
-    # way out of a file is another file.
+    # A field that may be empty gets a ✕ that empties it: the server puts nil in
+    # the hidden input below, and the next post sends it blank. Only on the root
+    # form. A required field has no ✕.
     clearable? =
       saved_values != [] and Map.get(assigns.field, :allow_nil?, false) and
         not String.contains?(assigns.form.name, "[")
@@ -725,8 +706,8 @@ defmodule AshQuick.LiveView.Components.FormView do
     """
   end
 
-  # Typed in the zone picked beside it, the reader's to begin with, and posted
-  # as the instant that means: the input itself names no zone.
+  # Typed in the zone picked beside it (the reader's at first) and posted as
+  # that instant.
   defp field_input(%{field: %{type: field_type}} = assigns)
        when field_type in [Ash.Type.DateTime, Ash.Type.UtcDatetimeUsec, Ash.Type.UtcDatetime] do
     ~H"""
@@ -832,8 +813,8 @@ defmodule AshQuick.LiveView.Components.FormView do
     """
   end
 
-  # Typed from the field's Ash type: a number pad, a date or time picker, a
-  # length limit. See `AshQuick.LiveView.FormInputs`.
+  # Typed by the field's Ash type: a number pad, a date or time picker, a length
+  # limit. See `AshQuick.LiveView.FormInputs`.
   defp field_input(%{field: %{}} = assigns) do
     ~H"""
     <.input
@@ -848,13 +829,13 @@ defmodule AshQuick.LiveView.Components.FormView do
     """
   end
 
-  # What an attachment field holds. An attribute reads as the form reads it,
-  # falling back to the record's value. An argument holds what the action was
-  # given: `AshPhoenix.Form.value/2` would also fall back to whatever the record
-  # holds under the same name, which is not the argument's to show or to post
-  # back. Until it is given anything, a single argument standing for the
-  # attribute (`Utils.mirrors_attachment_attribute?/2`) holds the record's
-  # attachment, so the form shows it with its ✕ and carries it to the save.
+  # What an attachment field holds. An attribute is read as the form reads it.
+  #
+  # An argument holds only what the action was given. `AshPhoenix.Form.value/2`
+  # would fall back to the record's field of the same name. The one exception:
+  # until it is given anything, a single argument that stands for the attribute
+  # (`Utils.mirrors_attachment_attribute?/2`) holds the record's attachment, so
+  # the form shows it and carries it to the save.
   defp attachment_value(%Ash.Resource.Attribute{}, phx_field), do: phx_field.value
 
   defp attachment_value(field, %{form: %{source: %AshPhoenix.Form{} = form}}) do

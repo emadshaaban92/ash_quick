@@ -1,16 +1,14 @@
 defmodule AshQuick.LiveView.LocalDatetime do
   @moduledoc false
 
-  # A `datetime-local` input names no zone, and Ash would cast its bare value
-  # as UTC. The list shows timestamps in the reader's zone
-  # (`AshQuick.Scope.timezone/1`), so that is the zone a visitor types one into
-  # a filter in. The filter therefore holds the UTC instant, with its `Z`, and
-  # the input shows it back in the reader's zone. A form's input names its
-  # zone beside it instead; see `AshQuick.Components.zoned_datetime_input/1`.
+  # A `datetime-local` input has no zone, and Ash would cast its value as UTC. A
+  # visitor types a filter time in their own zone (`AshQuick.Scope.timezone/1`),
+  # so the filter holds the UTC instant with its `Z`, and the input shows it in
+  # the reader's zone. A form's input names its zone next to it. See
+  # `AshQuick.Components.zoned_datetime_input/1`.
   #
-  # A value from before the filter held instants has no zone either, and was
-  # read as UTC, so it is still read that way. Anything that will not parse is
-  # left as it was typed: the read refuses it, as it would have before.
+  # A value without a zone is read as UTC. A value that does not parse is left
+  # as typed.
 
   @doc """
   The UTC instant a `datetime-local` value means in `timezone`, as ISO 8601.
@@ -103,8 +101,8 @@ defmodule AshQuick.LiveView.LocalDatetime do
     end
   end
 
-  # Browsers send `2026-10-22T10:00`, without seconds, which ISO 8601 parsing
-  # in Elixir requires.
+  # Browsers send `2026-10-22T10:00` without seconds, which Elixir's ISO 8601
+  # parser needs.
   defp parse_naive(<<_::binary-size(16)>> = value), do: NaiveDateTime.from_iso8601(value <> ":00")
   defp parse_naive(value), do: NaiveDateTime.from_iso8601(value)
 

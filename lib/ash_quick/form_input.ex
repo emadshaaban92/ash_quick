@@ -68,12 +68,12 @@ defmodule AshQuick.FormInput do
   @doc "Draws the field's input, label, help and errors."
   @callback render(assigns :: map()) :: Phoenix.LiveView.Rendered.t()
 
-  # Named rather than referenced: AshQuick does not depend on `ash_money`.
+  # Written as a bare name: AshQuick does not depend on `ash_money`.
   @built_in %{AshMoney.Types.Money => AshQuick.FormInput.Money}
 
   @doc false
-  # The module that draws `field`, or nil when none does: the configured or
-  # built-in input of the first type in its NewType chain either names.
+  # The module that draws `field`, or nil. It is the input named for the first
+  # type in the field's NewType chain.
   def module(field) do
     case named(field) do
       nil -> nil
@@ -82,8 +82,8 @@ defmodule AshQuick.FormInput do
   end
 
   @doc false
-  # Whether an input is named for `field`, without loading it: a QuickView
-  # asks as it compiles, when the host's input may not be compiled yet.
+  # Whether an input is named for `field`. Does not load the module, because a
+  # QuickView asks at compile time.
   def named?(field), do: named(field) != nil
 
   defp named(%Ash.Resource.Attribute{type: type}), do: named_for(type)
@@ -93,16 +93,16 @@ defmodule AshQuick.FormInput do
   defp named_for(type) do
     inputs = Map.merge(@built_in, configured())
 
-    # `false` names a type too: it stops the walk, so a NewType turned off
-    # does not get the input of the type under it.
+    # `false` stops the walk too, so a NewType turned off does not get the input
+    # of the type under it.
     case Enum.find(chain(type), &Map.has_key?(inputs, &1)) do
       nil -> nil
       type -> if inputs[type], do: {type, inputs[type]}
     end
   end
 
-  # The field's type, then each type it is a NewType of, one step at a time:
-  # `Ash.Type.NewType.subtype_of/1` skips straight to the last.
+  # The field's type, then each type it is a NewType of, one step at a time.
+  # `Ash.Type.NewType.subtype_of/1` would jump to the last.
   defp chain({:array, type}), do: type |> chain() |> Enum.map(&{:array, &1})
 
   defp chain(type) when is_atom(type) do
@@ -127,9 +127,8 @@ defmodule AshQuick.FormInput do
     end
   end
 
-  # A key naming no type would match no field, so a misspelt one would leave
-  # the input it was meant to replace or turn off silently in place. A
-  # built-in's key is taken without its type loaded, as it is named.
+  # A key must name a type, so a misspelt one is caught. A built-in's key is
+  # accepted without its type being loaded.
   defp key!(type) do
     key = key(type)
 

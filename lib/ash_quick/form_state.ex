@@ -433,8 +433,8 @@ defmodule AshQuick.FormState do
   @spec visible_fields(t()) :: [Field.t()]
   def visible_fields(%__MODULE__{fields: fields}), do: Enum.reject(fields, & &1.hidden?)
 
-  # The field `name`, or nil when it is an input of the action this actor's
-  # form leaves out. A name that is no input of the action raises.
+  # The field `name`, or nil when this actor's form leaves it out. Raises for a
+  # name that is not an input of the action.
   defp fetch(state, name) do
     cond do
       field = field(state, name) ->
@@ -469,8 +469,8 @@ defmodule AshQuick.FormState do
     end
   end
 
-  # The relationship the field `name` picks records of, or a raise naming
-  # `fun`. Nil when it is an input this actor's form leaves out.
+  # The relationship the field `name` picks records of. Raises with `fun` in the
+  # message. Nil when this actor's form leaves the field out.
   defp picker!(state, name, fun) do
     case fetch(state, name) do
       %Field{} = field ->
@@ -480,9 +480,8 @@ defmodule AshQuick.FormState do
                   "#{fun} narrows the records a picker offers, and #{inspect(name)} of " <>
                     "#{inspect(state.resource)}.#{state.action.name} picks no records"
 
-        # The picker reads through the lookup action, which a field a widget
-        # draws need not have: asked here, a missing one fails in the hook,
-        # naming the fix.
+        # Raises here if the lookup action is missing, so the error names the
+        # fix.
         Utils.lookup_action!(relationship)
         relationship
 
@@ -518,8 +517,7 @@ defmodule AshQuick.FormState do
   # --- Built by AshQuick ---------------------------------------------------
 
   @doc false
-  # The state of `form` before any hook: its fields as the form would draw
-  # them.
+  # The state of `form` before any hook runs.
   def new(form, stage, opts) do
     scope = opts[:scope]
     widgets = opts[:widgets] || %{}
@@ -542,7 +540,7 @@ defmodule AshQuick.FormState do
       parent: opts[:parent]
     }
 
-    # A sub-form has no widgets: they are named by the root's fields.
+    # A sub-form has no widgets.
     sub_opts = [scope: scope, parent: state]
 
     forms =
@@ -560,9 +558,8 @@ defmodule AshQuick.FormState do
   end
 
   @doc false
-  # Every sub-form state under `state`, a row before its own sub-forms, with
-  # those under a hidden or disabled field left out: the page draws none of
-  # their inputs.
+  # Every sub-form state under `state`, each row before its own sub-forms. Those
+  # under a hidden or disabled field are left out.
   def taken_sub_forms(%__MODULE__{} = state) do
     for %Field{kind: :nested, hidden?: false, disabled?: false, name: name} <- state.fields,
         row <- Map.get(state.forms, name, []),
@@ -582,9 +579,9 @@ defmodule AshQuick.FormState do
   end
 
   @doc false
-  # What a hook returned, held to what AshQuick built: the same fields, in
-  # the same order, with only the flags a hook may change taken from it. A
-  # field Ash requires stays required.
+  # Limits what a hook returned to what AshQuick built: the same fields in the
+  # same order, with only the flags a hook may change. A field Ash requires
+  # stays required.
   def narrow(%__MODULE__{} = built, %__MODULE__{} = returned) do
     by_name = Map.new(returned.fields, &{&1.name, &1})
 
@@ -623,8 +620,7 @@ defmodule AshQuick.FormState do
     }
   end
 
-  # Only values the type lists, in its order: a hook can narrow them, never
-  # add one.
+  # A hook can narrow the options, never add one.
   defp narrow_options(field, options) when is_list(options) do
     if EnumOptions.kind(field.source) in [:single, :array],
       do: listed_options(field, options),
@@ -642,9 +638,8 @@ defmodule AshQuick.FormState do
     |> Enum.filter(&MapSet.member?(given, to_string(&1)))
   end
 
-  # Each row the form has, narrowed by the hook's row of the same sub-form,
-  # found by its name. A row the hook dropped, or put something else in
-  # place of, is kept as built.
+  # Each row is narrowed by the hook's row with the same form name. A row the
+  # hook dropped or replaced is kept as built.
   defp narrow_rows(rows, got) when is_list(got) do
     by_name = for %__MODULE__{form: %{name: name}} = row <- got, into: %{}, do: {name, row}
 
@@ -693,8 +688,7 @@ defmodule AshQuick.FormState do
 
   defp label(source, form), do: Labels.name(source.name, form.resource)
 
-  # As the input says it: a secret an update keeps when left blank is not
-  # asked for.
+  # A secret that an update keeps when left blank is not shown as required.
   defp shown_required?(%{sensitive?: true}, %{type: :update}), do: false
   defp shown_required?(source, _form), do: ash_required?(source)
 

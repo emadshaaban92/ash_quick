@@ -1,8 +1,8 @@
 defmodule AshQuick.LiveView.Components.MapValue do
   @moduledoc false
   # A stored map (`AshQuick.LiveView.StoredMap`) as a list cell or a details
-  # page shows it. The details view is `<details>` all the way down, so it
-  # opens and closes with no JS at all; only Copy needs a hook.
+  # page shows it. The details view is nested `<details>`, so it needs no JS.
+  # Only Copy needs a hook.
   use Phoenix.Component
   use Gettext, backend: AshQuick.Gettext
 
@@ -12,7 +12,7 @@ defmodule AshQuick.LiveView.Components.MapValue do
   @long_string 200
 
   # A nested branch with this many leaves or fewer, and nothing nested in it,
-  # starts open: an audit row's `from`/`to` pair reads without a click.
+  # starts open, so an audit row's `from`/`to` pair shows without a click.
   @open_leaves 5
 
   @title_length 300
@@ -90,10 +90,9 @@ defmodule AshQuick.LiveView.Components.MapValue do
   def details(assigns) do
     {nodes, omitted} = StoredMap.tree(assigns.value)
 
-    # Raw JSON is indented, unless the value nests deeper than the tree
-    # draws: indented JSON grows with the square of the depth, and all of it
-    # is sent with the page, closed `<details>` or not. Compact, its one line
-    # wraps rather than scrolls under the Copy button.
+    # Raw JSON is indented, unless the value nests deeper than the tree draws.
+    # Indented JSON grows with the square of the depth, and all of it is sent
+    # with the page.
     compact? = StoredMap.deeper?(assigns.value)
 
     assigns =
@@ -286,7 +285,7 @@ defmodule AshQuick.LiveView.Components.MapValue do
     """
   end
 
-  # Anything else a map built in memory may hold, such as a date or an atom.
+  # Anything else a map built in memory can hold, such as a date or an atom.
   defp inline_value(assigns) do
     assigns = assign(assigns, :text, text(assigns.value))
 

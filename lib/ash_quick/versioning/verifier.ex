@@ -2,16 +2,9 @@ defmodule AshQuick.Versioning.Verifier do
   @moduledoc false
   # Refuses to compile a resource whose locked attribute is not a lock counter.
   #
-  # `AshQuick.Versioning.Transformer` adds the attribute only when the resource
-  # does not already define one by that name, so a resource that owns a
-  # `:version` meaning something else keeps its own definition and the lock
-  # silently operates on it — filtering on a value it does not control and
-  # incrementing it on every write. An extension that gives a resource a
-  # `:version` meaning its event's schema version is exactly such a column; the
-  # moment that resource takes on AshQuick, this is what stops it.
-  #
-  # Checked after the transformer, so a column AshQuick added passes by
-  # construction and only a foreign one can fail.
+  # The transformer keeps an existing attribute with that name. If it means
+  # something else, such as a schema version, the lock would filter on it and
+  # bump it.
   use Spark.Dsl.Verifier
 
   alias AshQuick.Versioning.Declaration
@@ -34,8 +27,7 @@ defmodule AshQuick.Versioning.Verifier do
     end
   end
 
-  # `{option, actual, expected}` for every way the column differs, so the message
-  # does not have to look the attribute up again to say what it found.
+  # `{option, actual, expected}` for every option that differs.
   defp mismatches(attribute) do
     Enum.flat_map(expected(), fn {option, expected} ->
       case Map.get(attribute, option) do
@@ -45,8 +37,7 @@ defmodule AshQuick.Versioning.Verifier do
     end)
   end
 
-  # The shape the transformer builds, with `:type` resolved the way a compiled
-  # attribute carries it — `:integer` on the way in, `Ash.Type.Integer` back out.
+  # The expected shape, with `:type` resolved as a compiled attribute has it.
   defp expected do
     Keyword.update!(Declaration.counter(), :type, &Ash.Type.get_type/1)
   end

@@ -122,7 +122,7 @@ defmodule AshQuick.LiveView.QuickView.Options do
     |> validate_bulk_actions!()
   end
 
-  # A function's list is only known once there is a socket to call it with, and
+  # A function's list is only known with a socket, so
   # `AshQuick.LiveView.BulkActions.menu/2` checks it then.
   defp validate_bulk_actions!(%__MODULE__{bulk_actions: items} = options) when is_list(items) do
     AshQuick.LiveView.BulkActions.check!(items, options.resource, options.module)
@@ -131,12 +131,8 @@ defmodule AshQuick.LiveView.QuickView.Options do
 
   defp validate_bulk_actions!(options), do: options
 
-  # Everything a QuickView asks of a resource it was not written against —
-  # what a record is called, which fields a role may see, how a change reaches
-  # the page — is answered by the extension's transformers. A resource without
-  # it compiles fine and then answers those questions with silence: a label of
-  # `:id`, no publications, no notifier. The page looks healthy and is not, so
-  # the requirement is stated here rather than discovered.
+  # A resource without the extension compiles but gives a label of `:id`, no
+  # publications and no notifier. So the extension is required here.
   defp validate_extension!(module, resource) do
     if AshQuick not in Spark.extensions(resource) do
       raise ArgumentError, """
@@ -151,16 +147,12 @@ defmodule AshQuick.LiveView.QuickView.Options do
     end
   end
 
-  # Absence is the half `AshQuick.Lookup.Verifier` deliberately cannot catch.
-  # Whether a resource needs a lookup action is not a fact about the resource —
-  # it depends on something pointing at it — so the demand is made here, where
-  # what points at what is known, and a resource nothing lists or selects from
-  # is never asked.
+  # `AshQuick.Lookup.Verifier` cannot tell whether a resource needs a lookup
+  # action. Here it is known what points at what.
   #
-  # Two kinds of reader are checked. The list action, which this page reads its
-  # own rows and its export through; and every resource a dropdown on one of
-  # this page's forms would search, which is a `belongs_to` this page can edit
-  # or a `many_to_many` an argument edits.
+  # Checked: the list action, and every resource a picker on this page's forms
+  # would search (a `belongs_to` the page can edit, or a `many_to_many` an
+  # argument edits).
   defp validate_lookups!(%__MODULE__{} = options) do
     Contract.check!(
       options.resource,
@@ -178,17 +170,11 @@ defmodule AshQuick.LiveView.QuickView.Options do
     options
   end
 
-  # `Utils.action_fields/2` without a scope is the superset the scope-filtered
-  # form can render — read-only fields only ever narrow it — so checking it is
-  # sound rather than merely convenient. Every public create and update action
-  # is walked because a QuickView reaches any of them through `?action=`, and a
-  # private one never.
+  # `Utils.action_fields/2` without a scope gives every field a form could
+  # render. Every public create and update action is checked, because `?action=`
+  # can reach any of them.
   #
-  # A field carrying a configured widget is skipped: `FormView.field_input/1`
-  # matches the widget clause before the relationship ones, so that field
-  # renders no dropdown and its destination is never searched. Demanding a
-  # lookup action of it would refuse to compile a page over a search that
-  # cannot happen.
+  # A field with a widget is skipped: it renders no picker.
   defp dropdown_destinations(%__MODULE__{resource: resource} = options) do
     for {action, field} <- form_fields(options, [:create, :update]),
         destination = destination(field, resource, action),
@@ -199,9 +185,8 @@ defmodule AshQuick.LiveView.QuickView.Options do
   end
 
   # The fields this page's built-in inputs render on the public actions of
-  # `types`: a field a widget or a type's form input (`AshQuick.FormInput`)
-  # renders is the host's, and is never asked about. The form inputs are read
-  # from the config as this page compiles.
+  # `types`. Fields drawn by a widget or a type's form input
+  # (`AshQuick.FormInput`) are left out.
   defp form_fields(%__MODULE__{resource: resource} = options, types) do
     for action <- Ash.Resource.Info.public_actions(resource),
         action.type in types,
@@ -212,14 +197,10 @@ defmodule AshQuick.LiveView.QuickView.Options do
         do: {action, field}
   end
 
-  # A form gives a list with no fixed set of values its generic text input
-  # (`FormView.field_input/1`'s last clause), which posts one string the list
-  # refuses: nothing on the form can save it, and an update form over a record
-  # already holding values cannot render them. Refused here rather than on the
-  # resource, because only the page knows which fields a widget renders.
-  #
-  # Every public create, update and destroy is walked, as for the dropdowns
-  # above: a QuickView reaches any of them through `?action=` or the modal.
+  # A list with no fixed set of values would get the generic text input
+  # (`FormView.field_input/1`'s last clause), which cannot save a list. Such a
+  # field is refused here, because only the page knows which fields a widget
+  # renders.
   defp validate_list_inputs!(%__MODULE__{resource: resource} = options) do
     unsaveable =
       for {action, field} <- form_fields(options, [:create, :update, :destroy]),
@@ -259,11 +240,8 @@ defmodule AshQuick.LiveView.QuickView.Options do
     options
   end
 
-  # The item types that reach the generic text input. An allowlist rather than
-  # "anything no other clause takes": embeds, unions and managed relationships
-  # get sub-forms from AshPhoenix, which is only known once a form is built.
-  # An id list argument is left out too: it is a relationship dropdown, or
-  # renders nothing at all.
+  # The item types that reach the generic text input. An allowlist: embeds,
+  # unions and managed relationships get sub-forms from AshPhoenix.
   @text_items [
     Ash.Type.String,
     Ash.Type.CiString,
@@ -289,8 +267,7 @@ defmodule AshQuick.LiveView.QuickView.Options do
   ]
 
   # Untyped items, which a text input cannot save either, unless the action
-  # manages a relationship through the argument: AshPhoenix then builds a
-  # sub-form for each.
+  # manages a relationship through the argument.
   @untyped_items [Ash.Type.Map, Ash.Type.Keyword, Ash.Type.Term]
 
   defp unsaveable_list?(%Ash.Resource.Actions.Argument{type: {:array, item}}, _resource, _action)
@@ -300,7 +277,8 @@ defmodule AshQuick.LiveView.QuickView.Options do
   defp unsaveable_list?(%{type: {:array, item}} = field, resource, action) do
     cond do
       not is_nil(EnumOptions.kind(field)) -> false
-      # Text a many_to_many's change looks up by `value_is_key`: picked.
+      # A many_to_many's change looks the text up by `value_is_key`, so it gets
+      # a picker.
       match?(%ManyToMany{}, Utils.argument_to_relationship(field, resource, action)) -> false
       text_item?(item) -> true
       untyped_item?(item) -> not Utils.managed_argument?(field, resource, action)
@@ -346,17 +324,13 @@ defmodule AshQuick.LiveView.QuickView.Options do
     }
   end
 
-  # The columns a visitor may sort the list by, as the names `?sort=` carries:
-  # each column's `QuickField.data_field/1`.
+  # The columns a visitor may sort by, as `?sort=` names them
+  # (`QuickField.data_field/1`).
   #
-  # Unsaid, it is every list column Ash can sort in the data layer — a public
-  # attribute, an expression calculation or an aggregate, of the resource or
-  # reached through public to-one relationships, and not `sensitive?` — by the
-  # same check a named list is held to. Each of those has `sortable?` for a
-  # resource to opt one out with. Anything Ash computes in Elixir is left out,
-  # since no data layer can order by it. Most resources are small enough for
-  # that to be free; a large one names the columns it has indexes for, or `[]`
-  # for none.
+  # By default every list column Ash can sort in the data layer: a public
+  # attribute, expression calculation or aggregate, on the resource or through
+  # public to-one relationships, and not `sensitive?`. A large resource can name
+  # only the columns it has indexes for, or `[]`.
   defp put_list_sortable(%__MODULE__{} = options, nil) do
     sortable =
       for %QuickField{path: path} = field <- options.list_fields,
@@ -412,14 +386,11 @@ defmodule AshQuick.LiveView.QuickView.Options do
     %{options | list_sortable: sortable |> Enum.map(&QuickField.data_field/1) |> Enum.uniq()}
   end
 
-  # The fields the filter form offers, as `filterable:` names them, in its
-  # order: a field's name, or `{relationship, field}` for one reached through a
-  # belongs_to, which `[brand: :name]` writes as a keyword and a list as
-  # `sortable:` takes one, a record row's relationship, alone or as
-  # `{relationship, belongs_to}`, or `:defaults`, kept as it is, for the fields the
-  # form offers unsaid, which `CustomFilter.filterable_fields/2` reads off the
-  # resource. Unsaid, it stays `nil`: the form offers every field of the
-  # resource's own it can take, and a link's rows are left to the read.
+  # The fields the filter form offers, in order, as `filterable:` names them: a
+  # field name, `{relationship, field}` for a field through a belongs_to, a
+  # record row's relationship (alone or as `{relationship, belongs_to}`), or
+  # `:defaults`. When not set it stays `nil`, and the form offers every field of
+  # the resource it supports.
   defp put_list_filterable(%__MODULE__{} = options, nil), do: options
 
   defp put_list_filterable(%__MODULE__{resource: resource} = options, filterable) do
@@ -499,13 +470,10 @@ defmodule AshQuick.LiveView.QuickView.Options do
   defp single_path?([{relationship, nested}]) when is_atom(relationship), do: single_path?(nested)
   defp single_path?(_path), do: false
 
-  # A field Ash sorts in the data layer under offset pagination, which is the
-  # only kind a QuickView reads. Through a relationship, every hop has to be
-  # public and to-one: sorting through a to-many one has no single value to
-  # order a row by.
+  # A field Ash can sort in the data layer. Through a relationship, every hop
+  # must be public and to-one.
   #
-  # A `sensitive?` field is never sortable: it shows as a mask, and the order
-  # of the rows would give its value away beside the other columns.
+  # A `sensitive?` field is never sortable: the row order would leak its value.
   defp sortable_path?(resource, field) when is_atom(field),
     do:
       Ash.Resource.Info.sortable?(resource, field, include_private?: false) and
@@ -523,8 +491,7 @@ defmodule AshQuick.LiveView.QuickView.Options do
 
   defp sortable_path?(_resource, _path), do: false
 
-  # Whether `path` ends at a `sensitive?` field, of `resource` or through its
-  # public to-one relationships.
+  # Whether `path` ends at a `sensitive?` field.
   defp sensitive_path?(resource, field) when is_atom(field),
     do: AshQuick.Info.sensitive?(resource, field)
 
@@ -537,9 +504,8 @@ defmodule AshQuick.LiveView.QuickView.Options do
 
   defp sensitive_path?(_resource, _path), do: false
 
-  # The QuickView's own `sort_by` orders every read of its list, and breaks
-  # the ties of any column a visitor sorts by, so a `sensitive?` field in it
-  # would give the masked value away as surely as a column sort would.
+  # `sort_by` orders every read, so a `sensitive?` field in it would leak the
+  # masked value too.
   defp validate_sort_by!(%__MODULE__{sort_by: sort_by, resource: resource} = options)
        when is_list(sort_by) do
     refused = for {field, _direction} <- sort_by, sensitive_path?(resource, field), do: field
@@ -568,9 +534,7 @@ defmodule AshQuick.LiveView.QuickView.Options do
     }
   end
 
-  # Forms have no configurable field list — `Utils.action_fields/2` derives them
-  # from the action — so a form widget is keyed by field name rather than
-  # declared alongside a field the way list/details widgets are.
+  # Forms have no field list, so a form widget is keyed by field name.
   defp put_form_options(options, form_opts) do
     %{options | form_widgets: form_opts[:widgets] || %{}}
   end

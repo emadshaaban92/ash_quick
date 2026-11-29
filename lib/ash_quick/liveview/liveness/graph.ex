@@ -50,11 +50,10 @@ defmodule AshQuick.LiveView.Liveness.Graph do
 
   defp collect(_value, seen), do: seen
 
-  # The `{resource, key}` set dedups and guards cycles at once: a child holding
-  # its parent, whose children hold it back, terminates on its own.
+  # The `{resource, key}` set removes duplicates and stops cycles.
   #
-  # Recursion does not stop at a resource that publishes nothing, or a silent
-  # join row would hide the children the page renders under it.
+  # The walk continues through a resource that publishes nothing, so its
+  # children are still found.
   defp visit(record, resource, seen) do
     case node_key(record, resource) do
       nil ->
@@ -71,14 +70,11 @@ defmodule AshQuick.LiveView.Liveness.Graph do
     end
   end
 
-  # A record is named by its `:id` when that is its primary key, which is what
-  # a topic is built from. Anything else — a join row keyed by the two ids it
-  # joins — is named by its primary-key values: it has no topic to watch, but
-  # the records behind it still do. A map never passes for an `:id`, which is
-  # how `walk/1` tells the two apart.
+  # A record is named by `:id` when that is its primary key. A join row is named
+  # by its primary key values: it has no topic, but the records behind it do.
+  # `walk/1` tells them apart because a map is never an `:id`.
   #
-  # A record whose key is not all there (one built but never persisted) is not
-  # a node yet.
+  # A record without its full key (built, not saved) is skipped.
   defp node_key(record, resource) do
     case Ash.Resource.Info.primary_key(resource) do
       [:id] -> if id = Map.get(record, :id), do: {resource, id}
@@ -92,13 +88,11 @@ defmodule AshQuick.LiveView.Liveness.Graph do
     if Enum.any?(values, fn {_field, value} -> is_nil(value) end), do: nil, else: values
   end
 
-  # Relationships only. An embedded resource lives in an attribute and has no
-  # topic of its own — no primary key either — since its changes arrive as an
-  # update to the record holding it, which is also why a calculation's value is
-  # not followed: a resource-typed calculation returns an embed.
+  # Only relationships are followed. An embedded resource has no topic of its
+  # own.
   #
-  # A calculation still puts records here: the relationships its `load/3`
-  # declares are materialized on the struct, and this walks them like any other.
+  # A calculation's loaded relationships are on the struct and are walked like
+  # any other.
   defp related_values(resource, record) do
     Ash.Resource.Info.relationships(resource)
     |> Enum.map(&Map.get(record, &1.name))

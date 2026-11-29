@@ -65,15 +65,13 @@ defmodule AshQuick.LiveView.Components.ImpersonationBanner do
     """
   end
 
-  # Read through the scope contract rather than off a field name, so a host's
-  # own spelling of "who is this" never reaches here.
+  # Read through `AshQuick.Scope`, not from a field name.
   defp impersonating_actor(scope) do
     if AshQuick.Scope.impersonating?(scope), do: AshQuick.Scope.actor(scope)
   end
 
-  # The resource's declared label, which is how every other AshQuick surface
-  # names a record, with its display hint: someone with two tabs open as two
-  # people sharing a name has to see which one this is.
+  # The resource's label with its display hint, so two people with the same name
+  # can be told apart.
   defp actor_label(nil), do: nil
 
   defp actor_label(actor) do

@@ -63,8 +63,7 @@ defmodule Mix.Tasks.AshQuick.Gen.Gettext do
 
   alias AshQuick.Gettext.Template
 
-  # The nav, the router and the resources are read by introspection, as
-  # `mix ash_quick.check` reads them: compiled and configured, not started.
+  # Compiled and configured, not started, as in `mix ash_quick.check`.
   @requirements ["app.config"]
 
   @impl Mix.Task
@@ -117,7 +116,7 @@ defmodule Mix.Tasks.AshQuick.Gen.Gettext do
     end
   end
 
-  # Read as `mix gettext.extract` reads it, so the two write the same order.
+  # Read as `mix gettext.extract` reads it, so both write the same order.
   defp sort_by_msgid do
     case Mix.Project.config()[:gettext][:sort_by_msgid] do
       true -> :case_sensitive

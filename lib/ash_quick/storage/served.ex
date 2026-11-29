@@ -1,17 +1,15 @@
 defmodule AshQuick.Storage.Served do
   @moduledoc false
-  # What the stores that serve objects from the application's own origin share:
+  # Shared by the stores that serve objects from the application's own origin:
   # `AshQuick.Storage.Local` and `AshQuick.Storage.S3.Proxy`.
   #
-  # A link is the plug's path plus the key, and, for anything but a `public/*`
-  # key, a `Phoenix.Token` naming the key (and the filename a download saves
-  # under). The plug side reads the key back off the request, checks the token
-  # and stamps the headers that keep an uploaded file from running as a page
-  # of the application.
+  # A link is the plug's path plus the key. A key outside `public/` also needs a
+  # `Phoenix.Token` that names the key and the download filename. The plug
+  # checks the token and sets headers that stop an uploaded file from running as
+  # a page of the application.
   #
-  # Every function takes `owner`, the store whose `config :ash_quick, owner`
-  # holds `:at`, `:endpoint` and `:secret_key_base`, so each store keeps its
-  # own configuration.
+  # `owner` is the store whose config holds `:at`, `:endpoint` and
+  # `:secret_key_base`.
 
   import Plug.Conn
 
@@ -19,8 +17,7 @@ defmodule AshQuick.Storage.Served do
   @default_at "/ash_quick/files"
   @salt "ash_quick storage"
 
-  # Shown inline: what a browser renders without running anything. SVG is an
-  # image that can carry script, so it is downloaded like any other document.
+  # Types shown inline. SVG can carry script, so it is downloaded.
   @inline ~w(audio video)
   @inline_types ~w(application/pdf text/plain)
 
@@ -48,8 +45,7 @@ defmodule AshQuick.Storage.Served do
     do: signed(owner, key, Keyword.fetch!(opts, :filename), opts)
 
   @doc false
-  # What a token names, or `:error`. A token minted for another key does not
-  # open this one.
+  # What a token names, or `:error`. A token for another key is refused.
   def verify(owner, key, token, opts) do
     case Phoenix.Token.verify(signer(owner, opts), @salt, token) do
       {:ok, %{"k" => ^key} = claims} -> {:ok, Map.get(claims, "f")}
@@ -92,10 +88,8 @@ defmodule AshQuick.Storage.Served do
   ## The plug side
 
   @doc false
-  # `path_info` arrives as the request wrote it, percent-encoded, while a key
-  # and the token naming it are not. A malformed escape is no key at all, and
-  # neither is one `safe_key?/1` refuses: it is checked here, before any grant,
-  # so no plug can skip it.
+  # `path_info` is percent-encoded, a key is not. A bad escape or an unsafe key
+  # is refused here, before any grant.
   def request_key(%Plug.Conn{path_info: path_info}) do
     key = Enum.map_join(path_info, "/", &URI.decode/1)
     if safe_key?(key), do: {:ok, key}, else: :error
@@ -104,17 +98,13 @@ defmodule AshQuick.Storage.Served do
   end
 
   @doc false
-  # A key that names one object and no other. A `.` or `..` segment may be
-  # resolved away by whatever reads the key next (a file system, or anything
-  # between ExAws, which sends dot segments as they are, and the bucket), so
-  # `public/../private/x` would be granted as a `public/` key and read as a
-  # private one. An empty segment, a backslash
-  # or a NUL byte is refused for the same reason. Decoded first, so an encoded
-  # `%2E%2E` or `%2F` is refused as what it decodes to.
+  # Refuses keys that could be read as another object: a `.` or `..` segment, an
+  # empty segment, a backslash or a NUL byte. For example, `public/../private/x`
+  # would be granted as public and read as private. Checked after decoding, so
+  # `%2E%2E` is caught too.
   #
-  # Anchored by segment, so a name that merely contains dots (`a..b.jpg`) is
-  # fine while `..` on its own is not. `Path.safe_relative/1` would accept
-  # `a/../b` by collapsing it into another key.
+  # Checked per segment, so `a..b.jpg` is fine. `Path.safe_relative/1` would
+  # accept `a/../b`.
   def safe_key?(key) when is_binary(key) and key != "" do
     String.valid?(key) and not String.contains?(key, ["\\", <<0>>]) and
       key |> String.split("/") |> Enum.all?(&(&1 not in ["", ".", ".."]))
@@ -123,9 +113,8 @@ defmodule AshQuick.Storage.Served do
   def safe_key?(_key), do: false
 
   @doc false
-  # Anchored, as `AshQuick.Storage` reads visibility: a `public/` under some
-  # other prefix is private. A public object needs no token; one that comes
-  # with a good token keeps the filename it names.
+  # Only a key that starts with `public/` is public. A public object needs no
+  # token, but a valid one sets the download filename.
   def grant(owner, conn, "public/" <> _rest = key, opts) do
     with token when is_binary(token) <- token(conn),
          {:ok, filename} <- verify(owner, key, token, opts) do
@@ -145,8 +134,8 @@ defmodule AshQuick.Storage.Served do
   defp token(conn), do: fetch_query_params(conn).query_params["token"]
 
   @doc false
-  # The headers every served object carries. The media type is read off the
-  # key, never off what a browser declared when it uploaded the file.
+  # The headers of every served object. The media type comes from the key, not
+  # from what the browser declared on upload.
   def put_object_headers(conn, key, filename) do
     media_type = MIME.from_path(key)
 
@@ -160,8 +149,7 @@ defmodule AshQuick.Storage.Served do
   def cache_control("public/" <> _rest), do: "public"
   def cache_control(_key), do: "private"
 
-  # A PDF viewer will not open a sandboxed document, and it runs no script of
-  # the page's origin, so it is left out of the sandbox.
+  # A PDF viewer does not open a sandboxed document, so a PDF is not sandboxed.
   defp csp("application/pdf"), do: "default-src 'none'; style-src 'unsafe-inline'"
   defp csp(_media_type), do: "default-src 'none'; style-src 'unsafe-inline'; sandbox"
 

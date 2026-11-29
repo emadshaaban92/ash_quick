@@ -1,18 +1,12 @@
 defmodule AshQuick.Check.ErrorReporting do
   @moduledoc false
-  # Where the errors a page could not explain end up.
+  # Checks that unexplained errors are reported somewhere.
   #
-  # `AshQuick.LiveView.ActionErrors` shows the person a generic sentence and
-  # hands the error itself to Tower, so the report is the only trace anyone gets
-  # of it. Tower's own default for `:reporters` is `[Tower.EphemeralReporter]`,
-  # which keeps the last 50 events in this node's memory and sends them nowhere:
-  # a host that never configured Tower loses every one of those errors, and
-  # nothing says so. Hence a defect rather than an advisory — it is not
-  # unfinished adoption, it is errors going missing.
+  # `AshQuick.LiveView.ActionErrors` shows a generic message and hands the error
+  # to Tower. Tower's default reporter only keeps the last 50 events in memory,
+  # so a host that never configured Tower loses those errors.
   #
-  # `reporters: []` is not flagged. Nobody writes that by accident, and hosts
-  # set it on purpose in test. Any other list is the host's choice too: whether
-  # a reporter it names delivers anywhere is beyond what a check can see.
+  # `reporters: []` is not flagged: hosts set it on purpose in test.
 
   alias AshQuick.Check.Finding
 
@@ -45,11 +39,9 @@ defmodule AshQuick.Check.ErrorReporting do
     }
   end
 
-  # `mix ash_quick.check` loads the application's configuration but starts
-  # nothing, so `:tower` may not be loaded yet. Its default lives in its `.app`
-  # file, and until that is loaded `get_env/2` answers `nil` rather than the
-  # list that will be in force once Tower starts — which would read as
-  # configured. Loading keeps what the host's config already set.
+  # `mix ash_quick.check` does not start applications, so `:tower` may not be
+  # loaded. Until it is, `get_env/2` returns `nil` instead of the default, which
+  # would look configured.
   def configured_reporters do
     _loaded_or_already = Application.load(:tower)
     Application.get_env(:tower, :reporters)

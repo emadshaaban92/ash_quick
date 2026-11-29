@@ -6,15 +6,13 @@ defmodule AshQuick.LiveView.Components.BelongsToInput do
 
   alias AshQuick.LiveView.FormRecords
 
-  # An option is worth exactly the field the foreign key points at, since that
-  # is what the form writes back into `source_attribute`. Named rather than
-  # assumed to be `:id`: `destination_attribute` is free to name another field,
-  # and a primary key need not be called `:id` at all.
+  # An option's value is the field the foreign key points at
+  # (`destination_attribute`), which need not be `:id`.
   @impl true
   def render(assigns) do
     %{form: form, relationship: relationship, scope: scope} = assigns
-    # Asked as the form draws, so a destination with no usable lookup action
-    # fails here, naming the fix, rather than in the search behind the list.
+    # Raises here if the destination has no usable lookup action, so the error
+    # names the fix.
     AshQuick.LiveView.Utils.lookup_action!(relationship)
     key = relationship.destination_attribute
     current = current(form.data, relationship)

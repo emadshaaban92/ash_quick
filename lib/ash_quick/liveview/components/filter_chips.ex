@@ -90,11 +90,8 @@ defmodule AshQuick.LiveView.Components.FilterChips do
   @doc "The list's column labels, as drawn, by the field name a filter row holds."
   def column_labels(columns), do: Map.new(columns, &{QuickField.data_field(&1), Labels.field(&1)})
 
-  # A group holding one row reads as that row, but its ✕ drops the group: the
-  # row's `and` or `or` is the group's, and with one row it changes nothing.
-  # A group of several says whether all its rows must hold or any one will do,
-  # since a chip that read the same either way would make an `or` look stricter
-  # than it is.
+  # A group with one row reads as that row, and its ✕ removes the group. A group
+  # of several says whether all or any of its rows must match.
   attr :node, CustomFilter, required: true
   attr :resource, :atom, required: true
   attr :fields, :map, required: true
@@ -156,14 +153,11 @@ defmodule AshQuick.LiveView.Components.FilterChips do
     """
   end
 
-  # The ✕ is a button naming its node, which the list drops from the filter
-  # it holds, rather than a link holding the rest of the filter: one such
-  # link per chip repeats the whole filter on the page once per row.
+  # The ✕ is a button that names its node, and the list drops that node. A link
+  # holding the rest of the filter would repeat the whole filter once per chip.
   #
-  # The ✕ is named by the chip's own words, so a screen reader listing the
-  # page's links hears which filter each one removes rather than the same
-  # "Remove filter" for all of them. A long value wraps inside the chip rather
-  # than running past the card, which would clip it and its ✕.
+  # The ✕ is named by the chip's own text, so a screen reader hears which filter
+  # it removes. A long value wraps inside the chip.
   attr :node, CustomFilter, required: true
   attr :leaf, CustomFilter, default: nil
   attr :resource, :atom, default: nil
@@ -218,10 +212,9 @@ defmodule AshQuick.LiveView.Components.FilterChips do
     """
   end
 
-  # "Price >", "Code starts with", "Brand › Name contains": the field as its
-  # column names it, or as the form does when the list shows no column for it
-  # or reaches it through a relationship, and its operator. A map row names
-  # its key path too: "Changes › price › to >", "Changes › any key contains".
+  # "Price >", "Code starts with", "Brand › Name contains": the field's label
+  # and its operator. A map row adds its key path: "Changes › price › to >",
+  # "Changes › any key contains".
   defp leaf_label(%CustomFilter{field_name: name, operator: operator} = leaf, labels, resource),
     do:
       "#{field_label(leaf, FilterForm.field_label(name, labels, resource))} #{FilterForm.operator_phrase(operator)}"
@@ -231,13 +224,10 @@ defmodule AshQuick.LiveView.Components.FilterChips do
 
   defp field_label(_leaf, label), do: label
 
-  # The value reads as `FieldValue` renders one of its field, as a column with
-  # no widget of its own shows it, labelled by the resource holding the
-  # field: Yes or No, an enum's label, a timestamp in the list's zone, On
-  # Day's date as the list shows a date. A column's widget is not used: it is
-  # handed the row's record, which a chip has none of. One its field's type
-  # will not take, which only a link carries, or one on a field the resource
-  # does not have, reads as written.
+  # The value is shown as `FieldValue` renders it for its field: Yes or No, an
+  # enum's label, a timestamp in the list's zone. A column's widget is not used,
+  # because a chip has no record. A value its type cannot cast is shown as
+  # written.
   attr :leaf, CustomFilter, required: true
   attr :field, :any, required: true
   attr :filter_field, :any, default: nil
@@ -245,15 +235,14 @@ defmodule AshQuick.LiveView.Components.FilterChips do
   attr :resource, :atom, default: nil
   attr :scope, :any, default: nil
 
-  # Is Empty and Is Not Empty compare with nothing, and so do a map row's Key
-  # Exists and Key Missing, so their phrase is the whole chip.
+  # Operators without a value. The phrase is the whole chip.
   defp chip_value(%{leaf: %{operator: operator}} = assigns)
        when operator in ~w(is_nil is_not_nil has_key missing_key) do
     ~H""
   end
 
-  # A record row names the records it holds, each by its name and its hint,
-  # and a placeholder for one the reader may not read.
+  # A record row names its records by label and hint, with a placeholder for one
+  # the reader may not read.
   defp chip_value(%{filter_field: %FilterField{record?: true}, leaf: %{value: value}} = assigns) do
     ids = for id <- List.wrap(value), is_binary(id) and id != "", uniq: true, do: id
 
@@ -272,8 +261,7 @@ defmodule AshQuick.LiveView.Components.FilterChips do
     """
   end
 
-  # A map row's value is compared with whatever the map holds, of any type,
-  # so it reads as typed.
+  # A map row's value is shown as typed.
   defp chip_value(%{leaf: %{path: path}} = assigns) when is_list(path) do
     assigns = assign(assigns, :text, CustomFilter.as_written(assigns.leaf.value))
 
@@ -282,10 +270,8 @@ defmodule AshQuick.LiveView.Components.FilterChips do
     """
   end
 
-  # Any Of and Has Any Of read their values one after another, each as its
-  # field renders one. Numbers are kept apart by a semicolon: a comma is
-  # the digit grouping or the decimal mark of some locale, so `1,000, 2,000`
-  # could be read as more or fewer numbers than there are.
+  # Any Of and Has Any Of list their values. Numbers are separated by a
+  # semicolon, because a comma is a digit separator in some locales.
   defp chip_value(
          %{field: %{type: type} = field, leaf: %{operator: operator, value: value}} = assigns
        )

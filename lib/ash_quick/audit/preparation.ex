@@ -69,13 +69,10 @@ defmodule AshQuick.Audit.Preparation do
   alias AshQuick.Audit.Redaction
   alias AshQuick.Audit.Store
 
-  # The writer has to be the last `after_action` hook to run, because another
-  # one can still drop records or fail the read, and a row for a record the
-  # read did not return says it was read when it was not. Ash prepends hooks by
-  # default and appends them under `read_action_after_action_hooks_in_order?`,
-  # so where a preparation adds one decides nothing. A `before_action` hook
-  # runs once every preparation has, so the writer is appended to the end of
-  # the list from there, and Ash runs the list in order.
+  # The writer must be the last `after_action` hook, because a later hook can
+  # still drop records or fail the read. Hook order depends on Ash config, so
+  # the writer is added from a `before_action` hook, which runs after every
+  # preparation.
   @impl true
   def prepare(query, opts, context) do
     if query.action.name in Keyword.fetch!(opts, :actions) do

@@ -109,10 +109,9 @@ if Code.ensure_loaded?(Igniter) do
 
     alias AshQuick.Igniter.LiveSessions
 
-    # The order the library's own resources are formatted in. `:ash_quick`
-    # sorts after `:policies` and before `:pub_sub`: the extension writes the
-    # `pub_sub` section itself, and a section Spark does not name sorts last,
-    # which would leave a hand-written `pub_sub` block above it.
+    # The section order of the library's own resources. `:ash_quick` comes
+    # before `:pub_sub`, because the extension writes the `pub_sub` section
+    # itself.
     @section_order [
       :postgres,
       :resource,
@@ -182,9 +181,8 @@ if Code.ensure_loaded?(Igniter) do
       audit_resource = audit_resource(igniter, options)
 
       igniter
-      # First, so every file written below is formatted against the DSL's
-      # `locals_without_parens` rather than with parentheses around `defaults`
-      # and `enabled?`.
+      # First, so every file written below is formatted with the DSL's
+      # `locals_without_parens`.
       |> Igniter.Project.Formatter.import_dep(:ash_quick)
       |> generate_audit_store(audit_resource, actor_resource, repo)
       |> generate_module(access_control, "access_control.ex.eex",
@@ -209,9 +207,8 @@ if Code.ensure_loaded?(Igniter) do
       |> Igniter.add_notice(refusals_notice(access_control, audit_resource))
     end
 
-    # The store is generated rather than shipped, because a project will add
-    # columns to it. Skipped outright when the module is already there: a second
-    # run of the installer must not claim to have written one.
+    # The store is generated, not shipped, because a project will add columns to
+    # it. Skipped when the module already exists.
     defp generate_audit_store(igniter, resource, actor_resource, repo) do
       domain = domain_of(resource)
 
@@ -286,9 +283,8 @@ if Code.ensure_loaded?(Igniter) do
       |> maybe_add_localize_notice(backend)
     end
 
-    # Copying Ash's messages writes into the host's `priv/gettext`, which is
-    # theirs to run when they want it, so it is stated rather than run. Only
-    # with a translator: without one there is nothing to translate them through.
+    # Copying Ash's messages writes into the host's `priv/gettext`, so the
+    # command is shown, not run. Only with a translator.
     defp maybe_add_gettext_notice(igniter, nil), do: igniter
 
     defp maybe_add_gettext_notice(igniter, {module, function}) do
@@ -305,7 +301,7 @@ if Code.ensure_loaded?(Igniter) do
     end
 
     # Writing the template writes into the host's `priv/gettext` too, so it is
-    # stated the same way. Only with a backend: without one AshQuick is English.
+    # shown the same way. Only with a backend: without one AshQuick is English.
     defp maybe_add_template_notice(igniter, nil), do: igniter
 
     defp maybe_add_template_notice(igniter, backend) do
@@ -322,8 +318,8 @@ if Code.ensure_loaded?(Igniter) do
       """)
     end
 
-    # Downloading writes into the host's build, so it is stated too. Only with a
-    # backend: a host that translates nothing reads English dates already.
+    # Downloading writes into the host's build, so it is shown too. Only with a
+    # backend.
     defp maybe_add_localize_notice(igniter, nil), do: igniter
 
     defp maybe_add_localize_notice(igniter, backend) do
@@ -350,9 +346,8 @@ if Code.ensure_loaded?(Igniter) do
       """)
     end
 
-    # The locales with a catalogue under the backend's default priv, as Gettext
-    # finds them, read off the host's disk: a catalogue is not Elixir, so
-    # Igniter does not load it.
+    # The locales with a catalogue under `priv/gettext`, read from disk. A
+    # catalogue is not Elixir, so Igniter does not load it.
     defp gettext_locales do
       "priv/gettext/*/LC_MESSAGES"
       |> Path.wildcard()
@@ -360,11 +355,10 @@ if Code.ensure_loaded?(Igniter) do
       |> Enum.sort()
     end
 
-    # There is no reporter to default to: each one that delivers anywhere is a
-    # package of its own. So the placeholder is Tower's own default, written out
-    # where the host will edit it — and what `mix ash_quick.check` reports until
-    # they do. A reporter set in any of the files that would win over this one
-    # is the host's, and gets neither the placeholder nor the notice.
+    # There is no default reporter: each one is its own package. The placeholder
+    # is Tower's own default, which `mix ash_quick.check` reports until the host
+    # replaces it. A reporter the host already set in a config file that wins
+    # over this one is left alone, with no placeholder and no notice.
     defp configure_error_reporting(igniter) do
       if Enum.any?(~w(config.exs prod.exs runtime.exs), &configures_reporters?(igniter, &1)) do
         igniter
@@ -382,9 +376,9 @@ if Code.ensure_loaded?(Igniter) do
       end
     end
 
-    # Put into the text rather than through `configure_group/6`'s `:comment`,
-    # which Igniter hangs on whichever node it lands beside when another
-    # commented group was added to the same file in the same run.
+    # Written into the text. `configure_group/6`'s `:comment` can end up on the
+    # wrong node when another commented group is added to the same file in the
+    # same run.
     defp comment_reporters(source) do
       content = Rewrite.Source.get(source, :content)
       placeholder = ~r/^([ \t]*)(config :tower,.*Tower\.EphemeralReporter)/m
@@ -412,9 +406,8 @@ if Code.ensure_loaded?(Igniter) do
     defp configures_reporters?(igniter, file),
       do: Igniter.Project.Config.configures_key?(igniter, file, :tower, :reporters)
 
-    # `translate_error/1` is where a host's changeset errors become the strings
-    # a form renders, and every Phoenix application already has one. Left unset
-    # when it does not, rather than configured at a module that is not there.
+    # `translate_error/1` turns a changeset error into the string a form shows.
+    # Left unset when the application has none.
     defp error_translator(igniter, web_module) do
       case web_module(igniter, web_module, CoreComponents) do
         {igniter, nil} -> {igniter, nil}
@@ -422,8 +415,8 @@ if Code.ensure_loaded?(Igniter) do
       end
     end
 
-    # Every Phoenix application has a Gettext backend; AshQuick translates
-    # through it. Left unset when there is none, and AshQuick draws English.
+    # AshQuick translates through the application's Gettext backend. Left unset
+    # when there is none, and AshQuick then shows English.
     defp gettext_backend(igniter, web_module), do: web_module(igniter, web_module, Gettext)
 
     # `<Web>.<suffix>` when the application has it, else nil.
@@ -456,10 +449,9 @@ if Code.ensure_loaded?(Igniter) do
             {:ok, Igniter.Code.Common.replace_code(zipper, before_pub_sub(names))}
           end
 
-        # An order built out of anything but plain atoms — a module attribute,
-        # a concatenation — is not ours to rewrite. Appending leaves
-        # `:ash_quick` below `:pub_sub`, which only misplaces a hand-written
-        # `pub_sub` block on a resource that has one.
+        # An order that is not a list of plain atoms (a module attribute, a
+        # concatenation) is not rewritten. Appending leaves `:ash_quick` below
+        # `:pub_sub`, which only misplaces a hand-written `pub_sub` block.
         :error ->
           Igniter.Code.List.append_new_to_list(zipper, :ash_quick)
       end
@@ -474,9 +466,8 @@ if Code.ensure_loaded?(Igniter) do
       end
     end
 
-    # Sourceror wraps a literal in a `__block__` to hang its formatting off, and
-    # whether this zipper is at the wrapper or at the list itself depends on how
-    # the order was written.
+    # Sourceror may wrap a literal in a `__block__`, depending on how the order
+    # was written.
     defp items({:__block__, _meta, [items]}) when is_list(items), do: {:ok, items}
     defp items(items) when is_list(items), do: {:ok, items}
     defp items(_other), do: :error
@@ -540,11 +531,11 @@ if Code.ensure_loaded?(Igniter) do
     @route_gate AshQuick.LiveView.RouteGate
     @session_name :ash_quick
 
-    # The live session the QuickViews are served from: the stages that build
-    # the scope, the gate that refuses an ungranted path, and the layout the
-    # nav is drawn in. A router that already runs AshQuick's mount somewhere
-    # has a session of its own, which only gets the gate, and only when it has
-    # none and the project names no gate of its own to the check.
+    # The live session QuickViews are served from: the stages that build the
+    # scope, the gate that refuses a path without a grant, and the layout with
+    # the nav. A router that already runs AshQuick's mount has its own session.
+    # It only gets the gate, and only when it has none and the project names no
+    # gate of its own to the check.
     defp serve_quick_views(igniter, nil, _web_module, _nav, _access_control, _actor), do: igniter
 
     defp serve_quick_views(igniter, router, web_module, nav, access_control, actor_resource) do
@@ -553,9 +544,9 @@ if Code.ensure_loaded?(Igniter) do
       quick = Enum.filter(sessions, &quick_view_session?/1)
       unreadable = Enum.filter(sessions, &(LiveSessions.shape(&1) == :unknown))
 
-      # With a QuickView session found, only those of the unreadable ones that
-      # route QuickViews matter; without one, any of them might be it, and a
-      # shell generated beside it would be a second one.
+      # With a QuickView session found, only the unreadable sessions that route
+      # QuickViews matter. Without one, any of them might be it, and a generated
+      # shell would be a second one.
       unreadable =
         if quick == [],
           do: unreadable,
@@ -605,10 +596,11 @@ if Code.ensure_loaded?(Igniter) do
       end
     end
 
-    # AshAuthentication puts the signed-in actor in `current_<subject name>`,
-    # the resource's short name unless its `authentication` block names
-    # another; `:current_user` is AshQuick's default. Another actor resource
-    # gets its assign named, which the mount and the generated stages read.
+    # AshAuthentication puts the signed-in actor in `current_<subject name>`:
+    # the resource's short name, unless its `authentication` block names
+    # another. `:current_user` is AshQuick's default. For any other actor
+    # resource the assign is named in config, which the mount and the generated
+    # stages read.
     defp name_actor_assign(igniter, true, actor_resource) when not is_nil(actor_resource) do
       assign = "current_" <> Macro.underscore(List.last(Module.split(actor_resource)))
 
@@ -638,9 +630,9 @@ if Code.ensure_loaded?(Igniter) do
 
     defp name_actor_assign(igniter, _ash_authentication?, _actor_resource), do: igniter
 
-    # A scope the project already has is built by its own `new/1`, whose
-    # options the generated stages cannot know. So is a module at the name the
-    # generated one would take.
+    # A scope the project already has is built by its own `new/1`, whose options
+    # the generated stages cannot know. The same goes for a module that already
+    # has the generated one's name.
     defp scope_conflict(igniter, scope) do
       {igniter, scopes} =
         Igniter.Project.Module.find_all_matching_modules(igniter, fn _module, zipper ->
@@ -659,9 +651,9 @@ if Code.ensure_loaded?(Igniter) do
       end
     end
 
-    # `ash_authentication_live_session` puts the signed-in user on the socket
-    # in a stage of its own, ahead of the ones it is given. Only usable where
-    # the router brings the macro in.
+    # `ash_authentication_live_session` puts the signed-in user on the socket in
+    # its own stage, before the ones it is given. Only usable where the router
+    # imports the macro.
     defp ash_authentication?(igniter, router) do
       case Igniter.Project.Module.find_module(igniter, router) do
         {:ok, {igniter, source, _zipper}} ->
@@ -705,7 +697,7 @@ if Code.ensure_loaded?(Igniter) do
     end
 
     # Every live session in the router whose stages name AshQuick's mount,
-    # however the router spells it.
+    # however the router writes it.
     defp live_sessions(igniter, router) do
       case Igniter.Project.Module.find_module(igniter, router) do
         {:ok, {igniter, _source, zipper}} ->
@@ -716,11 +708,10 @@ if Code.ensure_loaded?(Igniter) do
       end
     end
 
-    # A session running the mount that routes QuickViews, or is gated already.
-    # One running the mount for neither is a sign-in page's or another page's
-    # of the host's own: the mount reads the address there too, and a gate
-    # would answer a signed-out visitor, whom no route is granted to, with a
-    # 403.
+    # A session that runs the mount and either routes QuickViews or is gated
+    # already. A session that runs the mount for neither belongs to a sign-in
+    # page or another page of the host. A gate there would answer a signed-out
+    # visitor with a 403.
     defp quick_view_session?(session) do
       LiveSessions.runs?(session, @mount) and
         (LiveSessions.serves_quick_views?(session) or LiveSessions.runs?(session, @route_gate))
@@ -729,9 +720,8 @@ if Code.ensure_loaded?(Igniter) do
     defp ungated?(session),
       do: quick_view_session?(session) and not LiveSessions.runs?(session, @route_gate)
 
-    # A project that gates with a stage of its own says so to the check, and
-    # that stage is the gate: a second one would answer with a 403 the scopes
-    # it lets through on purpose.
+    # A project that gates with its own stage says so to the check. A second
+    # gate would answer with a 403 for scopes the first lets through on purpose.
     defp gate_sessions(igniter, router, sessions) do
       ungated = Enum.filter(sessions, &ungated?/1)
 
@@ -765,8 +755,8 @@ if Code.ensure_loaded?(Igniter) do
       end)
     end
 
-    # Last, after whatever builds the scope and sends a signed-out reader to
-    # sign in.
+    # Last, after the stages that build the scope and send a signed-out reader
+    # to sign in.
     defp gate_session(session) do
       Igniter.Code.Common.within(session, fn session ->
         {:ok, stages} = LiveSessions.stages(session)
@@ -775,8 +765,8 @@ if Code.ensure_loaded?(Igniter) do
       end)
     end
 
-    # A single stage, written as a module or a tuple, is not a list to append
-    # to.
+    # A single stage, written as a module or a tuple, is not a list that can be
+    # appended to.
     defp warn_ungated(igniter, router, sessions) do
       Enum.reduce(sessions, igniter, fn session, igniter ->
         Igniter.add_warning(igniter, """
@@ -796,9 +786,9 @@ if Code.ensure_loaded?(Igniter) do
       end)
     end
 
-    # Stages kept in a module attribute, a variable or a call cannot be read,
-    # so the installer cannot tell whether the session runs the mount, and
-    # neither gates it nor generates a shell beside it.
+    # Stages kept in a module attribute, a variable or a call cannot be read.
+    # The installer cannot tell whether such a session runs the mount, so it
+    # does not gate it and does not generate a shell beside it.
     defp warn_unreadable(igniter, router, sessions) do
       Enum.reduce(sessions, igniter, fn session, igniter ->
         Igniter.add_warning(igniter, """
@@ -820,8 +810,8 @@ if Code.ensure_loaded?(Igniter) do
       end)
     end
 
-    # Without this every QuickView renders unstyled: the library's classes live
-    # in its own `lib/`, which a host's Tailwind build does not scan.
+    # Without this every QuickView is unstyled: a host's Tailwind build does not
+    # scan the library's `lib/`.
     defp source_library_classes(igniter) do
       if Igniter.exists?(igniter, @css_path) do
         Igniter.update_file(igniter, @css_path, &append_source/1)
@@ -837,13 +827,12 @@ if Code.ensure_loaded?(Igniter) do
       end
     end
 
-    # Every component is written in daisyUI classes (`btn`, `menu`, `modal`,
-    # `bg-base-100`), and without the plugin they are class names nothing
-    # styles: no error, only unstyled pages. `mix phx.new` 1.8 loads it as
-    # `daisyui/packages/bundle/daisyui` from a dependency, an older app from
-    # `../vendor/daisyui`: any `@plugin` whose last segment is `daisyui` counts
-    # (with or without `.js`; `daisyui-theme` alone does not), and so does a
-    # Tailwind 3 config that requires it.
+    # Every component uses daisyUI classes (`btn`, `menu`, `modal`,
+    # `bg-base-100`). Without the plugin the pages are unstyled, with no error.
+    # `mix phx.new` 1.8 loads it as `daisyui/packages/bundle/daisyui`, an older
+    # app from `../vendor/daisyui`. Any `@plugin` whose last segment is
+    # `daisyui` counts (with or without `.js`, but not `daisyui-theme` alone),
+    # and so does a Tailwind 3 config that requires it.
     @daisyui_plugin ~r/@plugin\s+["'](?:[^"']*\/)?daisyui(?:\.js)?["']/
     @tailwind_config "assets/tailwind.config.js"
 
@@ -856,8 +845,8 @@ if Code.ensure_loaded?(Igniter) do
       end
     end
 
-    # A plugin commented out loads nothing. CSS has block comments only; a
-    # Tailwind 3 config's line comments go too.
+    # A plugin that is commented out loads nothing. CSS has block comments only.
+    # A Tailwind 3 config's line comments are removed too.
     defp uncommented(content) do
       content
       |> String.replace(~r{/\*.*?\*/}s, "")
@@ -911,8 +900,9 @@ if Code.ensure_loaded?(Igniter) do
            /* AshQuick's classes live in its own lib/, which this build would not scan. */
            #{@css_source}
            """},
-          # A new Phoenix app defines this already. Without it an action modal
-          # shows no spinner and its controls stay live while the action runs.
+          # A new Phoenix app already defines this. Without it an action modal
+          # shows no spinner and its controls stay enabled while the action
+          # runs.
           {"@custom-variant phx-submit-loading",
            """
            /* Styles a form, and what is in it, while LiveView waits on its submit. */
@@ -933,15 +923,15 @@ if Code.ensure_loaded?(Igniter) do
       end
     end
 
-    # `AshQuick` starts the register itself, so a tree still naming it beside
-    # `AshQuick` fails to boot with `already_started`. Renamed in place, which
-    # keeps its position and any `pubsub_server:` it was given; `add_new_child`
-    # then finds `AshQuick` there and adds nothing. The lookahead leaves calls
-    # such as `AshQuick.BrowserSessionPresence.revoke/1` alone.
+    # `AshQuick` starts the register itself, so a tree that still names it
+    # beside `AshQuick` fails to boot with `already_started`. It is renamed in
+    # place, which keeps its position and any `pubsub_server:`. `add_new_child`
+    # then finds `AshQuick` and adds nothing. The lookahead leaves calls such as
+    # `AshQuick.BrowserSessionPresence.revoke/1` alone.
     @presence_child ~r/\bAshQuick\.BrowserSessionPresence\b(?!\.)/
 
-    # An alias means the tree may name the register by its short name, which
-    # no rename of the long one would reach.
+    # With an alias the tree may use the register's short name, which the rename
+    # above would miss.
     @presence_alias ~r/\balias\s+AshQuick\.(BrowserSessionPresence\b|\{[^}]*\bBrowserSessionPresence\b)/
 
     defp supervise_library(igniter) do
@@ -1007,10 +997,10 @@ if Code.ensure_loaded?(Igniter) do
       end
     end
 
-    # The host keeps Phoenix's LiveSocket: its options go through
-    # `withAshQuick` and the socket is attached once built. Patched where the
-    # script is the shape Phoenix generates (`<const|let|var> name = new
-    # LiveSocket(url, Socket, options)`); anything else gets instructions.
+    # The host keeps Phoenix's LiveSocket: its options go through `withAshQuick`
+    # and the socket is attached once built. Patched when the script has the
+    # shape Phoenix generates (`<const|let|var> name = new LiveSocket(url,
+    # Socket, options)`). Anything else gets instructions.
     defp import_library_live_socket(igniter) do
       if Igniter.exists?(igniter, @js_path) do
         Igniter.update_file(igniter, @js_path, &use_library_live_socket/1)
@@ -1029,7 +1019,7 @@ if Code.ensure_loaded?(Igniter) do
         Regex.match?(~r/from\s*["']ash_quick["']/, content) ->
           source
 
-        # The hand-written setup these replace. Patching beside it would
+        # The hand-written setup this replaces. Patching beside it would
         # register every listener twice.
         String.contains?(content, "deps/ash_quick/assets/js") or
             String.contains?(content, "phoenix-colocated/ash_quick") ->
@@ -1055,7 +1045,7 @@ if Code.ensure_loaded?(Igniter) do
            {:order, true} <- {:order, import_end < call_at} do
         name = binary_part(content, name_at, name_length)
         statement_end = statement_end(content, close_at + 1)
-        # The host's own style: a semicolon after the call means one after ours.
+        # A semicolon after the host's call means one after ours.
         semicolon = if binary_part(content, statement_end - 1, 1) == ";", do: ";", else: ""
 
         content =
@@ -1082,9 +1072,9 @@ if Code.ensure_loaded?(Igniter) do
       head <> insert <> rest
     end
 
-    # The call's top-level arguments as `{start, end}` byte ranges, trimmed,
-    # and the offset of its closing parenthesis. Skips strings, template
-    # literals and comments, so a bracket inside one is not counted.
+    # The call's top-level arguments as trimmed `{start, end}` byte ranges, and
+    # the offset of its closing parenthesis. Strings, template literals and
+    # comments are skipped, so a bracket inside one is not counted.
     defp call_arguments(content, from) do
       scan_arguments(content, from, from, 0, [])
     end
@@ -1138,7 +1128,7 @@ if Code.ensure_loaded?(Igniter) do
       end
     end
 
-    # A trailing comma leaves an empty last argument, which is not one.
+    # A trailing comma leaves an empty last argument, which is not counted.
     defp add_argument(content, from, to, args) do
       text = binary_part(content, from, to - from)
       leading = byte_size(text) - byte_size(String.trim_leading(text))
@@ -1228,19 +1218,17 @@ if Code.ensure_loaded?(Igniter) do
       end
     end
 
-    # A guess, offered for confirmation rather than taken: the resource behind
-    # `inserted_by` has to be the one an authenticated request already carries,
-    # and only the application knows that. Read off the project's files rather
-    # than its compiled domains, so a resource that has not been registered in
-    # one yet is still offered.
+    # A guess, offered for confirmation: only the application knows which
+    # resource an authenticated request carries. Read from the project's files,
+    # not its compiled domains, so a resource not yet registered in a domain is
+    # offered too.
     defp actor_shaped?(module, zipper) do
       List.last(Module.split(module)) in ~w(User Account Actor Member Person) and
         match?({:ok, _zipper}, Igniter.Code.Module.move_to_use(zipper, Ash.Resource))
     end
 
-    # Only with AshPostgres: the store's table, its indexes and its refusal to
-    # let an actor be deleted are all data-layer declarations, and a repo behind
-    # some other data layer would take none of them.
+    # Only with AshPostgres: the store's table, its indexes and the rule that an
+    # actor cannot be deleted are data-layer declarations.
     defp select_repo(igniter) do
       if Igniter.Project.Deps.has_dep?(igniter, :ash_postgres) do
         Igniter.Libs.Ecto.select_repo(igniter, label: "Which repo should the audit store use?")

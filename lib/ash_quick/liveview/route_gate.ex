@@ -121,10 +121,9 @@ defmodule AshQuick.LiveView.RouteGate do
     end
   end
 
-  # Only the root LiveView of a routed page has a path, and LiveView refuses a
-  # `handle_params` hook anywhere else. A nested `live_render` child inherits
-  # its parent's router but carries the parent's pid, and a sticky one carries
-  # `sticky?`; one rendered from a controller has no router at all.
+  # Only the root LiveView of a routed page has a path. A nested `live_render`
+  # child has a parent pid, a sticky one has `sticky?`, and one rendered from a
+  # controller has no router.
   defp root_at_router?(%{router: nil}), do: false
   defp root_at_router?(%{parent_pid: parent}) when is_pid(parent), do: false
   defp root_at_router?(%{sticky?: true}), do: false
@@ -166,7 +165,7 @@ defmodule AshQuick.LiveView.RouteGate do
     end
   end
 
-  # Counted as `[:ash_quick, :route_gate, :refused]` (see `AshQuick.Telemetry`).
+  # Counted as `[:ash_quick, :route_gate, :refused]`.
   defp refused(socket, path, outcome) do
     scope = socket.assigns[:scope]
 
@@ -179,8 +178,8 @@ defmodule AshQuick.LiveView.RouteGate do
     })
   end
 
-  # Compared as the router reads both, so `fallback: "/dash?tab=1"` or
-  # `"/dash/"` is recognised as the page `/dash` and not navigated to again.
+  # Compared as normalized paths, so `fallback: "/dash?tab=1"` or `"/dash/"`
+  # counts as the page `/dash`.
   defp same_path?(path, fallback),
     do: Info.normalize_path(path) == Info.normalize_path(URI.parse(fallback).path)
 

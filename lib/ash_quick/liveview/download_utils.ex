@@ -104,8 +104,7 @@ defmodule AshQuick.LiveView.DownloadUtils do
 
   defp filled?(value), do: is_binary(value) and value != ""
 
-  # What is wrong with the mark, never what it holds: the bytes are the file
-  # and the names may be the record's.
+  # Says what is wrong with the mark, never its contents.
   defp describe(%{} = mark) do
     keys = Enum.reject([:data, :filename, :content_type], &valid_key?(mark, &1))
     "missing or invalid #{Enum.map_join(keys, ", ", &inspect/1)}"

@@ -246,17 +246,15 @@ defmodule AshQuick.Audit.Change do
   alias AshQuick.Audit.Row
   alias AshQuick.Audit.Store
 
-  # Ash's own marker for a value it will not print (`Ash.Helpers.redact/1`), so
-  # a redacted entry reads the same as a redacted changeset.
+  # The marker Ash itself uses for a hidden value (`Ash.Helpers.redact/1`).
   @redacted "**redacted**"
 
-  # Nothing to add to the write itself: the entry is built in `after_batch/3`,
-  # which Ash runs on the atomic path too, handing it the record the write
-  # returned. So an audited action needs no `require_atomic? false` of its own.
+  # Nothing is added to the write. The entry is built in `after_batch/3`, which
+  # Ash also runs on the atomic path, so an audited action needs no
+  # `require_atomic? false`.
   #
-  # What is kept is the expressions the action's changes asked for, as they
-  # stand here, after those changes ran: by `after_batch/3` Ash has wrapped each
-  # in checks for the attribute's constraints — see
+  # The expressions the action's changes set are remembered here, because by
+  # `after_batch/3` Ash has wrapped them in constraint checks. See
   # `AshQuick.Audit.Expression`.
   @impl true
   def batch_change(changesets, _opts, _context) do
@@ -277,15 +275,15 @@ defmodule AshQuick.Audit.Change do
     end
   end
 
-  # A bulk update whose every changeset failed reaches here with nothing left.
+  # A bulk update whose changesets all failed arrives empty.
   def after_batch([], _opts, _context), do: :ok
 
   defp excluded?(%Ash.Changeset{resource: resource, action: %{name: name}}) do
     name in Declaration.exclude_actions(resource)
   end
 
-  # Every changeset in a batch is the same action on the same resource, so what
-  # has to be stamped out is worked out once rather than per record.
+  # A batch is one action on one resource, so the names to redact are worked out
+  # once.
   defp log([{changeset, _record} | _] = changes, actor) do
     {attributes, arguments} = to_redact(changeset)
 
@@ -299,17 +297,8 @@ defmodule AshQuick.Audit.Change do
     |> Store.write(actor)
   end
 
-  # `changes` is worked out first, against the changeset as the action left it:
-  # whether a sensitive attribute changed at all is a question about the real
-  # values, and one line further down they are gone. So are the secrets an
-  # expression in `changes` must not show. `AshQuick.Audit.Row` is handed the
-  # names to redact so it answers both before it records anything about them.
-  #
-  # What the action was given is settled here too, for the same reason: which
-  # atomics count as input is a question about what they are, and once a
-  # sensitive one is `"**redacted**"` every one of them looks like a value. So
-  # the changeset handed on holds all of it in `attributes`, whichever path the
-  # write took — see `AshQuick.Audit.Row.given/2`.
+  # `changes` and the given values are worked out before redacting, because both
+  # need the real values. See `AshQuick.Audit.Row.given/2`.
   defp entry({changeset, record}, attributes, arguments, fields) do
     given = Row.given(changeset, record)
 
@@ -317,18 +306,11 @@ defmodule AshQuick.Audit.Change do
      Row.changes(changeset, record, attributes, arguments)}
   end
 
-  # `atomics` is where an atomic update holds what it was given, so a secret
-  # accepted there is as much in the changeset as one in `attributes`, and an
-  # expression may carry one pinned inside it — as may the copies of those
-  # expressions kept in the context.
+  # An atomic update holds its input in `atomics`, so secrets are redacted there
+  # and in the expressions kept in the context too.
   #
-  # Each is redacted by name first and then field by field inside what is left,
-  # for a `sensitive?` field nested in an embedded resource, a union or a typed
-  # map — see `AshQuick.Audit.Redaction`.
-  #
-  # `fields` is the resource's attributes and the action's arguments, as
-  # `AshQuick.Audit.Redaction.arguments/2` types them, worked out once per
-  # batch in `log/2`.
+  # Each value is redacted by name first, then field by field for nested
+  # `sensitive?` fields. See `AshQuick.Audit.Redaction`.
   defp redact_changeset(%Ash.Changeset{} = changeset, attributes, arguments, %{
          attributes: fields,
          arguments: action_arguments
@@ -345,8 +327,8 @@ defmodule AshQuick.Audit.Change do
     }
   end
 
-  # An expression is left to `AshQuick.Audit.Expression`, which redacts what it
-  # renders: a value it holds is not a field of the attribute's type.
+  # Expressions are left to `AshQuick.Audit.Expression`, which redacts what it
+  # renders.
   defp redact_atomics(atomics, names, fields) do
     for {name, value} <- Enum.reduce(names, atomics, &Keyword.replace(&2, &1, @redacted)),
         do: {name, redact_atomic(value, Enum.find(fields, &(&1.name == name)))}
@@ -359,15 +341,12 @@ defmodule AshQuick.Audit.Change do
     if Ash.Expr.expr?(value), do: value, else: Redaction.redact(value, type, constraints)
   end
 
-  # Params are the raw input, so a name arrives under whichever key kind the
-  # caller used — a form submits strings, a code interface submits atoms — and
-  # both are the same secret.
+  # Params are raw input, so a name can arrive as an atom or a string key.
   defp param_keys(names), do: Enum.flat_map(names, &[&1, to_string(&1)])
 
   @doc false
-  # The attribute and argument names whose values never reach the store, for a
-  # write's changeset or an audited read's query: `AshQuick.Audit.Preparation`
-  # redacts a read's arguments with the same answer.
+  # The attribute and argument names whose values are never stored. Used for a
+  # write's changeset and for an audited read's query.
   def to_redact(%{resource: resource, action: action}) do
     recorded = Declaration.record_sensitive(resource)
 
@@ -380,18 +359,15 @@ defmodule AshQuick.Audit.Change do
   end
 
   @doc false
-  # `names` redacted whole, then every `sensitive?` field nested inside the
-  # value of each of `fields` — the attributes or arguments `values` is keyed
-  # by. A write's changeset and an audited read's query arguments both go
-  # through here.
+  # Redacts `names` whole, then every nested `sensitive?` field in the values of
+  # `fields`.
   def redact(values, names, fields) do
     values
     |> redact(names)
     |> redact_nested(fields, &[&1])
   end
 
-  # `Map.replace/3` leaves a name the changeset never set alone, so the entry
-  # says nothing about a field the action did not touch.
+  # `Map.replace/3` skips a name the changeset never set.
   defp redact(values, names), do: Enum.reduce(names, values, &Map.replace(&2, &1, @redacted))
 
   defp redact_nested(values, fields, keys) do

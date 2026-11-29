@@ -1,12 +1,8 @@
 defmodule AshQuick.Labels.Verifier do
   @moduledoc false
-  # Refuses a `label` the resource could never draw: one naming no field,
-  # relationship, action or argument of the resource, one labelling a value
-  # its field does not offer, or a name or value labelled twice. A label that
-  # names nothing is a typo, and would leave the humanized name drawn with no
-  # sign of why. A `help` naming nothing a form draws, scoped to an action
-  # that is not there or draws no such input, or given twice for one name and
-  # action, is refused for the same reason.
+  # Refuses a `label` or `help` that could never be drawn: one that names
+  # nothing on the resource, a value its field does not offer, or a duplicate.
+  # These are usually typos.
 
   use Spark.Dsl.Verifier
 
@@ -40,10 +36,9 @@ defmodule AshQuick.Labels.Verifier do
     end
   end
 
-  # Help is drawn under a form input, so it has to name something a form
-  # draws one for: an attribute, a relationship or an action argument, and,
-  # scoped to an action, one that action's form draws. Blank help would draw
-  # an empty line the input still points at.
+  # Help must name an input a form draws: an attribute, a relationship or an
+  # action argument. With `action:`, that action's form must draw it. Blank help
+  # is refused.
   defp help_problem(dsl_state, %{name: name, help: help, action: action}) do
     cond do
       String.trim(help) == "" ->
@@ -100,9 +95,9 @@ defmodule AshQuick.Labels.Verifier do
     end
   end
 
-  # What the form of `action` draws an input for, as `Utils.action_fields/2`
-  # walks it: the accepted attributes, a `belongs_to` in place of its source
-  # attribute (either name takes the help), and the arguments.
+  # The inputs the form of `action` draws, as in `Utils.action_fields/2`:
+  # accepted attributes, a `belongs_to` in place of its source attribute, and
+  # arguments.
   defp form_inputs(dsl_state, %{type: type} = action) when type in [:create, :update, :destroy] do
     accepted = List.wrap(Map.get(action, :accept))
 

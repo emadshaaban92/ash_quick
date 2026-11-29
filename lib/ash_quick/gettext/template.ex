@@ -1,15 +1,12 @@
 defmodule AshQuick.Gettext.Template do
   @moduledoc false
-  # What `mix ash_quick.gen.gettext` writes: AshQuick's own messages, then
-  # every label the host's pages can draw.
+  # What `mix ash_quick.gen.gettext` writes: AshQuick's own messages, then every
+  # label the host's pages can draw.
   #
-  # Labels are not `gettext` call sites, so `mix gettext.extract` never sees
-  # them. They are read here off what draws them: the nav, and each QuickView
-  # the nav's router serves, with its resource and every resource its public
-  # relationships reach (a related column, a nested form, however deep). Each is spelled the
-  # way `AshQuick.Labels` spells it before translating, so the msgids match.
-  # A label nothing draws is only an entry nobody reads; a label missing here
-  # is drawn in English, so the walk errs towards listing.
+  # Labels are not `gettext` calls, so `mix gettext.extract` does not see them.
+  # They are collected from the nav and from each QuickView the router serves,
+  # with its resource and every resource its public relationships reach. Each is
+  # spelled the way `AshQuick.Labels` looks it up, so the msgids match.
 
   alias AshQuick.Labels
   alias AshQuick.Labels.Catalogue
@@ -204,8 +201,8 @@ defmodule AshQuick.Gettext.Template do
     |> Enum.map(& &1.__ash_quick_options__())
   end
 
-  # A QuickView's own words: its titles, columns, rows, export headers, the
-  # New button, saved filters and bulk items.
+  # A QuickView's own labels: titles, columns, rows, export headers, the New
+  # button, saved filters and bulk items.
   defp view_labels(options) do
     resource = options.resource
     short_name = Ash.Resource.Info.short_name(resource)
@@ -233,11 +230,9 @@ defmodule AshQuick.Gettext.Template do
 
   defp bulk_labels(_items_from_a_function, _resource), do: []
 
-  # What a resource names: its fields, its actions and their inputs, the
-  # values any of them picks from, and the help under each input. Each as the
-  # resource labels it, and as its humanized name too: a custom template
-  # calling `Labels.name/1` or `EnumOptions.label/2`, which know no resource,
-  # still draws that one.
+  # A resource's labels: fields, actions and their inputs, enum values and help
+  # texts. Each is listed as declared and as its humanized name, because a
+  # custom template can call `Labels.name/1` without a resource.
   defp resource_labels(resource) do
     {fields, names} = names(resource)
 
@@ -258,8 +253,8 @@ defmodule AshQuick.Gettext.Template do
         do: help
   end
 
-  # What has values (fields and action inputs), and everything with a name:
-  # those, relationships and actions.
+  # Returns the fields and inputs (which have values) and everything that has a
+  # name.
   defp names(resource) do
     fields =
       Ash.Resource.Info.public_attributes(resource) ++
@@ -276,9 +271,8 @@ defmodule AshQuick.Gettext.Template do
   defp values(field, resource),
     do: field |> EnumOptions.english_options(resource) |> Enum.map(&elem(&1, 0))
 
-  # Every resource a public relationship path or an embedded field leads to
-  # from `resources`, those included: a column or a nested form can be any
-  # number of hops away, and an embed's sub-form draws its own fields.
+  # Every resource reachable from `resources` through public relationships or
+  # embedded fields, at any depth.
   defp reachable(resources), do: reachable(resources, MapSet.new())
 
   defp reachable([], seen), do: MapSet.to_list(seen)
@@ -295,8 +289,7 @@ defmodule AshQuick.Gettext.Template do
     end
   end
 
-  # The embedded resources a public attribute or action argument holds, alone
-  # or in a list: each is drawn as a sub-form.
+  # The embedded resources a public attribute or argument holds.
   defp embeds(resource) do
     arguments =
       resource

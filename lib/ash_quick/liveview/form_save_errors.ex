@@ -1,7 +1,7 @@
 defmodule AshQuick.LiveView.FormSaveErrors do
   @moduledoc false
-  # What a refused save says, and where: under an input the page draws, or
-  # flashed, named by the sub-form it is about.
+  # What a failed save shows and where: under an input, or in a flash that names
+  # the sub-form.
   import Phoenix.LiveView, only: [put_flash: 3]
   alias AshQuick.Labels
   alias AshQuick.LiveView.ActionErrors
@@ -26,10 +26,8 @@ defmodule AshQuick.LiveView.FormSaveErrors do
     end
   end
 
-  # Every input error on the form and its sub-forms, each named by its field
-  # under the path of the form it is on (`items[0].status`). An error a
-  # sub-form's changeset refuses is filed on that sub-form, never on the root,
-  # so the root's own errors miss it: AshPhoenix walks the whole tree for them.
+  # Every input error on the form and its sub-forms, each named by its field and
+  # form path (`items[0].status`).
   @doc false
   def input_errors(form) do
     form
@@ -39,9 +37,8 @@ defmodule AshQuick.LiveView.FormSaveErrors do
     end)
   end
 
-  # An error AshPhoenix keeps on the root at a sub-form's path is also copied
-  # onto that sub-form, so the same error can be here twice. Each is worded
-  # the same either way, and every message below says a sentence once.
+  # AshPhoenix can keep the same error on the root and on the sub-form, so it
+  # can appear twice here. Messages are de-duplicated below.
   defp raw_errors(form),
     do: form |> AshPhoenix.Form.raw_errors(for_path: :all) |> Map.values() |> List.flatten()
 
@@ -58,9 +55,8 @@ defmodule AshQuick.LiveView.FormSaveErrors do
     end
   end
 
-  # The root holds what the action returned; a sub-form refused before the
-  # action ran holds its own refusal. No error anywhere explains nothing, so it
-  # is not put down to the policy either.
+  # The root holds what the action returned. A sub-form refused before the
+  # action holds its own error.
   @doc false
   def failed_save_message(form) do
     case raw_errors(form) do
@@ -72,24 +68,16 @@ defmodule AshQuick.LiveView.FormSaveErrors do
     end
   end
 
-  # An error on a field the form renders an input for shows under that input,
-  # and only there. Anything else has nowhere on the page to show: an error
-  # about the record as a whole (`:_form`, the key `AshPhoenix.FormData.Error`
-  # files those under), or one on a field the action sets without offering it
-  # (a change, an attribute it does not accept, a read-only field). Those
-  # are flashed, worded as `ActionErrors` words a field error, so the submit
-  # never fails without saying why. Where an error shows depends on where it
-  # belongs, not on how many there are. A sub-form's errors are held to the
-  # inputs the page draws for it, and each flashed one says which item it is
-  # about: "Items 2 › Note: is hidden". A field the form state hides or
-  # disables draws no input to show an error under, so its errors are flashed
-  # too, on the root form or a sub-form, and so are those of a sub-form under
-  # it.
+  # An error on a field with an input is shown under that input only. Any other
+  # error is flashed: one about the whole record (`:_form`), or one on a field
+  # the form does not offer. A flashed sub-form error names its item: "Items 2 ›
+  # Note: is hidden". A field the form state hides or disables has no input, so
+  # its errors are flashed too, and so are those of a sub-form under it.
   @doc false
   def flash_unplaced_errors(socket, form, scope, state \\ nil) do
     form
     |> AshPhoenix.Form.raw_errors(for_path: :all)
-    # A map past 32 keys iterates in hash order; the page reads top to bottom.
+    # A map with more than 32 keys is not ordered, so the paths are sorted.
     |> Enum.sort_by(&elem(&1, 0))
     |> Enum.flat_map(fn {path, errors} ->
       errors
@@ -109,8 +97,8 @@ defmodule AshQuick.LiveView.FormSaveErrors do
   defp located(sentence, _form, []), do: sentence
   defp located(sentence, form, path), do: "#{path_label(form, path)} › #{sentence}"
 
-  # Each field is named as the resource of the form holding it labels it.
-  # People count items from one.
+  # Each field is labelled by the resource of its form. Items are counted from
+  # one.
   defp path_label(form, path), do: form |> path_labels(path) |> Enum.join(" › ")
 
   defp path_labels(_form, []), do: []
@@ -145,12 +133,10 @@ defmodule AshQuick.LiveView.FormSaveErrors do
     end
   end
 
-  # The inputs the page draws for the sub-form at `path`, a path as AshPhoenix
-  # files errors under: each field is a key of `form.forms`, followed by the
-  # item's index when it holds a list. A sub-form under a field this actor
-  # cannot see is still built, and can refuse the save, but the page draws none
-  # of its inputs. `state` is the form state of `form`, whose held fields draw
-  # none either, and each sub-form's is found in it by the sub-form's name.
+  # The inputs the page draws for the sub-form at `path`. A path is as
+  # AshPhoenix files errors: each field is a key of `form.forms`, followed by
+  # the item's index for a list. A sub-form under a field this actor cannot see
+  # draws no inputs. `state` is the form state of `form`.
   defp drawn_inputs(form, [], scope, state),
     do: form |> input_names(scope) |> MapSet.difference(held_inputs(state))
 
@@ -168,8 +154,8 @@ defmodule AshQuick.LiveView.FormSaveErrors do
       else: MapSet.new()
   end
 
-  # The names a form's error can be filed under for every field its state
-  # hides or disables: the field's own and its inputs (`customer_id`).
+  # The names an error can be filed under for each field the state hides or
+  # disables: the field's own name and its inputs (`customer_id`).
   defp held_inputs(%AshQuick.FormState{fields: fields}) do
     for field <- fields,
         field.hidden? or field.disabled?,
@@ -180,8 +166,8 @@ defmodule AshQuick.LiveView.FormSaveErrors do
 
   defp held_inputs(_state), do: MapSet.new()
 
-  # A belongs_to is offered as its relationship, and its errors are filed under
-  # the attribute behind it (`owner_id`), which the same input shows.
+  # A belongs_to is offered as its relationship, but its errors are filed under
+  # its attribute (`owner_id`).
   defp input_names(form, scope) do
     form
     |> Utils.form_fields(scope)

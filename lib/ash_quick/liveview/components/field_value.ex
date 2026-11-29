@@ -52,11 +52,9 @@ defmodule AshQuick.LiveView.Components.FieldValue do
     """
   end
 
-  # What Ash leaves in a field a field policy hides from this actor. It is not
-  # a value of the field's type, so no clause below can render it, and HEEx
-  # refuses the struct itself. A mark rather than a blank, so a hidden value is
-  # not mistaken for an empty one. Matched on the value alone, ahead of every
-  # clause that reads `ash_field` or walks `path`.
+  # A field hidden by a field policy holds an `Ash.ForbiddenField`. It is drawn
+  # as a mark, so a hidden value is not taken for an empty one. Matched before
+  # every other clause.
   def field_value(%{value: %Ash.ForbiddenField{}} = assigns) do
     ~H"""
     <span class="text-base-content/50" title={gettext("Hidden")}>
@@ -65,9 +63,8 @@ defmodule AshQuick.LiveView.Components.FieldValue do
     """
   end
 
-  # A `sensitive?` field is redacted whatever it holds — a string, a date, a
-  # number or a list of them — so it is asked before any clause that would
-  # format the value.
+  # A `sensitive?` field is masked whatever it holds, so it is matched before
+  # any clause that formats the value.
   def field_value(%{path: [], ash_field: %{sensitive?: true}} = assigns) do
     ~H"""
     <span>{AshQuick.Info.mask(@value)}</span>
@@ -108,10 +105,8 @@ defmodule AshQuick.LiveView.Components.FieldValue do
     """
   end
 
-  # Whether the field holds a fixed set of values decides how its value reads,
-  # and no guard can ask that, so it is asked once here, of the field the value
-  # came from. A nested `field_value/1` is handed a field of its own and asks
-  # again.
+  # Whether the field has a fixed set of values cannot be asked in a guard, so
+  # it is asked once here.
   def field_value(assigns) when not is_map_key(assigns, :choice) do
     assigns
     |> assign(:choice, EnumOptions.kind(assigns[:ash_field]))
@@ -119,8 +114,7 @@ defmodule AshQuick.LiveView.Components.FieldValue do
     |> field_value()
   end
 
-  # A map whose shape is only known at runtime, or a list of them: summed up
-  # in a list cell, spelled out on a details page. See
+  # A map whose shape is only known at runtime, or a list of them. See
   # `AshQuick.LiveView.StoredMap`.
   def field_value(%{stored_map?: true, value: value} = assigns)
       when is_non_struct_map(value) or is_list(value) do
@@ -130,8 +124,7 @@ defmodule AshQuick.LiveView.Components.FieldValue do
     """
   end
 
-  # A value of a field with a fixed set reads as its label: an atom, or the
-  # string a string-valued `Ash.Type.Enum` holds.
+  # A value of a field with a fixed set is shown as its label.
   def field_value(%{choice: choice, value: value} = assigns)
       when choice != nil and (is_atom(value) or is_binary(value)) do
     ~H"""
@@ -139,10 +132,8 @@ defmodule AshQuick.LiveView.Components.FieldValue do
     """
   end
 
-  # Each item is handed the list's field, so an item of a list of enum values
-  # reads its label. Each item is a badge of its own, with no character
-  # between them: a comma, a dash or a semicolon could be read as part of a
-  # value (`-5`, `1,000`) or as the separator of an export's file.
+  # Each item is shown as its own badge, with no character between them: a comma
+  # or a dash could be read as part of a value (`-5`, `1,000`).
   def field_value(%{value: value} = assigns) when is_list(value) do
     ~H"""
     <.badges items={@value}>
@@ -160,8 +151,7 @@ defmodule AshQuick.LiveView.Components.FieldValue do
     """
   end
 
-  # Read as an answer, the way the list's filter offers it, rather than as the
-  # atom it is. Exports keep `true`/`false`: that is data, not the page.
+  # Shown as Yes or No. Exports keep `true`/`false`.
   def field_value(%{value: value} = assigns) when is_boolean(value) do
     ~H"""
     <span>{if @value, do: gettext("Yes"), else: gettext("No")}</span>
@@ -254,10 +244,8 @@ defmodule AshQuick.LiveView.Components.FieldValue do
     """
   end
 
-  # Dates and times read the way `AshQuick.Config` formats them, the same as
-  # an export writes them, a timestamp in the reader's zone. Left to
-  # `Phoenix.HTML.Safe`, a `Date`, `Time` or `NaiveDateTime` would print as
-  # ISO 8601 instead.
+  # Dates and times are formatted by `AshQuick.Config`, a timestamp in the
+  # reader's zone. `Phoenix.HTML.Safe` would print ISO 8601.
   def field_value(%{value: %DateTime{}} = assigns) do
     ~H"""
     <span>{AshQuick.Config.format_datetime(@value, AshQuick.Scope.timezone(@scope))}</span>
@@ -282,19 +270,17 @@ defmodule AshQuick.LiveView.Components.FieldValue do
     """
   end
 
-  # In the reader's locale. `Phoenix.HTML.Safe` would print it in Localize's
-  # own process locale, which nothing sets.
+  # In the reader's locale. `Phoenix.HTML.Safe` would use Localize's own process
+  # locale, which nothing sets.
   def field_value(%{value: %{__struct__: Money}} = assigns) do
     ~H"""
     <span>{AshQuick.Config.format_money(@value)}</span>
     """
   end
 
-  # A number reads left to right on a right-to-left page too. Left to the
-  # page's direction, the minus sign of `-12345` lands after the digits, as
-  # `12345-`. Isolated, the number still sits where the page's text starts.
-  # Grouped and written in the reader's locale, as an export does not: that
-  # is data, not the page.
+  # A number reads left to right on a right-to-left page too. Otherwise the
+  # minus of `-12345` would show after the digits. It is grouped and written in
+  # the reader's locale.
   def field_value(%{path: [], value: value} = assigns)
       when is_number(value) or is_struct(value, Decimal) do
     ~H"""
@@ -302,9 +288,8 @@ defmodule AshQuick.LiveView.Components.FieldValue do
     """
   end
 
-  # The words run in the direction of their own first letter, while the
-  # paragraph stays lined up with the values around it, on the side the page
-  # starts.
+  # The text runs in the direction of its first letter, while the paragraph
+  # stays aligned with the page.
   def field_value(%{path: [], ash_field: %{type: AshQuick.AshTypes.Text}} = assigns) do
     ~H"""
     <p class="w-11/12 pe-4 overflow-x-auto text-wrap"><span dir={text_dir(@value)}>{@value}</span></p>
@@ -326,21 +311,16 @@ defmodule AshQuick.LiveView.Components.FieldValue do
     """
   end
 
-  # Text people typed reads in its own direction, kept apart from the text
-  # around it. See `text_dir/1`. The span still sits where the page's text
-  # starts.
+  # Typed text is shown in its own direction. See `text_dir/1`.
   def field_value(%{path: []} = assigns) do
     ~H"""
     <span dir={text_dir(@value)}>{@value}</span>
     """
   end
 
-  # A list's items, each a badge of its own, read by a screen reader as a
-  # list. A badge grows to hold a long value rather than overflow it. An
-  # empty list renders nothing, rather than a list a screen reader would
-  # announce with no items in it. The space around each badge, which the
-  # flex layout does not draw, keeps the items apart in the text a cell is
-  # copied as: `red green`, not `redgreen`.
+  # A list's items as badges, read by a screen reader as a list. An empty list
+  # renders nothing. The space around each badge keeps copied text apart: `red
+  # green`, not `redgreen`.
   attr :items, :list, required: true
   slot :item, required: true
 
@@ -359,18 +339,16 @@ defmodule AshQuick.LiveView.Components.FieldValue do
   end
 
   @doc false
-  # The direction text people typed reads in: its first letter's, as
-  # `dir="auto"` finds it, or left to right when it holds no letter at all.
+  # The direction of typed text: that of its first letter, as `dir="auto"` finds
+  # it, or left to right when it has no letter.
   #
-  # Left to a right-to-left page, a phone number such as `+20 100 123 4567`
-  # reads `20 100 123 4567+` and a Latin name ending in a full stop has the
-  # stop moved to its front. `dir="auto"` alone mends the name, but digits
-  # and signs are not letters, so a value of only those is left to whatever
-  # direction the browser falls back on. Such a value is a number, a code or
-  # a phone number, and those read left to right in Arabic and Hebrew too.
+  # On a right-to-left page a phone number such as `+20 100 123 4567` would read
+  # `20 100 123 4567+`. `dir="auto"` does not help for digits and signs, because
+  # they are not letters. Such values read left to right in Arabic and Hebrew
+  # too.
   #
-  # `nil`, so no `dir` is drawn, for anything that is no text, such as an
-  # unloaded relationship. Bytes that are not UTF-8 are left to the browser.
+  # `nil` (no `dir`) for anything that is not text. Bytes that are not UTF-8 are
+  # left to the browser.
   def text_dir(text) when is_binary(text) do
     cond do
       not String.valid?(text) -> "auto"
@@ -379,11 +357,10 @@ defmodule AshQuick.LiveView.Components.FieldValue do
     end
   end
 
-  # An id a record falls back to when it has no label.
+  # An id shown when a record has no label.
   def text_dir(number) when is_number(number), do: "ltr"
 
-  # A struct that prints itself, such as an `Ash.CiString`, reads as what it
-  # prints.
+  # A struct that implements `String.Chars`, such as an `Ash.CiString`.
   def text_dir(value) when is_struct(value) do
     if String.Chars.impl_for(value), do: value |> to_string() |> text_dir()
   end
@@ -391,10 +368,8 @@ defmodule AshQuick.LiveView.Components.FieldValue do
   def text_dir(_value), do: nil
 
   @doc false
-  # A link to a record's details page carrying its display hint, as a tooltip
-  # and in its accessible name — the details header's writers and every
-  # related record a details field names. The hint goes with the link: a
-  # reader the record's page is not granted to sees the bare label.
+  # A link to a record's details page with its display hint as a tooltip and in
+  # its accessible name.
   attr :navigate, :string, required: true
   attr :label, :string, required: true, doc: "what the link's accessible name starts with"
   attr :hint, :string, default: nil
@@ -411,8 +386,7 @@ defmodule AshQuick.LiveView.Components.FieldValue do
     """
   end
 
-  # `hinted_link/1` where there is a page to link to, and the content alone
-  # where there is not.
+  # `hinted_link/1` when there is a page to link to, else the content alone.
   attr :navigate, :string, default: nil
   attr :label, :string, default: nil
   attr :hint, :string, default: nil
@@ -427,15 +401,12 @@ defmodule AshQuick.LiveView.Components.FieldValue do
   end
 
   @doc false
-  # A label with its hint beside it, worded by the locale: the link's
-  # accessible name, and the impersonation banner's.
+  # A label with its hint, worded by the locale.
   def label_with_hint(label, nil), do: label
   def label_with_hint(label, hint), do: gettext("%{label} (%{hint})", label: label, hint: hint)
 
-  # A related record named by its label field: the label renders through its
-  # own field — formatted, masked or marked hidden as it would be anyway — and
-  # is a link only when it can be read, since an unreadable one would leave
-  # the link nothing to say.
+  # A related record named by its label field. The label is rendered through its
+  # own field, and is a link only when it can be read.
   attr :record, :any, required: true
   attr :path, :any, required: true
   attr :scope, :any, default: nil
@@ -458,8 +429,8 @@ defmodule AshQuick.LiveView.Components.FieldValue do
     """
   end
 
-  # Only on a label that can be read: the id `record_label/2` falls back to
-  # is not something to send a reader to a page by.
+  # Only for a label that can be read. The id `record_label/2` falls back to is
+  # not linked.
   defp record_path(_struct, _value, nil), do: nil
 
   defp record_path(struct, value, linker) do
@@ -468,10 +439,7 @@ defmodule AshQuick.LiveView.Components.FieldValue do
   end
 
   # A path from a relationship to the destination's display label names the
-  # record as surely as stopping at the relationship does, and is how a page
-  # gives that field a label of its own: `{[brand: :name], label: "Maker"}`
-  # links the brand. The bare relationship is the clause above's, reached
-  # with an empty path.
+  # record too: `{[brand: :name], label: "Maker"}` links the brand.
   defp label_path?(%{destination: destination}, rest) when rest not in [nil, []],
     do: QuickField.names_record?(destination, rest)
 
@@ -482,17 +450,12 @@ defmodule AshQuick.LiveView.Components.FieldValue do
       AshQuick in Spark.extensions(struct)
   end
 
-  # A field path that stops at a relationship is a whole record, and what a
-  # record is called is its resource's display label — the same answer the
-  # dropdowns and the details header give. `nil` for anything else that reaches
-  # here (a Money, an embedded address, an unloaded relationship), which renders
-  # itself.
+  # A field path that stops at a relationship is a whole record, shown by its
+  # resource's display label. `nil` for anything else (a Money, an embed, an
+  # unloaded relationship), which renders itself.
   #
-  # A record never renders itself: `Phoenix.HTML.Safe` is not implemented for
-  # one. So a record with neither a materialized label nor an `:id` — the
-  # primary key does not have to be called that — still answers with something
-  # renderable, rather than a `nil` the caller would read as "render the value"
-  # and take the page down on.
+  # A record cannot render itself, so one without a loaded label or an `:id`
+  # gives `""`.
   defp record_label(struct, value) do
     if Ash.Resource.Info.resource?(struct) and not Ash.Resource.Info.embedded?(struct) do
       AshQuick.Info.display_value(value) || Map.get(value, :id) || ""
@@ -512,9 +475,8 @@ defmodule AshQuick.LiveView.Components.FieldValue do
     """
   end
 
-  # A video that is servable gets a player; everything else — images, and a
-  # video the host is still holding — falls through to `attachment_img/1`,
-  # which renders the placeholder.
+  # A servable video gets a player. Everything else falls through to
+  # `attachment_img/1`.
   def attachment_preview(
         %{value: %AshQuick.AshTypes.Attachment.Value{file_type: :video}} = assigns
       ) do
@@ -538,9 +500,8 @@ defmodule AshQuick.LiveView.Components.FieldValue do
     """
   end
 
-  # A document has nothing to preview inline, so a servable one is a link to it.
-  # Opened in a new tab rather than embedded: the host decides whether the
-  # browser renders it or downloads it, through the object's own headers.
+  # A servable document is a link, opened in a new tab. The object's headers
+  # decide whether the browser shows or downloads it.
   def attachment_preview(
         %{value: %AshQuick.AshTypes.Attachment.Value{file_type: :document}} = assigns
       ) do
@@ -571,9 +532,8 @@ defmodule AshQuick.LiveView.Components.FieldValue do
     """
   end
 
-  # Only a servable image has a slide in the viewer, so only it opens one.
-  # The thumbnail is drawn from the URL resolved here, not resolved again by
-  # `attachment_img/1`; the viewer resolves its slide's on its own.
+  # Only a servable image opens the viewer. The thumbnail uses the URL resolved
+  # here.
   def attachment_preview(
         %{value: %AshQuick.AshTypes.Attachment.Value{file_type: :image}, viewer: viewer} =
           assigns

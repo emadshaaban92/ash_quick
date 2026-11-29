@@ -42,9 +42,7 @@ defmodule AshQuick.LiveView.Components.DetailsView do
 
     {featured, overflow} = Enum.split_with(all_actions, &(&1.name in featured_actions))
 
-    # One per render, shared by the header and the fields, for every resource
-    # the page can link: each one's base path is resolved once, and the access
-    # control asked once — or not at all, when none of them has a page.
+    # Built once per render and shared by the header and the fields.
     assigns =
       assigns
       |> assign(:featured_actions, featured)
@@ -115,31 +113,18 @@ defmodule AshQuick.LiveView.Components.DetailsView do
   end
 
   # "Created by X on Y" and "Last updated by Z on W", one line each, from what
-  # the resource declared under `bookkeeping` rather than from those four names
-  # — nothing here knows which resource it is rendering. Each half is a line of
-  # its own so that a narrow screen wraps within a sentence's own line rather
-  # than running one sentence into the next.
+  # the resource declared under `bookkeeping`.
   #
-  # The two halves are independently absent and each degrades on its own: an
-  # append-only resource records no last write, one nobody creates through has no
-  # creator, and an actor the reader's policies hide leaves the timestamp
-  # standing alone. A resource carrying none of the four renders nothing at all.
+  # Each half can be missing on its own: a resource may record no last write or
+  # no creator, and a reader may not be allowed to see the actor.
   #
-  # The updated half is left out when it repeats the created one: both halves
-  # carry a timestamp, the updated one within `@same_write_tolerance` of the
-  # creation's, and both name a loaded writer with the same primary key. A
-  # record nobody has edited would otherwise say the same thing twice. The raw
-  # values are compared, not their formatted text, and the tolerance covers the
-  # two timestamps one write sets a moment apart. Where either half lacks a
-  # timestamp or a loaded writer — undeclared, hidden or not loaded — nothing
-  # shows the two are the same write, so each half shows on its own.
+  # The updated half is left out when it repeats the created one: both
+  # timestamps are within `@same_write_tolerance` and both writers are loaded
+  # and have the same primary key. Otherwise a record nobody edited would say
+  # the same thing twice.
   #
-  # The writer is a link to their details page for a reader who may navigate
-  # there, and the link carries their display hint as a tooltip and in its
-  # accessible name: a label is short, and two writers can share one. The hint
-  # goes with the link, so a reader the route is not granted to sees the bare
-  # name, and a hint that is personal data is shown no further than the page
-  # it describes.
+  # The writer links to their details page when the reader may go there. The
+  # link carries the display hint as a tooltip and in its accessible name.
   defp bookkeeping_header(%{record: %resource{} = record, linker: linker, scope: scope} = assigns) do
     timezone = AshQuick.Scope.timezone(scope)
 
@@ -166,14 +151,13 @@ defmodule AshQuick.LiveView.Components.DetailsView do
 
     assigns = assign(assigns, :lines, lines)
 
-    # The parts carry their own spacing: whitespace between tags here would land
-    # in the sentence.
+    # No whitespace between the tags, or it would show in the sentence.
     ~H"""
     <span :for={line <- @lines} class="block"><.bookkeeping_part :for={part <- line} part={part} /></span>
     """
   end
 
-  # A second, in microseconds.
+  # One second, in microseconds.
   @same_write_tolerance 1_000_000
 
   defp drop_repeated_update([created, updated]) do
@@ -189,9 +173,7 @@ defmodule AshQuick.LiveView.Components.DetailsView do
 
   defp same_moment?(_created, _updated), do: false
 
-  # Only two loaded records can be the same writer: one the reader may not see,
-  # that was not loaded, or that the resource does not declare says nothing
-  # about who wrote the record.
+  # Only two loaded records can be compared.
   defp same_writer?(created, updated) do
     case {writer_key(created), writer_key(updated)} do
       {nil, _updated} -> false
@@ -211,8 +193,7 @@ defmodule AshQuick.LiveView.Components.DetailsView do
 
   defp bookkeeping_part(%{part: text} = assigns) when is_binary(text), do: ~H"{@part}"
 
-  # A writer's name is kept apart from the sentence around it, in the
-  # direction of its own letters, as `field_value/1` keeps a plain value.
+  # A writer's name gets its own text direction, as in `field_value/1`.
   defp bookkeeping_part(%{part: %{path: nil}} = assigns) do
     assigns = assign(assigns, :dir, text_dir(assigns.part.label))
 
@@ -244,9 +225,8 @@ defmodule AshQuick.LiveView.Components.DetailsView do
     actors ++ related
   end
 
-  # The sentence is translated whole with a marker standing in for the writer,
-  # then split around it, so the writer can be markup wherever the translation
-  # put them.
+  # The sentence is translated whole with a marker for the writer and then split
+  # at the marker, so the writer can be markup wherever the translation puts it.
   @actor_marker "\u{E000}"
 
   defp half(kind, at, actor) do
@@ -257,9 +237,8 @@ defmodule AshQuick.LiveView.Components.DetailsView do
     end
   end
 
-  # Every combination is a whole sentence rather than a label joined to "by" and
-  # "on": those connectives take different word orders per language, so a
-  # translator given the pieces cannot put them back together.
+  # Every combination is a whole sentence, because word order differs between
+  # languages.
   defp sentence(_kind, nil, nil), do: nil
   defp sentence(:created, nil, at), do: gettext("Created on %{at}", at: at)
   defp sentence(:created, actor, nil), do: gettext("Created by %{actor}", actor: actor)
@@ -276,10 +255,9 @@ defmodule AshQuick.LiveView.Components.DetailsView do
   defp timestamp(%DateTime{} = at, timezone), do: AshQuick.Config.format_datetime(at, timezone)
   defp timestamp(_at, _timezone), do: nil
 
-  # `AshQuick.Info.display_value/1` is total over what a hidden or unloaded relationship
-  # leaves behind — `nil`, `Ash.NotLoaded`, `Ash.ForbiddenField` — so a reader
-  # who cannot see the actor gets the half without a name rather than a crash,
-  # and masks a `sensitive?` label, which the link's accessible name carries.
+  # `AshQuick.Info.display_value/1` handles `nil`, `Ash.NotLoaded` and
+  # `Ash.ForbiddenField`, so a reader who cannot see the actor gets the sentence
+  # without a name. It also masks a `sensitive?` label.
   defp actor(writer, path) do
     case AshQuick.Info.display_value(writer) do
       nil -> nil
@@ -291,19 +269,18 @@ defmodule AshQuick.LiveView.Components.DetailsView do
        when is_function(widget) do
     assigns = assigns |> assign(:value, QuickField.resolve_value(record, path))
 
-    # A widget is written for the field's own type, so it is never handed the
-    # mark Ash leaves in a field a policy hides: `field_value/1` renders that.
+    # A widget is never given an `Ash.ForbiddenField`. `field_value/1` renders
+    # it.
     case assigns.value do
       %Ash.ForbiddenField{} -> ~H"<.field_value value={@value} path={[]} scope={@scope} />"
       _ -> widget.(assigns)
     end
   end
 
-  # An attachment field opens its images in a viewer of its own, named for
-  # its position: a field can be listed twice, so its name is not unique. A
-  # stored map's Raw JSON is named the same way, for its Copy button.
-  # The resource is in the name so it does not take a host's own id. The
-  # viewer is announced by the field's label, as the page shows it.
+  # An attachment field gets its own image viewer, named by its position,
+  # because a field can be listed twice. A stored map's Raw JSON is named the
+  # same way. The resource is in the name so it does not clash with a host's
+  # ids.
   defp render_field(%{field: %QuickField{path: path}, record: %resource{} = record} = assigns) do
     assigns =
       assigns

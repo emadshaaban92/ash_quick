@@ -12,21 +12,19 @@ defmodule AshQuick.LiveView.URLParams do
             search: "",
             selected_filters: [],
             custom_filter: nil,
-            # `{column, :asc | :desc}`, a column named as `?sort=` names it.
+            # `{column, :asc | :desc}`, with the column as `?sort=` names it.
             sort: nil,
             read_args: %{},
             show_custom_filter: false,
-            # Whether the URL's custom filter was past the bounds a list reads
-            # one in, and so dropped, which the list tells the visitor of.
+            # Whether the URL's custom filter was over the size limits and
+            # dropped.
             custom_filter_refused?: false,
             limit_given?: false,
-            # Unknown until `apply_pagination/2` reads the list's action, which
-            # every page does before it writes a path.
+            # Unknown until `apply_pagination/2` reads the list's action.
             default_limit: nil,
             max_page_size: nil,
-            # The names of the fields the list's filter offers the visitor, in
-            # order. Unknown until `allow_filter_form/2` is given them, which a
-            # list page does before it renders.
+            # The names of the fields the filter offers, in order. Unknown until
+            # `allow_filter_form/2` sets them.
             filterable: nil
 
   @doc """
@@ -57,31 +55,25 @@ defmodule AshQuick.LiveView.URLParams do
     }
   end
 
-  # A details URL's id is a path segment, always a string, but the list and
-  # create routes have no `:id` segment, so there the query's `?id` is read, and
-  # `?id[a]=b` or `?id[]=x` nest it into a map or a list that every path built
-  # from these params would interpolate. Neither names a record.
+  # `?id[a]=b` or `?id[]=x` gives a map or a list, which is not an id.
   defp parse_id(id) when is_binary(id), do: id
   defp parse_id(_), do: nil
 
-  # An unknown segment stays a string. Nothing here knows the resource, so it
-  # cannot tell a real action from an atom that merely happens to exist —
-  # both are resolved (and rejected) against the resource later.
+  # An unknown name stays a string. It is resolved against the resource later.
   defp parse_action(action) when is_binary(action) do
     String.to_existing_atom(action)
   rescue
     ArgumentError -> action
   end
 
-  # `?action[]=x` arrives as a list, which is as much a missing action as `nil`.
+  # `?action[]=x` arrives as a list and counts as no action.
   defp parse_action(_), do: nil
 
-  # Not clamped here: nothing here knows the list action, whose
-  # `pagination.max_page_size` is the ceiling. See `apply_pagination/2`.
+  # Not limited here: the ceiling is the list action's
+  # `pagination.max_page_size`. See `apply_pagination/2`.
   #
-  # `nil` is a URL that did not say: the page's default is the action's
-  # `default_limit`, which is not known here either, so the struct remembers
-  # that the limit it holds is a stand-in.
+  # `nil` means the URL set no limit. The default is the action's
+  # `default_limit`, which is not known here.
   defp parse_limit(limit) when is_binary(limit) do
     case Integer.parse(limit) do
       {limit, ""} -> max(limit, 1)
@@ -120,8 +112,7 @@ defmodule AshQuick.LiveView.URLParams do
         %Pagination{max_page_size: ceiling, default_limit: default_limit}
       )
       when is_integer(ceiling) do
-    # A lowered ceiling is a smaller page, and the request nobody typed a limit
-    # into is a request like any other: its limit is the clamped default.
+    # The default is limited by the ceiling too.
     default = min(default_limit || @default_limit, ceiling)
     limit = if params.limit_given?, do: min(params.limit, ceiling), else: default
 
@@ -134,7 +125,7 @@ defmodule AshQuick.LiveView.URLParams do
     }
   end
 
-  # The sizes the list's page size select offers past the default.
+  # The sizes the page size select offers besides the default.
   @page_sizes [10, 25, 50, 100, 250]
 
   @doc """
@@ -153,8 +144,7 @@ defmodule AshQuick.LiveView.URLParams do
     |> Enum.sort()
   end
 
-  # Params no action sized, which only a direct caller renders, have no
-  # ceiling to climb to: the page offers the size it reads at and nothing else.
+  # Params without pagination applied offer only their own limit.
   def page_size_options(%__MODULE__{limit: limit}), do: [limit]
 
   @doc """
@@ -172,14 +162,12 @@ defmodule AshQuick.LiveView.URLParams do
     end
   end
 
-  # Bounded against the limit rather than on its own, because a page is only
-  # read as an offset: `ListRead.get_offset/2` multiplies the two, and the data
-  # layer refuses a product outside a 64-bit integer. Nothing real is lost — a
-  # page past the end of the data lists nothing at any depth.
+  # The page is bounded together with the limit: `ListRead.get_offset/2`
+  # multiplies them, and the data layer refuses an offset outside a 64-bit
+  # integer.
   #
-  # Parsed against a page of one row, the most any limit allows; `apply_pagination/2`
-  # bounds it against the limit the list reads at, which is the only read that
-  # turns a page into an offset.
+  # Parsed against a page of one row. `apply_pagination/2` bounds it against the
+  # real limit.
   @max_offset 1_000_000_000
 
   defp parse_page(page) when is_binary(page) do
@@ -193,8 +181,8 @@ defmodule AshQuick.LiveView.URLParams do
 
   defp max_page(limit), do: div(@max_offset, limit) + 1
 
-  # Any name is read here, since nothing here knows the columns; one the list
-  # may not be sorted by is dropped by `allow_sort/2`.
+  # Any name is read here. `allow_sort/2` drops a column the list cannot be
+  # sorted by.
   defp parse_sort("-" <> column) when column != "", do: {column, :desc}
   defp parse_sort(column) when is_binary(column) and column != "", do: {column, :asc}
   defp parse_sort(_), do: nil
@@ -261,19 +249,11 @@ defmodule AshQuick.LiveView.URLParams do
     |> Map.new()
   end
 
-  # Dropped rather than carried through as a string, which is where a read
-  # argument parts company with an action: an action names a route segment the
-  # resource resolves and refuses by name, while an argument is passed *by*
-  # name — and a name no atom was ever made for is not one the resource
-  # declared, so there is nothing for it to be passed to.
+  # An argument whose name is not an existing atom is dropped: the resource did
+  # not declare it.
   #
-  # Only a string is kept. `?arg__x[a]=1` and `?arg__x[]=1` arrive as a map and
-  # a list, and `URI.encode_query/1` takes neither — it has no `String.Chars`
-  # for a map and refuses a list outright — so carrying one through would leave
-  # a struct that cannot be written back to a path, which is a raise from
-  # wherever that is next attempted rather than a page. Same answer
-  # `parse_action/1` already gives `?action[]=x`: a shape the query cannot
-  # express is as much a missing argument as none at all.
+  # Only a string value is kept. `?arg__x[a]=1` and `?arg__x[]=1` arrive as a
+  # map and a list, which `URI.encode_query/1` cannot write back.
   defp read_arg(key, value) when is_binary(value) do
     [{String.to_existing_atom(key), value}]
   rescue
@@ -289,9 +269,8 @@ defmodule AshQuick.LiveView.URLParams do
     |> String.trim_trailing("?")
   end
 
-  # `/create` is the only route shape with no id, so any other action without
-  # one, a second list or a second create, is named in the query over the base
-  # path. See `maybe_put_action/2`.
+  # `/create` is the only route shape without an id that names an action. Any
+  # other action without an id is named in the query. See `maybe_put_action/2`.
   defp path_no_params(base_path, %__MODULE__{id: nil, action: :create}),
     do: "#{base_path}/create"
 
@@ -357,10 +336,8 @@ defmodule AshQuick.LiveView.URLParams do
 
   defp maybe_put_action(params_for_path, _params), do: params_for_path
 
-  # Against the effective default rather than the literal one: the limit a
-  # bare path reads is the action's `default_limit`, clamped to its ceiling, so
-  # that is the limit a path may leave unsaid. Unsized params have no default
-  # to compare against, so they raise here rather than guess one.
+  # The limit is left out of a path when it equals the effective default. Params
+  # without pagination applied raise here.
   defp maybe_put_limit(params_for_path, %{limit: limit, default_limit: default})
        when is_integer(default) do
     if limit == default do
@@ -420,14 +397,11 @@ defmodule AshQuick.LiveView.URLParams do
     )
   end
 
-  # A filter is base64 over JSON over field names, so there are three separate
-  # ways for a truncated copy-paste — or somebody's guess at the encoding — to
-  # be undecodable. All three mean the same thing to the page: it has not been
-  # told what to filter by, which is the unfiltered list rather than no list.
+  # A filter is base64 over JSON, so a cut-off copy may not decode. Then the
+  # list is shown without a filter.
   #
-  # A filter past `CustomFilter.within_bounds?/1` is read as none too, but
-  # the page says so: it decoded, so whoever sent it meant a filter, and the
-  # list they get is not the one they asked for.
+  # A filter over `CustomFilter.within_bounds?/1` is dropped too, and the page
+  # says so.
   defp decode_custom_filter(custom_filter) when is_binary(custom_filter) do
     case CustomFilter.decode(custom_filter) do
       {:ok, filter} -> {filter, false}

@@ -72,12 +72,9 @@ defmodule AshQuick.Nav do
       ]
     ]
 
-  # `Spark.Dsl` keeps the options it was given only if the whole list is a
-  # quoted literal, and silently substitutes an empty one otherwise — so
-  # `router: @router`, or any `Application.compile_env/3`, would leave both
-  # modules unset and every rendering of the nav unfiltered, with nothing said.
-  # A nav that quietly stops filtering is the one failure here worth refusing
-  # to compile over, so the names have to be written out.
+  # `Spark.Dsl` keeps the options only when the whole list is a quoted literal.
+  # Otherwise it silently uses an empty list, and the nav would stop filtering.
+  # So the names must be written out.
   defmacro __using__(opts) do
     unless Macro.quoted_literal?(opts) do
       raise ArgumentError, """

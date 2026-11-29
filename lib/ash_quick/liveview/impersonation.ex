@@ -31,8 +31,7 @@ defmodule AshQuick.LiveView.Impersonation do
 
   alias Phoenix.LiveView.JS
 
-  # The tab's whole contract with `impersonation.js`. Held here so the markup
-  # that dispatches them cannot drift from the strings the client listens for.
+  # The event names `impersonation.js` listens for.
   @end_event "ash_quick:end-impersonation"
   @clear_event "ash_quick:clear-impersonation"
 

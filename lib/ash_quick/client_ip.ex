@@ -112,8 +112,7 @@ defmodule AshQuick.ClientIp do
     header_ip(info, String.downcase(configured)) || peer_ip(info)
   end
 
-  # The function has already decided, so its `nil` is not second-guessed with
-  # the peer address.
+  # A `nil` from the function is final. The peer address is not tried.
   defp resolve({module, function, args} = mfa, info)
        when is_atom(module) and is_atom(function) and is_list(args) do
     case apply(module, function, [info | args]) do
@@ -152,8 +151,9 @@ defmodule AshQuick.ClientIp do
     for {name, _value} = header <- conn.req_headers, String.starts_with?(name, "x-"), do: header
   end
 
-  # The last occurrence and its last entry are the ones the nearest proxy wrote;
-  # anything before them came from further away, the client included.
+  # The last occurrence and its last entry were written by the nearest proxy.
+  # Anything before them came from further away, the client included, so it is
+  # not trusted.
   defp header_ip(%{x_headers: headers}, name) when is_list(headers) do
     case headers |> Enum.reverse() |> List.keyfind(name, 0) do
       {_name, value} -> value |> String.split(",") |> List.last() |> String.trim() |> parse()
@@ -163,8 +163,8 @@ defmodule AshQuick.ClientIp do
 
   defp header_ip(_info, _name), do: nil
 
-  # Bytewise, so a value that is not UTF-8 is refused by the parser rather than
-  # crashing the mount.
+  # Parsed bytewise, so a value that is not UTF-8 is refused instead of crashing
+  # the mount.
   defp parse(address) do
     case address |> :erlang.binary_to_list() |> :inet.parse_address() do
       {:ok, ip} -> format(ip)

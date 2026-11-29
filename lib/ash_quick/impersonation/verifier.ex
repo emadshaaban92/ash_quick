@@ -1,31 +1,13 @@
 defmodule AshQuick.Impersonation.Verifier do
   @moduledoc false
-  # Refuses to compile an actor resource that cannot carry impersonation
-  # accountably.
+  # Refuses to compile an actor resource that cannot record or authorize
+  # impersonation.
   #
-  # Impersonation is generated rather than asked for, so these are requirements
-  # on the configured `:actor_resource` itself and not on a resource that opted
-  # into anything. That is the honest shape: the escalation exists wherever an
-  # actor can be resolved from, so a host cannot hold the action and decline
-  # what makes it traceable — only decline to authorize it, which is a decision
-  # its policy states.
+  # An impersonation writes nothing, so the audit entry is its only record.
+  # Auditing must be on. `AshQuick.Audit.Verifier` checks the store.
   #
-  # An impersonation writes nothing, so the audit entry the action leaves is the
-  # only record that it ever happened — impersonation with auditing off is
-  # untraceable privilege escalation, and the tab it starts can be somebody else
-  # for the rest of the working day. That pairing is the reason the two features
-  # ship in one package: two packages could only document it.
-  #
-  # Only that auditing is *on* is settled here. What it is written to is
-  # `AshQuick.Audit.Verifier`'s, which runs first and already refuses a resource
-  # whose store is missing or cannot take the row — turning audit on is
-  # therefore what drags the store requirement in, rather than this verifier
-  # restating it and reporting the same problem twice.
-  #
-  # The authorizer is the other half. The generated action's whole job is to be
-  # authorized; on a resource with no authorizer it authorizes nothing, and
-  # `Ash.can?/3` answering yes for everybody is also what puts it in front of
-  # them, since QuickView offers every update action it says yes to.
+  # The resource also needs an authorizer. Without one, `Ash.can?/3` says yes to
+  # everybody, and QuickView offers the action to everybody.
   use Spark.Dsl.Verifier
 
   alias AshQuick.Audit.Declaration, as: Audit

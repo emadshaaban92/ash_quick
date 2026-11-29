@@ -1,74 +1,42 @@
 defmodule AshQuick.Versioning.Lock do
   @moduledoc false
-  # Single-mechanism optimistic lock for declared versioning.
+  # The optimistic lock.
   #
-  # The lock is taken only for a *meaningful* write: one that changes an
-  # attribute or relationship other than the counter itself and the ones
-  # `AshQuick.Config.versioning_ignored_attributes/1` and
-  # `versioning_ignored_relationships/1` name, as
-  # `AshQuick.Bookkeeping.Meaningful` decides it. A destroy is always
-  # meaningful.
-  # Taking it means refusing the write unless the row still holds the version
-  # the actor loaded, and bumping that version.
+  # It is taken only for a meaningful write (see
+  # `AshQuick.Bookkeeping.Meaningful`). A destroy is always meaningful. Taking
+  # it means the write is refused unless the row still has the version the actor
+  # loaded, and the version is bumped.
   #
-  # The decision has to see the *final* write, or two things go wrong:
+  # The decision must see the final write. Too early, and a late change goes
+  # through unlocked, or a write that ends up a no-op still bumps.
   #
-  #   * Under-lock: a write whose only real change arrives after the decision
-  #     goes through with no lock at all.
-  #   * Over-lock churn / self-referential collisions: a write that ends up a
-  #     genuine no-op still filters and bumps, so an orchestration update that
-  #     doesn't touch its own record can collide with a nested update that bumps
-  #     the same record mid-action.
+  # Non-atomic (`change/3`): the decision is made in a `before_action` hook
+  # added last, on the in-memory changeset.
   #
-  # Ash runs an update or destroy down one of two paths, and the lock decides on
-  # each where the final write is visible.
+  # Atomic (`atomic/3`): Ash allows no `before_action` hook, and the lock is a
+  # global change that runs after the resource's own. Ash writes every accepted
+  # input here, changed or not, so "meaningful" is an expression the data layer
+  # evaluates. When it is true the write is filtered on the loaded version and
+  # bumps it.
   #
-  # Non-atomic (`change/3`): `before_action` hooks may still change the
-  # changeset after every change has run, so the decision is a `before_action`
-  # of its own, appended last, made against the in-memory changeset. A value
-  # equal to what the record holds is not a change there — Ash drops it before
-  # the write.
+  # Two limits on the atomic path. A global change another extension adds after
+  # AshQuick's can write an atomic the lock never sees. And the condition
+  # repeats every written expression, so a fragment with a side effect such as
+  # `nextval(...)` runs more than once.
   #
-  # Atomic (`atomic/3`): Ash refuses any `before_action` hook on this path, and
-  # the lock is a global change appended after the resource's own, so by the
-  # time it runs every change that can write has written into
-  # `changeset.attributes` or `changeset.atomics`. What it cannot know is
-  # whether those values differ from the row: Ash writes every accepted input
-  # here, unchanged ones included, as atomics. So "meaningful" becomes an
-  # expression the data layer evaluates against the row being written — the
-  # same comparison Ash makes to decide whether an `update_default` such as
-  # `updated_at` moves. When it holds, the write is filtered on the loaded
-  # version and bumps it; when it does not, the row is written as it stands and
-  # the version is left alone.
+  # The atomic path returns `:not_atomic` for a meaningful write whose changeset
+  # has `Ash.Changeset.OriginalDataNotAvailable`. That covers a bulk write by
+  # query and an `:atomic_batches` bulk write, which cannot be told apart. The
+  # stream strategy then locks per record, as Ash's own `OptimisticLock` does.
   #
-  # Two limits of that path. The lock sees only what ran before it: a global
-  # change another extension's transformer appends after AshQuick's can write
-  # an atomic the lock never compared, where the in-memory path, deciding in
-  # the last `before_action`, would have seen its result. And the condition
-  # repeats every written expression, once in the counter's value and once in
-  # the filter, so a fragment with a side effect such as `nextval(...)` is
-  # evaluated more than once, and the statement grows with each field written.
+  # A record nobody loaded (a hand-built `%Post{id: id}`) has the counter's
+  # default, not a version anybody saw. Its write is bumped without the check.
+  # It is recognised by Ecto's `:built` state together with the default counter.
+  # A built record with its own version, `%Post{id: id, version: 3}`, is checked
+  # like a loaded one. One given the default version looks the same as one nobody
+  # filled in, so it goes unchecked.
   #
-  # The atomic path declines (`:not_atomic`) a meaningful write whose changeset
-  # carries `Ash.Changeset.OriginalDataNotAvailable`. That is a bulk write by
-  # query, where nobody holds a copy, but it is also an `:atomic_batches` bulk
-  # write over records somebody *did* load: Ash builds one changeset for every
-  # batch and gives it none of their versions, and nothing on it says which of
-  # the two it is. Declining keeps the per-record lock of the stream strategy
-  # for both, which is what Ash's own `OptimisticLock` does.
-  #
-  # A record nobody loaded — a hand-built `%Post{id: id}`, or an identifier
-  # given to `Ash.update_many/4`, which Ash turns into one — carries the
-  # counter's default rather than a version anybody saw. There is no copy to be
-  # stale, so its write is bumped without the check, on both paths. Ecto's
-  # metadata is what tells it apart (`:built` until a data layer returns it),
-  # together with the counter still holding its default: a built record given
-  # a version of its own, `%Post{id: id, version: 3}`, is a copy held somewhere
-  # else, and is checked like a loaded one. One given `version: 1` cannot be
-  # told from one nobody filled in, so it goes unchecked.
-  #
-  # The locked attribute arrives in `opts` — the transformer resolved it from the
-  # resource's declaration, so nothing here has to look it up per changeset.
+  # The locked attribute name comes in `opts`.
   use Ash.Resource.Change
 
   require Ash.Expr
@@ -105,11 +73,8 @@ defmodule AshQuick.Versioning.Lock do
     end
   end
 
-  # A destroy is always meaningful. Its changeset carries no attribute changes,
-  # so the emptiness test below would pass it through unlocked — and a destroy
-  # against a copy somebody else has since updated is exactly the lost write
-  # versioning exists to refuse. The bump is harmless on a hard destroy and
-  # right on a soft one, which is an update underneath.
+  # A destroy is always meaningful. Its changeset has no attribute changes, but
+  # destroying a stale copy must be refused.
   defp apply_lock_if_meaningful(%{action_type: :destroy} = changeset, attribute) do
     apply_lock(changeset, attribute)
   end
@@ -148,12 +113,9 @@ defmodule AshQuick.Versioning.Lock do
 
   defp loaded_version(data, attribute), do: Map.get(data, attribute)
 
-  # The counter moves only when something meaningful does: the row's own value
-  # is kept otherwise. The check is a filter rather than an `error(...)` in the
-  # value, so a stale row is one the write does not match — which a single
-  # update reports as `Ash.Error.Changes.StaleRecord`, and `Ash.update_many/4`
-  # as a `StaleRecord` for that row alone, where an error raised inside its
-  # `MERGE` would fail every row in the statement.
+  # The counter only moves for a meaningful write. The check is a filter, so a
+  # stale row gives `Ash.Error.Changes.StaleRecord` for that row alone. An error
+  # raised inside the statement would fail every row of a bulk update.
   defp atomic_lock(changeset, attribute, current, true) do
     changeset
     |> Ash.Changeset.atomic_update(
@@ -192,8 +154,7 @@ defmodule AshQuick.Versioning.Lock do
     )
   end
 
-  # See `AshQuick.Bookkeeping.Meaningful.condition/2`; a destroy is always
-  # meaningful.
+  # See `AshQuick.Bookkeeping.Meaningful.condition/2`.
   defp changed_condition(%{action_type: :destroy}, _attribute), do: true
 
   defp changed_condition(changeset, attribute), do: Meaningful.condition(changeset, [attribute])

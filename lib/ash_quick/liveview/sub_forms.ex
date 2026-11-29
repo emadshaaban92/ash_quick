@@ -1,25 +1,19 @@
 defmodule AshQuick.LiveView.SubForms do
   @moduledoc false
-  # AshPhoenix decides which sub-forms a post holds: a posted row is matched
-  # to a sub-form the form holds, by its primary key when it posts the whole
-  # of it and by its place otherwise; one that matches none is a new row, and
-  # a sub-form no row matches is gone. `validate/3` is AshPhoenix's validate
-  # with three gaps of that matching closed.
+  # AshPhoenix matches a posted row to a sub-form by its primary key when the
+  # row posts all of it, and by position otherwise. `validate/3` is AshPhoenix's
+  # validate with three gaps in that matching closed:
   #
-  #   * A row is never matched to a sub-form of another type. AshPhoenix
-  #     posts each row's type (`_form_type`) and does not read it back, so a
-  #     row added on the page (`create`) would take the stored row
-  #     (`update`) at its place: after a stored row was removed, one added
-  #     and the view reconnected, the added row would save over the removed
-  #     one.
-  #   * A stored row posting part of its key is matched by that part
+  #   * A row is never matched to a sub-form of another type (`_form_type`).
+  #     Otherwise a row added on the page (`create`) could take a stored row
+  #     (`update`) at its position and save over it.
+  #   * A stored row that posts part of its key is matched by that part
   #     (`same_row?/5`).
-  #   * Every sub-form is named for where it ends up. AshPhoenix renames a
-  #     row it matches at another place, but not the sub-forms under it, so
-  #     their inputs would be drawn under the row's old name.
+  #   * Every sub-form is named for where it ends up. AshPhoenix renames a row
+  #     it moves but not the sub-forms under it.
   #
-  # A single sub-form posted as text (`""`), which no page posts, is left
-  # out: AshPhoenix raises on it.
+  # A single sub-form posted as text (`""`) is left out, because AshPhoenix
+  # raises on it.
 
   @doc false
   def validate(form, params, opts \\ []) do
@@ -72,12 +66,11 @@ defmodule AshQuick.LiveView.SubForms do
   defp same_type?(sub_form, params),
     do: Map.get(params, "_form_type", to_string(sub_form.type)) == to_string(sub_form.type)
 
-  # AshPhoenix's own rule, by the whole key or else by place, with one more
-  # case between the two. A stored row whose key holds a field its sub-form
-  # does not post, as the parent's id is when it is private, posts part of
-  # its key. By place it would take another stored row once one above it was
-  # removed and the view reconnected. So it is matched by the key fields it
-  # does post, when they single out one of the stored rows.
+  # AshPhoenix's rule (whole key, else position) with one more case. A stored
+  # row can post only part of its key, for example when the parent's id is
+  # private. By position it could take another stored row after one above it was
+  # removed. So it is matched by the key fields it posts, when they match
+  # exactly one stored row.
   defp same_row?(sub_form, params, parent, key, index) do
     keys = Ash.Resource.Info.primary_key(sub_form.resource)
 
@@ -96,8 +89,7 @@ defmodule AshQuick.LiveView.SubForms do
     end
   end
 
-  # The one stored row holding the key fields a row posts, when there is
-  # just one.
+  # The stored row with the posted key fields, when there is exactly one.
   defp by_part(parent, key, params, posted) do
     case Enum.filter(stored(parent, key), &same_key?(&1, params, posted)) do
       [row] -> {:ok, row}

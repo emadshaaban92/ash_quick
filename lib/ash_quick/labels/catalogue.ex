@@ -1,20 +1,15 @@
 defmodule AshQuick.Labels.Catalogue do
   @moduledoc false
-  # Which `ash_quick` messages a backend's locale translates, as
-  # `{msgctxt, msgid}` pairs (`msgctxt` is `nil` for the context-free entry).
+  # Which `ash_quick` messages a backend's locale translates, as `{msgctxt,
+  # msgid}` pairs (`msgctxt` is `nil` for an entry without context).
   #
-  # A label is looked up with its resource's context first and without one
-  # after, and Gettext offers no way to ask for a message without calling the
-  # backend's `handle_missing_translation/5` when it is not there. Asking for
-  # the contexted entry of every label would report nearly every label missing
-  # to a host that logs those. This answers which entry to ask for, so a label
-  # costs one lookup and the hook hears only of a label that is translated
-  # neither way.
+  # Gettext cannot be asked whether a message exists without calling
+  # `handle_missing_translation/5` when it does not. This lets a label be looked
+  # up once, without reporting the other variant as missing.
   #
-  # Read from the same `ash_quick.po` the backend compiled, once per backend
-  # version and locale: the module's md5 changes when a catalogue edit
-  # recompiles it. An entry with an empty `msgstr` is not translated: Gettext
-  # compiles it as missing. `:unknown` when the file cannot be found or read.
+  # Read from the backend's `ash_quick.po`, once per backend version and locale.
+  # An entry with an empty `msgstr` is not translated. `:unknown` when the file
+  # cannot be read.
 
   @doc """
   The translated `{msgctxt, msgid}` pairs of `locale` in `backend`'s
@@ -64,8 +59,8 @@ defmodule AshQuick.Labels.Catalogue do
 
   defp translated_key(_plural), do: []
 
-  # Where the backend's `priv` is: inside its application, as a release
-  # ships it, or relative to the project, as Gettext reads it at compile time.
+  # The backend's `priv`: inside its application in a release, or relative to
+  # the project at compile time.
   defp po_file(backend, locale) do
     priv = backend.__gettext__(:priv)
 

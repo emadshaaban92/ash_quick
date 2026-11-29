@@ -1,27 +1,20 @@
 defmodule AshQuick.Versioning.Declaration do
   @moduledoc false
-  # What a resource declared under `ash_quick do versioning do ... end end`,
-  # read the same way from a compiled resource and from the in-flight DSL state
-  # — `Spark.Dsl.Extension.get_opt/4` takes either.
+  # Reads what a resource declared under `ash_quick do versioning do ... end
+  # end`. Works on a compiled resource and on DSL state.
   #
-  # Every reader has to carry the default itself: Spark hands back nothing for a
-  # section the resource never entered, and versioning's defaults are what a
-  # resource that says nothing gets. Holding them here rather than at each call
-  # site is what keeps the DSL schema, the transformer, the verifier and
-  # `AshQuick.Info` from drifting apart — the schema reads them from here too.
+  # Spark returns nothing for a section the resource never entered, so the
+  # defaults live here. The DSL schema reads them from here too.
 
   @path [:ash_quick, :versioning]
   @enabled? true
   @attribute :version
 
-  # What makes the column a lock counter, rather than a column that happens to
-  # share the name. The transformer builds the attribute from this and the
-  # verifier checks a resource's own against it, so neither can drift into
-  # rejecting what the other adds.
+  # The shape of the lock counter. The transformer builds the attribute from
+  # this and the verifier checks a resource's own against it.
   #
-  # `writable?: false` because only the lock may move it: `accept :*` would
-  # otherwise take a submitted `version` and write it in place of `current + 1`.
-  # The lock writes it with `force_change_attribute/3`, which ignores the flag.
+  # `writable?: false`, so `accept :*` cannot take a submitted `version`. The
+  # lock writes it with `force_change_attribute/3`.
   @counter [
     type: :integer,
     default: 1,

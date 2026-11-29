@@ -23,8 +23,8 @@ defmodule AshQuick.LiveView.ExportUtils do
     end
   end
 
-  # One count ahead of the stream, so a table too large to export is refused
-  # before a row of it is read rather than after a file of it is written.
+  # Counts first, so a table too large to export is refused before any row is
+  # read.
   defp over_ceiling(query) do
     case AshQuick.Config.export_max_rows() do
       :infinity -> nil
@@ -53,8 +53,8 @@ defmodule AshQuick.LiveView.ExportUtils do
 
   # sobelow_skip ["Traversal.FileModule"]
   defp write_export(query, actor, %Options{} = options, :xlsx, timezone) do
-    # An xlsx string cell is an inline string, which no spreadsheet evaluates,
-    # so its text is written as it is.
+    # An xlsx string cell is never evaluated as a formula, so text is written as
+    # it is.
     {header, body} = generate_stream_data(query, options, %{timezone: timezone, text: & &1})
 
     resource_name = Ash.Resource.Info.plural_name(options.resource)
@@ -112,15 +112,11 @@ defmodule AshQuick.LiveView.ExportUtils do
   end
 
   defp generate_stream_data(query, options, ctx) do
-    # Keyset where the action offers it, offset where it pages by offset alone:
-    # a list reads offset pages, so an action it lists is one it can export.
-    # Never a full read, which would hold the whole table in memory. Offset
-    # batches can repeat or skip a row that another writer moves meanwhile;
-    # keyset batches cannot.
+    # Keyset paging when the action has it, else offset. Never a full read,
+    # which would hold the whole table in memory. Offset batches can repeat or
+    # skip a row that changes meanwhile.
     #
-    # Batches of up to 250 rows, held to the action's `max_page_size`, not
-    # its `default_limit`: a batch is a read, and a count too on a countable
-    # action, so batches of a page's 20 rows read a large table many times.
+    # Batches of up to 250 rows, limited by the action's `max_page_size`.
     rows =
       Ash.stream!(query, timeout: :infinity, allow_stream_with: :offset, batch_size: 250)
 
@@ -154,7 +150,7 @@ defmodule AshQuick.LiveView.ExportUtils do
     ctx.text.(value)
   end
 
-  # One line, so a cell stays one row high however big the map is.
+  # One line, so the cell stays one row high.
   defp field_export_value(value, _path, ctx) when is_non_struct_map(value) do
     value |> AshQuick.LiveView.StoredMap.json() |> ctx.text.()
   end
@@ -179,8 +175,7 @@ defmodule AshQuick.LiveView.ExportUtils do
     AshQuick.Config.format_money(value)
   end
 
-  # Guarded once, as the cell it becomes: a spreadsheet reads a formula off a
-  # cell's first character, so an entry further in needs no `'` of its own.
+  # The formula guard is applied once to the whole cell, not to each item.
   defp field_export_value(value, path, ctx) when is_list(value) do
     value
     |> Enum.map_join(", ", &field_export_value(&1, path, %{ctx | text: fn text -> text end}))
@@ -191,8 +186,8 @@ defmodule AshQuick.LiveView.ExportUtils do
     field_export_value(value, path, ctx)
   end
 
-  # A `sensitive?` field is redacted in a file the way it is on the page. A
-  # plain map has gone to JSON above, so a struct is all that reaches here.
+  # A `sensitive?` field is masked in the file as on the page. Plain maps were
+  # handled above, so only structs reach here.
   defp field_export_value(%resource{} = value, field_name, ctx) when is_atom(field_name) do
     case {AshQuick.Info.sensitive?(resource, field_name), Map.get(value, field_name)} do
       {true, nil} ->
@@ -222,9 +217,8 @@ defmodule AshQuick.LiveView.ExportUtils do
     end
   end
 
-  # A list of stored maps is written as the JSON list it is, `[{"a":1}]`,
-  # rather than as its items joined: the one list whose cell can be valid
-  # JSON. Any other list reads as the page reads it.
+  # A list of stored maps is written as a JSON list, `[{"a":1}]`. Any other list
+  # is written as the page shows it.
   defp list_export_value(resource, field_name, value, ctx) do
     if AshQuick.LiveView.StoredMap.field?(Ash.Resource.Info.field(resource, field_name)),
       do: value |> AshQuick.LiveView.StoredMap.json() |> ctx.text.(),

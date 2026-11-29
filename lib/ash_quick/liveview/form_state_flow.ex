@@ -1,12 +1,9 @@
 defmodule AshQuick.LiveView.FormStateFlow do
   @moduledoc false
-  # Where a QuickView form's `AshQuick.FormState` is built, put through the
-  # QuickView's `adjust_form/2` and held as `:ash_quick_form_state`, for the
-  # page to draw the form from.
+  # Builds a QuickView form's `AshQuick.FormState`, runs the QuickView's
+  # `adjust_form/2` on it and stores it as `:ash_quick_form_state`.
   #
-  # It is never carried from one event to the next: each one builds it again
-  # from the form it ends with. What the page posts is AshPhoenix's to read,
-  # and Ash's to refuse.
+  # It is rebuilt on every event from the form the event ends with.
   import Phoenix.Component, only: [assign: 3]
 
   alias Ash.Resource.Relationships.BelongsTo
@@ -15,28 +12,26 @@ defmodule AshQuick.LiveView.FormStateFlow do
 
   @assign :ash_quick_form_state
 
-  # The state of the form the socket holds now, under `stage`.
+  # Stores the state of the socket's form, under `stage`.
   def store(%{assigns: %{form: %AshPhoenix.Form{} = form}} = socket, stage) do
     assign(socket, @assign, state(form, stage, socket))
   end
 
   def store(socket, _stage), do: assign(socket, @assign, nil)
 
-  # The state of `form` as it stands, put through the hook.
+  # The state of `form`, after the hook.
   def build(form, stage, socket), do: state(form, stage, socket)
 
-  # `form` and `params` with what the page left out of the post for every
-  # field that `drawn`, the state the page was drawn from, hides or
-  # disables. The page draws no input for such a field, so the post names
-  # none of it, and that must keep what is stored:
+  # Adjusts `form` and `params` for every field that `drawn` (the state the page
+  # was drawn from) hides or disables. The page draws no input for such a field,
+  # so the post does not name it, and the stored value must be kept:
   #
-  #   * A sub-form field is taken out of what AshPhoenix counts as touched.
-  #     AshPhoenix reads a touched sub-form missing from a post as emptied,
-  #     so an update would save `[]` over the record's rows. Untouched, it is
-  #     left out of the save, which keeps the record's value.
-  #   * A stored embed row is saved whole, from what its row posts: a field
-  #     it leaves out is saved blank. So each held field of such a row posts
-  #     the row's stored value, unless the post names it.
+  #   * A sub-form field is removed from what AshPhoenix counts as touched.
+  #     A touched sub-form missing from a post is read as emptied, so an update
+  #     would save `[]` over the record's rows.
+  #   * A stored embed row is saved whole from what it posts. So each held
+  #     field of such a row posts the row's stored value, unless the post
+  #     names it.
   def hold_back(form, params, %FormState{} = drawn) do
     root = drawn.form.name
 
@@ -90,10 +85,9 @@ defmodule AshQuick.LiveView.FormStateFlow do
     end
   end
 
-  # The value a stored embed row has for `field`, as its params post it: an
-  # attribute's own, a sub-form field's rows. Nothing for an argument, which
-  # a stored row has no value of, or for an embed the row holds none of:
-  # `%{}` would be an empty one.
+  # The value a stored embed row has for `field`, as params. Nothing for an
+  # argument, or for an embed the row does not have: `%{}` would be an empty
+  # one.
   defp embed_param(record, %{source: %Ash.Resource.Attribute{} = attribute}) do
     value = Map.get(record, attribute.name)
 
@@ -126,7 +120,8 @@ defmodule AshQuick.LiveView.FormStateFlow do
 
   defp untouch_param(params, _keys), do: params
 
-  # `form[lines][0][parts]` under the root `form` is `["lines", "0", "parts"]`.
+  # `form[lines][0][parts]` under the root `form` gives `["lines", "0",
+  # "parts"]`.
   defp param_path(root, name) do
     name
     |> String.replace_prefix(root, "")
@@ -145,11 +140,9 @@ defmodule AshQuick.LiveView.FormStateFlow do
 
   defp update_path(value, _path, _fun), do: value
 
-  # Whether the form takes `field`'s uploads: not when the state the socket
-  # holds hides or disables it, or a field above its sub-form. An upload is
-  # held by the server, not posted, so a file picked before the field was
-  # hidden is left unconsumed rather than stored for a field the page no
-  # longer shows.
+  # Whether the form accepts `field`'s uploads. Not when the state hides or
+  # disables the field or a field above its sub-form. A file picked before the
+  # field was hidden is then left unconsumed.
   def takes_upload?(socket, form, field) do
     with %FormState{} = state <- socket.assigns[@assign],
          %FormState{} = held <- FormState.find(state, form.name),

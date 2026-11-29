@@ -18,36 +18,26 @@ defmodule AshQuick.LiveView.Components.ActionModal do
   slot :title, doc: "a heading drawn above the content, which names the dialog"
   slot :inner_block, required: true
 
-  # Every AshQuick modal is this one: an action's form, a bulk action, the
-  # list's filter and its export. The action's form and the filter close by a
-  # patch back to the page underneath, which reloads it: whatever the action
-  # changed is on it when the modal goes. A bulk action and the export close
-  # by an event instead, since a patch would drop the selection a bulk action
-  # was opened over, and the export has nothing to reload.
+  # Every AshQuick modal: an action's form, a bulk action, the list's filter and
+  # its export. The action's form and the filter close with a patch back to the
+  # page underneath, which reloads it. A bulk action and the export close with
+  # an event, because a patch would drop the selection.
   #
   # A real modal dialog: the hook opens it with `showModal()`, so the browser
-  # keeps the keyboard and a screen reader inside it and the page underneath
-  # inert, and gives the focus back to what opened it once it goes. It is
-  # drawn open (`modal-open`) as well, so it shows before the hook runs.
+  # keeps focus inside it and returns focus to the opener when it closes. It is
+  # also drawn open (`modal-open`), so it shows before the hook runs.
   #
-  # Only ✕ and Cancel close it. Escape would also reach it from inside a
-  # dropdown that closes on Escape, and a tap outside is easy to make by
-  # accident on a phone: both would throw away what was typed. So the hook
-  # refuses the browser's Escape (and a phone's back gesture), and reopens the
-  # dialog should a browser close it anyway: it is the server's to close.
+  # Only ✕ and Cancel close it. Escape and a tap outside would throw away what
+  # was typed, so the hook blocks Escape (and a phone's back gesture) and
+  # reopens the dialog if the browser closes it anyway.
   #
-  # A flash raised while it is open (a refused run, a save that failed with
-  # no field to show it at, a file not stored) is drawn in the box too, as
-  # an alert: the host's flash sits outside the dialog, under its backdrop,
-  # inert, where it is neither readable nor read out. Its ✕ clears the flash,
-  # the host's copy with it.
+  # A flash raised while it is open is drawn inside the box as an alert, because
+  # the host's flash sits outside the dialog and cannot be read. Its ✕ clears
+  # the flash.
   #
-  # Nor does it close while a form in it submits: that patch would race the
-  # one a successful run makes, and reads as abandoning a run that goes on.
-  # LiveView disables only what is in the form, so the ✕ is swapped for a
-  # disabled twin while any form here loads, a custom template's included.
-  # Hidden, the live one is out of reach of the keyboard too, which
-  # pointer-events alone would leave it within.
+  # It does not close while a form in it submits: the close patch would race the
+  # one a successful run makes. LiveView only disables what is inside the form,
+  # so the ✕ is swapped for a disabled copy while any form here loads.
   def action_modal(assigns) do
     ~H"""
     <dialog
@@ -192,11 +182,9 @@ defmodule AshQuick.LiveView.Components.ActionModal do
   def close_js(path) when is_binary(path), do: Phoenix.LiveView.JS.patch(path)
   def close_js(%Phoenix.LiveView.JS{} = js), do: js
 
-  # Untitled, the box has no padding (the action's form brings its own), so
-  # the ✕ sits in the corner. Titled, the box keeps daisyUI's 24px padding,
-  # and the ✕ is centred on the title's line with its edge on the content's.
-  # Logical sides (`end-`, `pe-`), so in a right-to-left locale the ✕ ends
-  # the title's line on the left, as a flex header would put it.
+  # Without a title the box has no padding, so the ✕ sits in the corner. With a
+  # title the ✕ is centred on the title's line. Logical sides (`end-`) put it on
+  # the left in a right-to-left locale.
   defp close_class([]), do: "btn btn-sm btn-circle btn-ghost absolute end-3 top-3 z-10"
   defp close_class(_title), do: "btn btn-sm btn-circle btn-ghost absolute end-6 top-5.5 z-10"
 end

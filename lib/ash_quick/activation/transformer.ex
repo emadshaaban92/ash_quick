@@ -7,8 +7,8 @@ defmodule AshQuick.Activation.Transformer do
   alias Ash.Resource.Info
   alias Spark.Dsl.Transformer
 
-  # The attribute and the two actions have to exist before anything reading the
-  # resource's fields or actions runs over them.
+  # The attribute and the two actions must exist before other transformers read
+  # the resource.
   @impl true
   def after?(_), do: false
 
@@ -38,10 +38,10 @@ defmodule AshQuick.Activation.Transformer do
     Transformer.get_option(dsl_state, [:ash_quick, :activation], option, default)
   end
 
-  # NOT NULL, because nothing in AshQuick means a third state: the dropdowns
-  # would hide a `nil` row as inactive while the row actions offered it both
-  # `:activate` and `:deactivate`. A resource defining its own attribute is
-  # skipped, so its own `allow_nil?` stands.
+  # `allow_nil?: false`, because AshQuick has no meaning for a `nil` state: the
+  # dropdowns would hide a `nil` row as inactive, while the row actions would
+  # offer it both `:activate` and `:deactivate`. A resource that defines its own
+  # attribute keeps it as written.
   defp add_attribute_if_not_exists(dsl_state, name) do
     if Info.attribute(dsl_state, name) do
       dsl_state
@@ -60,8 +60,7 @@ defmodule AshQuick.Activation.Transformer do
     end
   end
 
-  # Absent only. A resource writing its own `:deactivate` — one carrying extra
-  # changes or its own publications — keeps the one it wrote.
+  # A resource that writes its own action keeps it.
   defp add_action_if_not_exists(dsl_state, name, attribute, value) do
     if Info.action(dsl_state, name) do
       dsl_state

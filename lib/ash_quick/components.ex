@@ -191,8 +191,6 @@ defmodule AshQuick.Components do
     """
   end
 
-  # Published on the placeholder itself, so a host that draws over it takes off
-  # exactly what this put on.
   defp processing_placeholder_class, do: "bg-base-200 text-base-content/50 text-xs"
 
   @doc """
@@ -846,8 +844,8 @@ defmodule AshQuick.Components do
     assigns =
       assign_new(assigns, :checked, fn -> Phoenix.HTML.Form.normalize_value("checkbox", value) end)
 
-    # The form's submit lock refuses the click and Space. The pointer-events
-    # variant holds the mouse off for a host that has not imported the hook.
+    # The form's submit lock blocks the click and Space. The pointer-events
+    # class covers a host that has not imported the hook.
     ~H"""
     <div class="sm:col-span-2">
       <label class="flex items-center gap-4 text-sm leading-6 cursor-pointer phx-submit-loading:pointer-events-none">
@@ -994,13 +992,13 @@ defmodule AshQuick.Components do
   def zoned_datetime_input(%{field: %Phoenix.HTML.FormField{} = field} = assigns) do
     params = field.form.params || %{}
     name = to_string(field.field)
-    # The zone picked, else the reader's. One the picker never offers, which
-    # only a forged post or a host's slip holds, is not one to show a time in.
+    # The picked zone, else the reader's. A zone the picker does not offer is
+    # not used.
     zone =
       Enum.find([params[name <> "__zone"], assigns.timezone], &AshQuick.Timezones.allowed?/1) ||
         AshQuick.Config.timezone()
 
-    # The held instant, which is what posts, as the wall time in the zone.
+    # The stored instant as wall time in the zone.
     local = AshQuick.LiveView.LocalDatetime.to_local(field.value, zone)
 
     assigns =
@@ -1167,14 +1165,12 @@ defmodule AshQuick.Components do
       config :ash_quick,
         error_translator: {MyAppWeb.CoreComponents, :translate_error}
   """
-  # Shared with the flash path, so a message reads the same next to an input and
-  # in a flash, and a var with no `String.Chars` (the `%Regex{}` every `validate
-  # match/2` error carries) crashes neither.
+  # Shared with the flash path. It also handles a value with no `String.Chars`,
+  # such as the `%Regex{}` in a `validate match/2` error.
   def translate_error({msg, opts}), do: AshQuick.LiveView.ActionErrors.translate(msg, opts)
 
-  # An input's errors are drawn under it, in a box its `aria-describedby`
-  # names beside its help (`FieldHelp.describe_attrs/3`), so a screen reader
-  # reads them with the input rather than only where they sit in the page.
+  # The id of the box an input's errors are drawn in. The input's
+  # `aria-describedby` names it (`FieldHelp.describe_attrs/3`).
   defp errors_id(nil), do: nil
   defp errors_id(id), do: "#{id}-errors"
 end

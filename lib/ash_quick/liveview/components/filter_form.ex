@@ -167,12 +167,9 @@ defmodule AshQuick.LiveView.Components.FilterForm do
     """
   end
 
-  # One row: its field, operator and value, and the error under it when its
-  # value was refused. `field` is the offered `FilterField` it names, or `nil`.
-  # Its value is drawn by the field it reaches, and labelled by the resource
-  # holding it, which a field through a relationship is not the list's. A row
-  # on a map names a key path inside it too, typed with dots, `price.to`, or
-  # left blank to look at every value.
+  # One row: its field, operator and value, and the error under it. `field` is
+  # the offered `FilterField`, or `nil`. A map row also has a key path, typed
+  # with dots (`price.to`) or left blank to search every value.
   defp filter_row(assigns) do
     ~H"""
     <%!-- The field and operator take fixed widths from `sm` up, so the
@@ -242,15 +239,14 @@ defmodule AshQuick.LiveView.Components.FilterForm do
     """
   end
 
-  # Whether the field is picked from a fixed set decides the input, and no
-  # guard can ask that, so it is asked once here.
+  # Whether the field has a fixed set of values cannot be asked in a guard, so
+  # it is asked once here.
   defp filter_value(%{field: field} = assigns) when not is_map_key(assigns, :choice) do
     assigns |> assign(:choice, EnumOptions.kind(field)) |> filter_value()
   end
 
-  # Is Empty and Is Not Empty compare with nothing, and so do a map row's Key
-  # Exists and Key Missing. The space keeps the row's
-  # ✕ where the other rows have theirs.
+  # Operators without a value. The space keeps the row's ✕ in line with the
+  # other rows.
   defp filter_value(%{filter: %{operator: operator}} = assigns)
        when operator in ~w(is_nil is_not_nil has_key missing_key) do
     ~H"""
@@ -258,10 +254,8 @@ defmodule AshQuick.LiveView.Components.FilterForm do
     """
   end
 
-  # A record row picks related records, as tags: searched on the server
-  # through the destination's lookup action, as a relationship dropdown is,
-  # and drawn as one draws them, with each record's hint. The records held
-  # are named by `resolve`, read once for the ids a link carried.
+  # A record row picks related records as tags. They are searched through the
+  # destination's lookup action, like a relationship picker.
   defp filter_value(
          %{filter: %{operator: "in"}, filter_field: %FilterField{record?: true} = offered} =
            assigns
@@ -277,10 +271,7 @@ defmodule AshQuick.LiveView.Components.FilterForm do
     |> values_picker()
   end
 
-  # Any Of picks several values from a fixed set, and so does Has Any Of from
-  # the set a list's items are picked from: as tags, searched by label.
-  # Values sharing a label each name their value too, so their tags read
-  # apart.
+  # Any Of and Has Any Of on a fixed set pick values as tags, searched by label.
   defp filter_value(%{filter: %{operator: operator}, choice: choice} = assigns)
        when (operator == "in" and choice == :single) or
               (operator == "has_any" and choice == :array) do
@@ -298,9 +289,8 @@ defmodule AshQuick.LiveView.Components.FilterForm do
     |> values_picker()
   end
 
-  # Any Of or Has Any Of on a field without a fixed set, which only a link
-  # carries: its values typed in, one after another, split again at each
-  # comma.
+  # Any Of or Has Any Of on a field without a fixed set (only from a link):
+  # values typed in, separated by commas.
   defp filter_value(%{filter: %{operator: operator}} = assigns)
        when operator in ~w(in has_any) do
     ~H"""
@@ -316,7 +306,7 @@ defmodule AshQuick.LiveView.Components.FilterForm do
     """
   end
 
-  # On Day names a whole day of a timestamp, in the zone the list shows it in.
+  # On Day names a whole day in the list's time zone.
   defp filter_value(%{filter: %{operator: "on"}} = assigns), do: date_input(assigns)
 
   defp filter_value(%{field: %{type: t}} = assigns)
@@ -352,8 +342,7 @@ defmodule AshQuick.LiveView.Components.FilterForm do
     """
   end
 
-  # A value picked from a fixed set: an `Ash.Type.Enum`, or an atom with
-  # `one_of`. A plain atom is typed in, below.
+  # A value picked from a fixed set. A plain atom is typed in, below.
   defp filter_value(%{choice: :single} = assigns) do
     assigns =
       assign(assigns, :options, [{"", nil} | EnumOptions.options(assigns.field, assigns.resource)])
@@ -370,13 +359,12 @@ defmodule AshQuick.LiveView.Components.FilterForm do
     """
   end
 
-  # Any other field, and a row naming one this form does not offer: a URL
-  # written for an actor who could see it, or by hand. A link can hand it a
-  # list, which reads as Any Of's typed values do.
+  # Any other field, and a row on a field this form does not offer. A link can
+  # give it a list, shown like Any Of's typed values.
   #
-  # A number is typed as text, so that a value in Arabic-Indic digits or
-  # with a decimal comma reaches `hold/4` to be read, but asks a phone for
-  # its number keyboard where the value cannot be negative.
+  # A number is typed as text, so Arabic digits and a decimal comma reach
+  # `hold/4`. A phone shows its number keyboard when the value cannot be
+  # negative.
   defp filter_value(assigns) do
     assigns = assign(assigns, :inputmode, number_inputmode(assigns.field))
 
@@ -394,19 +382,17 @@ defmodule AshQuick.LiveView.Components.FilterForm do
     """
   end
 
-  # The box is the height of the row's selects while its tags fit one line,
-  # so the row's inputs stay level, and grows a line at a time as they wrap.
+  # The box has the height of the row's selects while its tags fit one line, and
+  # grows as they wrap.
   @picker_classes %{
     box: "input w-full h-auto min-h-(--size) flex items-center gap-1 py-0.5 cursor-text",
     tag: "badge badge-primary badge-sm h-auto min-h-5 py-0 max-w-full whitespace-normal gap-1"
   }
 
-  # The picker an Any Of or Has Any Of row picks its values with, as tags.
-  # Its picks post as `value-<uuid>[values][]`, and once the last is removed
-  # only `value-<uuid>[values_empty_selection]`. Its id names the field too,
-  # so a row moved to another field gets a fresh picker, with that field's
-  # values. A field draws it under one operator only, so the operator is
-  # left out of the id.
+  # The tags picker of an Any Of or Has Any Of row. It posts
+  # `value-<uuid>[values][]`, or only `value-<uuid>[values_empty_selection]`
+  # once the last value is removed. Its id includes the field, so a row moved to
+  # another field gets a fresh picker.
   defp values_picker(assigns) do
     %{filter: filter} = assigns
 
@@ -442,9 +428,8 @@ defmodule AshQuick.LiveView.Components.FilterForm do
 
   defp value_option({label, value}), do: %{value: value, label: label}
 
-  # A phone's number keyboard has no minus key on iOS, so it is asked for
-  # only on a field whose constraints hold it at zero or above; any other
-  # number keeps the full keyboard, on which a negative value can be typed.
+  # iOS's number keyboard has no minus key, so it is only asked for when the
+  # field's constraints keep it at zero or above.
   @doc false
   def number_inputmode(%{type: type} = field) when type in @number_types do
     if non_negative?(Map.get(field, :constraints) || []),
@@ -453,9 +438,8 @@ defmodule AshQuick.LiveView.Components.FilterForm do
 
   def number_inputmode(_field), do: nil
 
-  # A number is typed left to right on a right-to-left page too, as a form's
-  # number input is (`AshQuick.LiveView.FormInputs`): a minus typed first
-  # would otherwise show after the digits. It still lines up on the right.
+  # A number is typed left to right on a right-to-left page too, as in
+  # `AshQuick.LiveView.FormInputs`.
   defp number_dir(%{type: type}) when type in @number_types, do: [dir: "ltr"]
   defp number_dir(_field), do: []
 
@@ -483,9 +467,8 @@ defmodule AshQuick.LiveView.Components.FilterForm do
     """
   end
 
-  # A value as a text input shows it: as a chip writes one, a list's values
-  # joined by commas, and a timestamp in the zone the list shows it in.
-  # `Phoenix.HTML` would read a list as iodata, which raises for most.
+  # A value as a text input shows it: a list joined by commas, a timestamp in
+  # the list's zone. `Phoenix.HTML` would read a list as iodata.
   defp typed_list(nil, _field, _timezone), do: nil
 
   defp typed_list(values, field, timezone) when is_list(values),
@@ -502,25 +485,21 @@ defmodule AshQuick.LiveView.Components.FilterForm do
   defp invalid_attrs(filter, _error),
     do: ["aria-invalid": "true", "aria-describedby": "value-error-#{filter.uuid}"]
 
-  # The picker a row picks its values with, by the row and its field. A
-  # field through a relationship names its path with a dot, which a CSS
-  # selector would read as a class, so the id joins it with dashes instead.
+  # The picker's id, from the row and its field. A dot in a field path would
+  # read as a class in a CSS selector, so it becomes dashes.
   defp picker_id(%CustomFilter{uuid: uuid, field_name: name}),
     do: "filter-values-#{uuid}-#{String.replace(to_string(name), ".", "--")}"
 
-  # The values a row holds, as its tags: a link can hold one bare value, a
-  # blank or an empty list, or the same value twice.
+  # The values a row holds, as tags. A link can hold one bare value, blanks or
+  # duplicates.
   defp held_values(value),
     do: value |> List.wrap() |> Enum.reject(&(&1 in [nil, "", []])) |> Enum.uniq()
 
-  # The values `field` offers as `{label, value}` options, and the label of
-  # each, by value, for those offered and those `held` beside them. A value is
-  # the string a row holds and the URL carries, whatever its type: an atom
-  # picked is held as the string it posts as. One held outside the set, which
-  # only a link carries, is labelled too, so its tag can be seen and removed.
+  # The values `field` offers as `{label, value}` options, and a label for each
+  # offered and `held` value. A value is the string the row and the URL hold. A
+  # held value outside the set is labelled too, so its tag can be removed.
   #
-  # Values sharing a label each name their value too, so that their tags,
-  # and their options in the list, read apart.
+  # Values with the same label also show their value.
   defp value_choices(field, resource, held) do
     options =
       field
@@ -542,7 +521,7 @@ defmodule AshQuick.LiveView.Components.FilterForm do
     {options, labels}
   end
 
-  # Labels shared within `pairs`, or with one already `taken`, name the value.
+  # A label used twice in `pairs`, or already in `taken`, gets its value added.
   defp distinct_labels(pairs, taken) do
     counts = Enum.frequencies_by(pairs, &elem(&1, 0))
 
@@ -563,7 +542,7 @@ defmodule AshQuick.LiveView.Components.FilterForm do
     socket =
       socket
       |> assign(assigns)
-      # The zone the list shows timestamps in, which a timestamp is typed in.
+      # The time zone a timestamp is typed in.
       |> assign(:timezone, AshQuick.Scope.timezone(assigns[:scope] || socket.assigns[:scope]))
       |> assign_new(:value_errors, fn -> %{} end)
       |> assign_new(:too_large?, fn -> false end)
@@ -592,11 +571,10 @@ defmodule AshQuick.LiveView.Components.FilterForm do
 
   defp maybe_assign_new_filter(socket), do: socket
 
-  # A link can write a record row's id as no read returns it, a UUID in
-  # capitals. The picker tells its options apart by value, so the record
-  # offered by a search would not be the one the row holds, and picking it
-  # would hold it twice. Each id is held as its key's type casts it; one
-  # that does not cast is kept as written.
+  # A link can write a record id in another form, such as a UUID in capitals.
+  # The picker compares options by value, so the record a search offers would
+  # not match the one the row holds, and picking it would hold it twice. So each
+  # id is cast by its key's type. One that does not cast is kept as written.
   defp canonical_record_ids(%{assigns: %{custom_filter: %CustomFilter{} = filter}} = socket) do
     fields = socket.assigns.fields
 
@@ -634,8 +612,8 @@ defmodule AshQuick.LiveView.Components.FilterForm do
 
   @impl true
   def handle_event("add_filter", %{"uuid" => uuid, "nested" => nested}, socket) do
-    # No field to start a row on: the buttons are not rendered then, so this is
-    # a stale page or a forged event.
+    # No field to start a row on. The buttons are not drawn then, so the event
+    # is stale or sent by hand.
     case first_leaf(socket.assigns.fields) do
       nil ->
         {:noreply, socket}
@@ -647,7 +625,7 @@ defmodule AshQuick.LiveView.Components.FilterForm do
   end
 
   def handle_event("remove_filter", %{"uuid" => uuid}, socket) do
-    # A group goes with its rows, and so do their errors.
+    # A group is removed with its rows and their errors.
     removed =
       case CustomFilter.find(socket.assigns.custom_filter, uuid) do
         nil -> [uuid]
@@ -670,12 +648,10 @@ defmodule AshQuick.LiveView.Components.FilterForm do
       ) do
     operator = params["operator-" <> uuid]
 
-    # A row's value follows it to an operator that takes the same kind of
-    # value: one value in or out of Any Of's list, and none to Is Empty.
+    # A row keeps its value when the new operator takes the same kind of value.
     custom_filter =
       case CustomFilter.find(socket.assigns.custom_filter, uuid) do
-        # A row is a node without children, `children: []` included, as a
-        # link can write one.
+        # A row is a node without children, `children: []` included.
         %CustomFilter{children: children, operator: from, value: value}
         when children in [nil, []] ->
           socket.assigns.custom_filter
@@ -700,8 +676,7 @@ defmodule AshQuick.LiveView.Components.FilterForm do
       ) do
     field_name = params["field_name-" <> uuid]
 
-    # A field this form does not offer is ignored: a stale page, or an event
-    # naming a field the actor may not see.
+    # A field this form does not offer is ignored.
     case field_for(socket.assigns.fields, field_name) do
       nil ->
         {:noreply, socket}
@@ -730,8 +705,8 @@ defmodule AshQuick.LiveView.Components.FilterForm do
     {:noreply, put_value(socket, uuid, params["value-" <> uuid])}
   end
 
-  # A map row's key path, typed with dots. Only a row holding one has the
-  # input, so any other is a stale page, and is ignored.
+  # A map row's key path, typed with dots. Any other row has no such input, so
+  # the event is ignored.
   def handle_event(
         "update_filter",
         %{"_target" => ["path-" <> uuid]} = params,
@@ -751,9 +726,8 @@ defmodule AshQuick.LiveView.Components.FilterForm do
     end
   end
 
-  # A row's picker posts its picks as `value-<uuid>[values][]`, and once the
-  # last is removed only its `[values_empty_selection]` marker, which leaves
-  # the row holding none.
+  # A row's picker posts `value-<uuid>[values][]`, or only its
+  # `[values_empty_selection]` marker once the last value is removed.
   def handle_event(
         "update_filter",
         %{"_target" => ["value-" <> uuid, _input]} = params,
@@ -768,15 +742,11 @@ defmodule AshQuick.LiveView.Components.FilterForm do
     {:noreply, put_value(socket, uuid, picked)}
   end
 
-  # Nothing is applied while a row holds a value its field cannot take: the
-  # read would refuse the whole tree, and the visitor could not tell which row
-  # it was. Each such row says so under itself instead.
+  # Nothing is applied while a row has a value its field cannot cast. The error
+  # is shown under that row.
   #
-  # Rows left without a value filter by nothing, and are left out of what
-  # is applied, so the URL carries none of them; with no row left, Apply
-  # applies no filter at all. Nor is a filter past the bounds a list reads
-  # one in applied, which the list would refuse: the form says so above its
-  # buttons instead.
+  # Rows without a value are left out of the applied filter. A filter over the
+  # size limits is not applied either, and the form says so.
   def handle_event("apply_filter", _, socket) do
     %{custom_filter: custom_filter, fields: fields} = socket.assigns
     errors = value_errors(custom_filter, fields, socket.assigns.timezone)
@@ -810,25 +780,19 @@ defmodule AshQuick.LiveView.Components.FilterForm do
     socket |> assign(:custom_filter, custom_filter) |> forget_error(uuid)
   end
 
-  # An error answers the value it was found on, so it goes once the row is
-  # edited, rather than standing under a value it no longer describes.
+  # An error is removed once its row is edited.
   defp forget_error(socket, uuid), do: forget_errors(socket, [uuid])
 
   defp forget_errors(socket, uuids),
     do: assign(socket, :value_errors, Map.drop(socket.assigns.value_errors, uuids))
 
-  # Each row whose value its field's type will not cast, by uuid, with the
-  # message to show under it. Asked with `Ash.Type.coerce/3`, which is what
-  # Ash casts a filter's values with, so the form refuses only what the read
-  # would: `cast_input/3` differs for some types, an atom among them, which it
-  # accepts only when the VM already knows it.
+  # Each row whose value its field's type cannot cast, by uuid, with its
+  # message. Checked with `Ash.Type.coerce/3`, which Ash uses for filter values.
   #
-  # A row with no value is left out of the filter, so it is not checked. Nor
-  # is one on a field the form does not offer, which only a link carries: the
-  # read decides that one, and drops the filter with a flash if it fails.
+  # A row without a value is not checked. Nor is a row on a field the form does
+  # not offer.
   #
-  # A map row asking whether a key is there without naming one is refused
-  # too: it would ask nothing.
+  # A map row that asks for a key without naming one is refused too.
   defp value_errors(filter, fields, timezone) do
     for %CustomFilter{uuid: uuid, field_name: name, operator: operator, value: value} = row <-
           CustomFilter.applied_leaves(filter),
@@ -846,11 +810,9 @@ defmodule AshQuick.LiveView.Components.FilterForm do
     end
   end
 
-  # Worded the way a form words a field's error, and translated through the
-  # same `:error_translator`. One a type passes on from another library's
-  # exception, as AshMoney does ex_money's, is in that library's words, which
-  # no catalogue translates and which can quote the value back, as `The
-  # currency "cheap" is unknown`: it reads as the value being invalid.
+  # Worded and translated like a form field's error. A message passed on from
+  # another library (AshMoney passes ex_money's) cannot be translated and can
+  # quote the value, so it becomes a plain "is invalid".
   defp error_message(error) do
     {message, vars} =
       case error do
@@ -873,9 +835,8 @@ defmodule AshQuick.LiveView.Components.FilterForm do
   # The offered field a row names, or `nil` for one the form does not offer.
   defp field_for(fields, name), do: Enum.find(fields, &(&1.name == name))
 
-  # A timestamp is typed in the zone the list shows it in, and held as the UTC
-  # instant that means. See `AshQuick.LiveView.LocalDatetime`. On Day holds
-  # its date as typed, and reads it in that zone when the filter is built.
+  # A timestamp is typed in the list's zone and held as a UTC instant. See
+  # `AshQuick.LiveView.LocalDatetime`. On Day holds its date as typed.
   defp held_value(socket, uuid, value) do
     case CustomFilter.find(socket.assigns.custom_filter, uuid) do
       %CustomFilter{field_name: name, operator: operator} ->
@@ -889,9 +850,8 @@ defmodule AshQuick.LiveView.Components.FilterForm do
     end
   end
 
-  # Any Of's and Has Any Of's picker sends a list, `[]` once its last
-  # value is removed; their text input, on a field without a fixed set, one
-  # string, split at each comma, the Arabic `،` among them.
+  # The tags picker sends a list (`[]` when empty). The text input sends one
+  # string, split at each comma, the Arabic `،` included.
   defp hold(:list, field, value, timezone) when is_binary(value) do
     value
     |> String.split([",", "،"])
@@ -909,9 +869,8 @@ defmodule AshQuick.LiveView.Components.FilterForm do
        when type in @number_types and is_binary(value),
        do: typed_number(value, type)
 
-  # A `Money` amount, with or without its currency, is a number typed the
-  # same way: `USD ١٠` reads as `USD 10`, and a bare `١٠٫٥` or `10,5` as
-  # `10.5`.
+  # A `Money` amount, with or without a currency, is normalized like a number:
+  # `USD ١٠` becomes `USD 10`, and `١٠٫٥` or `10,5` becomes `10.5`.
   defp hold(:scalar, field, value, _timezone) when is_binary(value) do
     if CustomFilter.money?(field),
       do: typed_number(value, Ash.Type.Decimal),
@@ -920,12 +879,9 @@ defmodule AshQuick.LiveView.Components.FilterForm do
 
   defp hold(_shape, _field, value, _timezone), do: value
 
-  # A number as typed on a phone or keyboard set to Arabic or Persian, with
-  # its digits and separators read as ASCII (`Digits.normalize/1`). A
-  # decimal comma is read as a point too, `1,5` as `1.5`, on a field that
-  # takes a fraction, where it is the only separator and is not followed by
-  # exactly three digits: `1,000` could be a thousand, and is left as typed,
-  # for the field to refuse rather than to read as one.
+  # Normalizes a typed number (`Digits.normalize/1`). On a fraction field a
+  # decimal comma becomes a point, when it is the only separator and is not
+  # followed by exactly three digits: `1,000` is left as typed.
   @doc false
   def typed_number(value, type) do
     value = value |> String.trim() |> Digits.normalize()
@@ -935,16 +891,15 @@ defmodule AshQuick.LiveView.Components.FilterForm do
       else: value
   end
 
-  # Asked only when what it depends on changed, rather than on every render,
-  # event or re-render of the modal: a field policy is a check against the
-  # actor, and the answer does not change while the form is open.
+  # Computed only when its inputs change, because a field policy check runs
+  # against the actor.
   defp assign_fields(socket) do
     if Enum.any?([:resource, :filterable, :action, :scope], &changed?(socket, &1)) do
       %{resource: resource, filterable: filterable, action: action, scope: scope} =
         socket.assigns
 
-      # Without the list's read, the field policies are asked against the
-      # resource's primary read, so a caller that names none still hides them.
+      # Without the list's read action, field policies are checked against the
+      # primary read.
       action = action || Ash.Resource.Info.primary_action(resource, :read)
       fields = CustomFilter.offered_fields(resource, filterable, action, scope)
 
@@ -956,10 +911,9 @@ defmodule AshQuick.LiveView.Components.FilterForm do
     end
   end
 
-  # The fields Is Empty and Is Not Empty are offered on: ones that can be
-  # empty, and that the actor sees on every row. Ash reads a field as `nil`
-  # where a field policy hides it, so Is Empty would keep a row whose value
-  # the actor may not see as one that has none.
+  # The fields that offer Is Empty and Is Not Empty: ones that can be empty and
+  # that the actor sees on every row. Ash reads a hidden field as `nil`, so Is
+  # Empty would match rows whose value is only hidden.
   defp emptiable(fields, action, scope) do
     fields
     |> Enum.filter(&emptiable?/1)
@@ -967,12 +921,8 @@ defmodule AshQuick.LiveView.Components.FilterForm do
     |> MapSet.new(& &1.name)
   end
 
-  # A row can name a field this form does not offer: the list drops a link's
-  # before the form sees it, so only a page opened before the actor's scope
-  # changed, or a caller that drops nothing, hands it one. The select holds
-  # it as a disabled option, so it shows the field the row filters on instead
-  # of the first one offered, which a browser would show and could not then
-  # be picked.
+  # A row can name a field this form does not offer. The select shows it as a
+  # disabled option, so the row's field is shown and not the first offered one.
   defp field_options(fields, field_name, labels, resource) do
     options = Enum.map(fields, &{field_label(&1.name, labels, resource), &1.name})
 
@@ -1004,19 +954,16 @@ defmodule AshQuick.LiveView.Components.FilterForm do
 
   def field_label(name, labels, resource), do: field_label(to_string(name), labels, resource)
 
-  # A new row starts on the first field offered: no one field is one every
-  # resource has, or one every actor may see.
+  # A new row starts on the first offered field.
   defp first_leaf([%FilterField{name: name} = first | _]),
     do: %{field_name: name, operator: first_operator(first), path: start_path(first)}
 
   defp first_leaf([]), do: nil
 
-  # The key path a row on `field` starts with: none named, on a map, and no
-  # path at all on any other field.
+  # The key path a new row starts with: `[]` on a map, `nil` on any other field.
   defp start_path(field), do: if(CustomFilter.map_field?(field), do: [])
 
-  # Is Empty is never first: a row starts comparing its field with a value,
-  # and a record row picking records.
+  # Is Empty is never the first operator.
   defp first_operator(%FilterField{} = field), do: field |> filter_operators() |> List.first()
 
   @doc """
@@ -1063,9 +1010,8 @@ defmodule AshQuick.LiveView.Components.FilterForm do
   @comparisons ~w(gt gte lt lte)
   @emptiness ~w(is_nil is_not_nil)
 
-  # The operators a row on `field` offers, each with its label. A row's own
-  # operator is offered too when its field does not, as Any Of a link names
-  # on a field without a fixed set, so the select shows what the row does.
+  # The operators a row on `field` offers, with labels. The row's own operator
+  # is added when the field does not offer it, so the select shows it.
   defp operator_options(field, operator, emptiable) do
     operators = field_operators(field, emptiable)
 
@@ -1077,8 +1023,8 @@ defmodule AshQuick.LiveView.Components.FilterForm do
     Enum.map(operators, &{operator_label(&1), &1})
   end
 
-  # A field is also asked whether it is empty when it can be, and the actor
-  # sees it on every row.
+  # Is Empty is offered when the field can be empty and the actor sees it on
+  # every row.
   defp field_operators(nil, _emptiable), do: []
 
   defp field_operators(%FilterField{name: name, field: field} = offered, emptiable) do
@@ -1094,14 +1040,13 @@ defmodule AshQuick.LiveView.Components.FilterForm do
   defp filter_operators(%FilterField{record?: true}), do: ["in"]
   defp filter_operators(%FilterField{field: field}), do: base_operators(field)
 
-  # A map is asked whether a key is there rather than whether it is empty.
+  # A map is asked whether a key exists, not whether it is empty.
   defp emptiness(field) do
     if MapFilter.map_type?(field.type), do: MapFilter.key_operators(), else: @emptiness
   end
 
-  # A field with a fixed set of values compares by value, whatever its type,
-  # or against several, and a list of such values by whether it holds any of
-  # several; anything else by what its type allows.
+  # A field with a fixed set compares by equality or Any Of. A list of such
+  # values uses Has Any Of. Anything else depends on its type.
   defp base_operators(field) do
     case EnumOptions.kind(field) do
       :single -> @equality ++ ["in"]
@@ -1111,10 +1056,8 @@ defmodule AshQuick.LiveView.Components.FilterForm do
   end
 
   @doc false
-  # Every operator a row on `field` can offer, Is Empty included whatever the
-  # actor sees: the ones `CustomFilter.readable?/1` has to read, which a test
-  # holds the two to, so an operator the form gains is not dropped from the
-  # URL it writes.
+  # Every operator a row on `field` can offer. A test checks that
+  # `CustomFilter.readable?/1` reads all of them.
   def offered_operators(field) do
     case base_operators(field) do
       [] -> []
@@ -1122,12 +1065,11 @@ defmodule AshQuick.LiveView.Components.FilterForm do
     end
   end
 
-  # A field reached through a belongs_to that may be unset is empty on a row
-  # that has no related record, whether or not the related field can be. A
-  # map can lack any key, whether or not the column can be `nil`.
+  # A field through a belongs_to that may be unset can be empty. A map can lack
+  # any key.
   #
-  # A record row is empty on a row holding no related record: always possible
-  # through a to-many hop, and through a belongs_to that may be unset.
+  # A record row can be empty through a to-many hop, or through a belongs_to
+  # that may be unset.
   defp emptiable?(%FilterField{record?: true, hops: hops}),
     do: Enum.any?(hops, &(&1.type != :belongs_to or &1.allow_nil?))
 
@@ -1136,10 +1078,8 @@ defmodule AshQuick.LiveView.Components.FilterForm do
   defp emptiable?(%FilterField{field: field}),
     do: MapFilter.map_type?(field.type) or nullable?(field)
 
-  # A count, or whether any row exists, is never `nil`, nor is an aggregate
-  # with a `default`. Another aggregate is when it finds nothing, and names no
-  # `allow_nil?` to say otherwise. A list can hold nothing, which reads as
-  # empty, even where it is never `nil`.
+  # A count, an `exists` and an aggregate with a `default` are never `nil`. Any
+  # other aggregate can be. A list can be empty even when it is never `nil`.
   defp nullable?(%Ash.Resource.Aggregate{kind: kind}) when kind in [:count, :exists], do: false
   defp nullable?(%Ash.Resource.Aggregate{default: default}) when not is_nil(default), do: false
   defp nullable?(%{type: {:array, _type}}), do: true
@@ -1160,8 +1100,7 @@ defmodule AshQuick.LiveView.Components.FilterForm do
 
   defp type_operators(%{type: Ash.Type.Float}), do: @comparisons
 
-  # A `Money` by its amount, against one in the same currency, and a map by
-  # what it holds at a key path.
+  # A `Money` compares by amount. A map compares what it holds at a key path.
   defp type_operators(field) do
     cond do
       CustomFilter.money?(field) -> @equality ++ @comparisons

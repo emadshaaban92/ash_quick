@@ -1,9 +1,8 @@
 defmodule AshQuick.LiveView.Picker do
   @moduledoc false
   # A searchable picker: one value (`mode: :single`) or several shown as tags
-  # (`mode: :tags`), in one daisyUI input box. Internal for now, its API free
-  # to change, and kept out of `AshQuick.Components`, which a host's QuickView
-  # imports whole.
+  # (`mode: :tags`), in one daisyUI input box. Internal for now, and kept out of
+  # `AshQuick.Components`, which a host's QuickView imports whole.
   #
   #     <.live_component
   #       module={AshQuick.LiveView.Picker}
@@ -14,61 +13,55 @@ defmodule AshQuick.LiveView.Picker do
   #       resolve={&resolve_brands(&1, @scope)}
   #     />
   #
-  # ## Who owns what
+  # ## Server and hook
   #
-  # The server owns everything a form reads: the options, the selection and
-  # the hidden inputs. The colocated `.Picker` hook owns what has to feel
-  # instant: whether the list is open, which option is active, the keys and
-  # the typing debounce. The hook writes only through `this.js()`, whose
-  # changes outlive LiveView's patches.
+  # The server owns what a form reads: the options, the selection and the hidden
+  # inputs. The colocated `.Picker` hook owns what must be instant: whether the
+  # list is open, the active option, the keys and the typing debounce. The hook
+  # only writes through `this.js()`, so its changes survive LiveView's patches.
   #
   # ## Callbacks
   #
-  #   * `search` takes the typed text, or `nil` for none, and returns options,
-  #     or `{options, :more}` when there are more than it returned. It runs in
-  #     `start_async/3`, so a slow one never holds the page, and a result older
-  #     than the latest search is dropped.
-  #   * `resolve` takes the values the field holds that the picker has no
-  #     option for, and returns options for those it can. It runs when the
-  #     field's value changes from outside the picker: on mount, on a
-  #     reconnect's form recovery, on a parent that sets the value. A value it
-  #     cannot resolve is kept, never dropped, drawn as "Unavailable" with the
-  #     value under it (or as a new value, in `create` mode).
+  #   * `search` takes the typed text, or `nil`, and returns options, or
+  #     `{options, :more}` when there are more. It runs in `start_async/3`, and
+  #     a result older than the latest search is dropped.
+  #   * `resolve` takes the field's values the picker has no option for and
+  #     returns options for those it can. It runs when the value changes from
+  #     outside the picker: on mount, on form recovery, or when a parent sets
+  #     it. A value it cannot resolve is kept and drawn as "Unavailable" (or as
+  #     a new value in `create` mode).
   #
   # An option is a map with `:value` and `:label`, and an optional `:hint`.
-  # Any other keys are kept, for the `option` and `tag` slots. Options are told
-  # apart by value, compared as text, so two sharing a label never unpick each
-  # other.
+  # Other keys are kept for the `option` and `tag` slots. Options are compared
+  # by value, as text.
   #
   # ## What it posts
   #
-  # The names and marker LiveSelect posts, so `AshQuick.LiveView.FormParams`
-  # and `AshQuick.LiveView.FieldErrors` read the picker and a host widget built
-  # on LiveSelect alike:
+  # The same names and marker LiveSelect posts, so
+  # `AshQuick.LiveView.FormParams` and `AshQuick.LiveView.FieldErrors` read both
+  # alike:
   #
   #   * single: `<name>=<value>`, or `<name>=""` once cleared;
   #   * tags: `<name>[]=<value>` for each pick, or only
   #     `<form>[<field>_empty_selection]` once the last is removed.
   #
-  # A pick, removal or clear dispatches `input` from the first hidden input
-  # once the patch redrawing them lands (`data-changes`), so the form's
+  # A pick, removal or clear dispatches `input` from the first hidden input once
+  # the patch that redraws them lands (`data-changes`), so the form's
   # `phx-change` runs with the field as its `_target`. The text box has no
-  # `name`, so typing posts nothing and makes no atom.
+  # `name`, so typing posts nothing.
   #
   # ## Other assigns
   #
-  #   * `search_key`: what `search` depends on beyond the typed text, such
-  #     as a filter. The callbacks are new closures on every redraw, so they
-  #     cannot say so themselves. When it changes, a picker that has searched
-  #     searches again for the text it last searched, so an open list never
-  #     shows options from before. Its selection is kept as it is.
+  #   * `search_key`: what `search` depends on besides the typed text, such as
+  #     a filter. When it changes, a picker that has searched searches again.
+  #     Its selection is kept.
   #   * `clearable` (single): draws a ✕ that empties the field.
   #   * `placeholder`, and `label_id` (for `aria-labelledby`) or `aria_label`.
-  #   * `describedby`: ids for `aria-describedby`, help before errors; `nil`s
-  #     are dropped. `invalid` sets `aria-invalid` and the box's error colour.
+  #   * `describedby`: ids for `aria-describedby`, help before errors. `nil`s
+  #     are dropped. `invalid` sets `aria-invalid` and the error colour.
   #   * `create`: offers typed text that matches no option as an "Add" row,
-  #     and draws what it adds as a tag marked "new". `create_match: :any_case`
-  #     ignores case when matching (for a `ci_string` key).
+  #     and draws it as a tag marked "new". `create_match: :any_case` ignores
+  #     case when matching (for a `ci_string` key).
   #   * `size`: `:md` or `:sm`.
   #   * `class`: overrides for the parts `box`, `input`, `tag`, `popup`,
   #     `option` and `active`.
@@ -78,9 +71,7 @@ defmodule AshQuick.LiveView.Picker do
 
   @default_classes %{
     box: "input w-full h-auto min-h-(--size) flex items-center gap-1 py-1 cursor-text",
-    # A host's base styles for text inputs (`@tailwindcss/forms` gives each
-    # a border, padding, a white background and a focus ring) are undone:
-    # this box is the text part of the daisyUI box around it.
+    # Undoes a host's base styles for text inputs (`@tailwindcss/forms`).
     input:
       "min-w-0 appearance-none border-0 bg-transparent p-0 shadow-none outline-none " <>
         "text-[length:inherit] leading-[inherit] focus:shadow-none focus:ring-0",
@@ -139,9 +130,7 @@ defmodule AshQuick.LiveView.Picker do
      |> search_again(searched_for)}
   end
 
-  # A search key that changed under a list already searched: the options it
-  # holds may be ones the new key leaves out. A search the hook waits on is
-  # answered by this one, under its `seq`.
+  # The search key changed after a search, so the options may be out of date.
   defp search_again(%{assigns: %{search_key: key}} = socket, key), do: socket
   defp search_again(%{assigns: %{searched?: false, searching?: false}} = socket, _key), do: socket
 
@@ -150,17 +139,14 @@ defmodule AshQuick.LiveView.Picker do
     start_search(socket, socket.assigns.query, seq)
   end
 
-  # The field's value is the selection whenever it changes: the picker's own
-  # picks come back through the form as the value it just posted, and anything
-  # else (a mount, a recovered form, a parent's reset) is taken as it is. A
-  # redraw carrying the value the picker last saw keeps its own selection.
+  # The field's value is the selection whenever it changes. The picker's own
+  # picks come back through the form, and any other change (a mount, a recovered
+  # form, a parent's reset) is taken as it is.
   #
-  # So does any redraw while a change of its own waits to be posted
-  # (`holding`): one that left before the hook's post, such as another
-  # input's change or a live update, carries the field's old value, and
-  # adopting it would undo the pick. The hold ends when the form brings the
-  # picker's values back, or when the hook says it posted its latest change
-  # (`posted`), which then takes whatever the field holds by then.
+  # While a change of its own is waiting to be posted (`holding`), a redraw can
+  # carry the field's old value, and taking it would undo the pick. The hold
+  # ends when the form brings the picker's values back, or when the hook says it
+  # posted its latest change (`posted`).
   defp adopt_value(socket) do
     values = values_of(socket.assigns.field.value, socket.assigns.mode)
 
@@ -211,16 +197,14 @@ defmodule AshQuick.LiveView.Picker do
   defp normalize(options),
     do: Enum.map(options, &Map.update!(&1, :value, fn v -> to_string(v) end))
 
-  # A pick, removal or clear replies whether the selection changed and, if
-  # it did, the count of changes (`data-changes`) the patch drawing it will
-  # carry: the reply lands before the patch, so the hook waits for that
-  # count before it posts the form. A search carries the hook's own `seq`,
-  # drawn back as `data-shown` with its results, so the hook knows which
-  # search the list is from.
+  # A pick, removal or clear replies whether the selection changed and with the
+  # change count (`data-changes`). The reply arrives before the patch, so the
+  # hook waits for that count before it posts the form. A search carries the
+  # hook's `seq`, drawn back as `data-shown`, so the hook knows which search the
+  # list is from.
   #
-  # A search overtaken by a newer one is cancelled, not only its result
-  # dropped: each holds whatever its lookup holds (a pool connection) until
-  # it ends, and one starts at every pause in typing.
+  # A search replaced by a newer one is cancelled, because it would hold a pool
+  # connection until it ends.
   @impl true
   def handle_event("search", params, socket) do
     query =
@@ -233,10 +217,8 @@ defmodule AshQuick.LiveView.Picker do
     {:noreply, start_search(socket, query, seq)}
   end
 
-  # The hook has posted the form for a change (`changes`, its count). If it
-  # is the latest, the hold ends and the field's value is taken as it now
-  # stands. A post for an earlier change carries a selection a newer pick has
-  # since grown, so the hold stays until that pick is posted too.
+  # The hook posted the form for change number `changes`. If it is the latest,
+  # the hold ends. Otherwise it stays until the newer pick is posted too.
   def handle_event("posted", %{"changes" => changes}, %{assigns: %{changes: changes}} = socket),
     do: {:noreply, socket |> assign(holding: false) |> adopt_value()}
 
@@ -305,8 +287,8 @@ defmodule AshQuick.LiveView.Picker do
      assign(socket,
        options: options,
        more?: more?,
-       # What it can label without asking `resolve`: what it holds and what it
-       # offers now, not every result it ever drew.
+       # What it can label without asking `resolve`: its selection and the
+       # current options.
        known: remember(%{}, socket.assigns.selection ++ options),
        searching?: false,
        searched?: true,
@@ -315,16 +297,14 @@ defmodule AshQuick.LiveView.Picker do
      )}
   end
 
-  # Defensive: LiveView already drops the result of a task a newer
-  # `start_async/3` replaced, so a stale result never arrives here.
+  # LiveView already drops the result of a replaced task, so this is only a
+  # safeguard.
   def handle_async(:search, {:ok, _stale}, socket), do: {:noreply, socket}
 
   # The search a newer one cancelled.
   def handle_async(:search, {:exit, {:shutdown, :cancel}}, socket), do: {:noreply, socket}
 
-  # A search that failed answers with nothing, so the hook stops waiting for
-  # it. Only the latest search's outcome arrives here, so `asked` is its
-  # `seq`.
+  # A failed search returns nothing, so the hook stops waiting.
   def handle_async(:search, {:exit, _reason}, socket) do
     {:noreply,
      assign(socket,
@@ -347,8 +327,8 @@ defmodule AshQuick.LiveView.Picker do
 
   defp drop(selection, value), do: Enum.reject(selection, &(&1.value == value))
 
-  # The values drawn now are the ones the form will post, so they are what
-  # the picker has seen: the form's redraw with them keeps this selection.
+  # The values drawn are the ones the form will post, so the form's redraw keeps
+  # this selection.
   defp select(socket, selection) do
     assign(socket,
       selection: selection,
@@ -801,15 +781,13 @@ defmodule AshQuick.LiveView.Picker do
     """
   end
 
-  # Held, a single picker's text box keeps a blank placeholder, so the
-  # selection under it can tell typed text (`:placeholder-shown` no longer
-  # matching) from none.
+  # With a value held, a single picker's text box has a blank placeholder, so
+  # CSS can tell typed text from none (`:placeholder-shown`).
   defp placeholder(:single, [_held], _placeholder), do: " "
   defp placeholder(_mode, [], placeholder), do: placeholder
   defp placeholder(_mode, _held, _placeholder), do: nil
 
-  # A tag's ✕ is named for its label, and its hint when it has one, so two
-  # sharing a label are named apart.
+  # A tag's ✕ is named by its label, and its hint when it has one.
   defp remove_name(%{label: label, hint: hint}) when hint not in [nil, ""],
     do: gettext("Remove %{label} (%{hint})", label: label, hint: hint)
 
@@ -824,8 +802,8 @@ defmodule AshQuick.LiveView.Picker do
     end
   end
 
-  # The typed text, as the row that adds it, when it is new: it matches no
-  # option offered and nothing already picked.
+  # The typed text for the Add row, when it matches no option and nothing
+  # picked.
   defp add_text(%{create: create, query: query} = assigns)
        when create not in [false, nil] and is_binary(query) do
     taken = Enum.flat_map(assigns.options ++ assigns.selection, &[&1.value, &1.label])
@@ -843,8 +821,7 @@ defmodule AshQuick.LiveView.Picker do
   defp status(%{searching?: true}), do: gettext("Searching…")
   defp status(%{searched?: false}), do: ""
 
-  # With nothing found, an Add row is still an option to land on, so it is
-  # announced rather than "no results".
+  # With no matches, an Add row is still announced.
   defp status(%{options: []} = assigns) do
     case add_text(assigns) do
       nil -> gettext("No matches")
