@@ -2,22 +2,26 @@
 
 ## Translating
 
-`:gettext` names your Gettext backend, and AshQuick translates everything else
-it draws there, in the `ash_quick` domain and in that backend's locale: its own
-buttons, flashes and empty states, and the labels it draws. A label is English
-wherever it comes from: a field or action name humanized, a `label:` option, a
-`new_action_label`, a saved filter's label, a custom bulk item's title, a nav
-entry or group, a page title, an enum's or a `one_of` atom's value. Many are
-fixed when a QuickView compiles, so AshQuick translates each where it draws it,
-on the process that renders, where the reader's locale is set. Set the locale
-however you set it for your own pages, process-wide or on your backend.
-Without `:gettext`, AshQuick draws English.
+Set `:gettext` to your Gettext backend. AshQuick then translates everything
+it draws through that backend, in the `ash_quick` domain and in the
+backend's current locale. That covers its own buttons, flashes and empty
+states, and every label. Without `:gettext`, AshQuick draws English.
 
-An export runs in a task of its own, which inherits no locale, so it is
-written in the scope's (`AshQuick.Scope.locale/1`): the field
-`use AshQuick.Scope, locale: :locale` names, or `config :ash_quick, locale:`
-(`"en"`) when the scope names no field or it holds `nil`. Set the page's
-locale from the scope, in the scope stage, and the two read alike:
+A label always starts as English text, such as a humanized field name or
+a `label:` option. AshQuick translates each label when it draws it, in the
+process that renders the page. Set the locale there the same way you do for
+your own pages.
+
+### Exports
+
+An export runs in its own task, and a task does not inherit the locale. So
+an export uses the scope's locale, `AshQuick.Scope.locale/1`. That is the
+field named in `use AshQuick.Scope, locale: :locale`. When the scope names
+no field, or the field is `nil`, it is `config :ash_quick, locale:`
+(`"en"` by default).
+
+Set the page's locale from the scope too, in your scope step, so pages and
+exports agree:
 
 ```elixir
 locale = AshQuick.Scope.locale(scope)
@@ -26,22 +30,26 @@ Gettext.put_locale(MyAppWeb.Gettext, locale)
 
 ## The label catalogue
 
-Labels are not `gettext` call sites, so `mix gettext.extract` cannot find them.
-`mix ash_quick.gen.gettext` writes `priv/gettext/ash_quick.pot` with AshQuick's
-own messages and every label your nav and QuickViews draw, read off them along
-with the resources they reach:
+Labels are not `gettext` calls in your code, so `mix gettext.extract`
+cannot find them. `mix ash_quick.gen.gettext` writes
+`priv/gettext/ash_quick.pot` for you. It holds AshQuick's own messages and
+every label your nav and QuickViews draw, including labels from the
+resources they use:
 
 ```bash
 mix ash_quick.gen.gettext --locale ar
 mix gettext.merge priv/gettext
 ```
 
-`--locale ar` copies the Arabic translation AshQuick ships, as a starting point;
-copied once, it is yours to edit. Run the task again when you add a field, an
-action or a nav entry, and `mix ash_quick.gen.gettext --check` in CI fails
-until you do. A label the task cannot read, such as the title of a bulk item a
-function builds, is marked where you write it, and `mix gettext.extract` adds
-it to the same template, which the task keeps:
+- `--locale ar` copies the Arabic translation that comes with AshQuick, as
+  a starting point. After that the file is yours to edit.
+- Run the task again when you add a field, an action or a nav entry.
+- In CI, `mix ash_quick.gen.gettext --check` fails when the template is out
+  of date.
+
+The task cannot read some labels, such as the title of a bulk item that a
+function builds. Mark those in your code. `mix gettext.extract` adds them
+to the same template, and the task keeps them:
 
 ```elixir
 %{title: dgettext_noop("ash_quick", "Discount 10%"), func: JS.push("discount")}
@@ -49,47 +57,59 @@ it to the same template, which the task keeps:
 
 ## Rewording a label
 
-A humanized name is only a default: `vat_number` reads "Vat Number", and a
-locale code `ar` reads "Ar". Reword one where it is drawn, or in the catalogue:
+A humanized name is only a default. `vat_number` becomes "Vat Number", and
+a locale code `ar` becomes "Ar". There are four ways to reword a label.
 
-* a `label` in the resource's `ash_quick` block, for a field, relationship,
-  action, action argument or value, on every page that names it: list
-  columns, details rows, form inputs, filters, row and bulk actions, error
-  messages, and custom templates labelling it through `AshQuick.Labels`
-  (`name/2`, `field/2`, `value/3`, given the resource). The task writes the
-  declared label as the msgid, beside the humanized name, so a translator
-  works from the English your readers see:
+**In the resource**, with a `label` in its `ash_quick` block. This works
+for a field, a relationship, an action, an action argument or a value:
 
-  ```elixir
-  ash_quick do
-    labels do
-      label :vat_number, "VAT number"
-      label :issue_bill_of_sale, "Issue Bill of Sale"
-      label :status, :paid_off, "Paid off in full"
-    end
+```elixir
+ash_quick do
+  labels do
+    label :vat_number, "VAT number"
+    label :issue_bill_of_sale, "Issue Bill of Sale"
+    label :status, :paid_off, "Paid off in full"
   end
-  ```
+end
+```
 
-  A name or value the resource does not have does not compile;
-* a `label:` on the QuickView's field, `{:vat_number, label: "VAT number"}`,
-  for that page, over the resource's;
-* a `label:` on an `Ash.Type.Enum`'s value (`ar: [label: "العربية"]`), for
-  that value everywhere it shows, unless the resource labels it;
-* a translation, for every page that draws the label, English included: give
-  `"Vat Number"` a `msgstr` of `"VAT number"` in
-  `priv/gettext/en/LC_MESSAGES/ash_quick.po`
-  (`mix gettext.merge priv/gettext --locale en` creates it).
+The label is used on every page that names the thing: list columns,
+details rows, form inputs, filters, row and bulk actions, and error
+messages. Custom templates get it through `AshQuick.Labels`. The gettext
+task writes your label as the msgid, so translators work from the English
+your users see. A name or value the resource does not have is a compile
+error.
+
+**In the QuickView**, with a `label:` on the field:
+`{:vat_number, label: "VAT number"}`. This is for that page only, and it
+wins over the resource's label.
+
+**On an `Ash.Type.Enum` value**, with a `label:`
+(`ar: [label: "العربية"]`). This is used everywhere the value is shown,
+unless the resource labels it.
+
+**In a translation**, English included. Give `"Vat Number"` a `msgstr` of
+`"VAT number"` in `priv/gettext/en/LC_MESSAGES/ash_quick.po`
+(`mix gettext.merge priv/gettext --locale en` creates that file). This
+applies to every page that draws the label.
 
 ## Labels in context
 
-One English label has one translation, wherever it is drawn, which is wrong
-for a language whose words agree with the noun they describe: in Arabic a
-cancelled loan is ملغى and a cancelled approval ملغاة. So a label of a
-resource is looked up under that resource's context first, its short name for
-a field, action or argument (`msgctxt "loan"`) and that and the field's name
-for a value (`msgctxt "loan.status"`), and its context-free translation after.
-Translate the context-free entry as usual, and add a contexted one only where
-your language needs it:
+By default one English label has one translation, wherever it is shown.
+That is wrong for a language where a word changes with the noun it
+describes. In Arabic, a cancelled loan is ملغى and a cancelled approval is
+ملغاة.
+
+So AshQuick looks up a resource's label with a context first, and without
+one after that:
+
+- For a field, an action or an argument, the context is the resource's
+  short name: `msgctxt "loan"`.
+- For a value, it is the short name and the field's name:
+  `msgctxt "loan.status"`.
+
+Translate the entry without a context as usual. Add an entry with a context
+only where your language needs it:
 
 ```po
 msgid "Cancelled"
@@ -100,28 +120,29 @@ msgid "Cancelled"
 msgstr "ملغى"
 ```
 
-`mix ash_quick.gen.gettext` keeps a contexted entry you add by hand: the
-template lists each one some locale's `ash_quick.po` translates, so
-`mix gettext.merge` does not delete it as obsolete (an entry whose label no
-page draws under that context any more is left out, and does become
-obsolete). `mix ash_quick.gen.gettext --contexts` writes every contexted
-variant into the template, so a translator can see where each label is drawn;
-leave the ones your language does not need empty. Two resources sharing a
-short name share their contexts. Labels with no resource behind them, a nav
-entry or a page title, have none.
+`mix ash_quick.gen.gettext` keeps an entry with a context that you add by
+hand, so `mix gettext.merge` does not remove it as obsolete.
+`mix ash_quick.gen.gettext --contexts` writes every context variant to the
+template, so a translator can see where each label is used. Leave the ones
+your language does not need empty.
 
-A form's help text, from a `help` entry in the same `labels` section, is
-translated like a label and listed by the same task (see "Help text" in the
-`AshQuick` moduledoc).
+Two resources with the same short name share their contexts. A label with
+no resource behind it, such as a nav entry or a page title, has no context.
+
+A form's help text comes from a `help` entry in the same `labels` section.
+It is translated like a label and listed by the same task. See "Help text"
+in the `AshQuick` moduledoc.
 
 ## Missing translations
 
-The template being complete does not make a locale's translation complete: an
-entry left with an empty `msgstr` is drawn in English. To hear about those in
-dev, override your backend's `handle_missing_translation/5`, which Gettext calls
-for every message a locale has no translation for, AshQuick's included. A
-label is reported once, under its context, and only when neither its
-contexted nor its context-free entry is translated:
+A complete template does not mean a complete translation. An entry with an
+empty `msgstr` is shown in English.
+
+To log those in development, override `handle_missing_translation/5` in
+your backend. Gettext calls it for every message with no translation in the
+current locale, including AshQuick's. A label is reported once, with its
+context, and only when both its entries (with and without the context) are
+untranslated:
 
 ```elixir
 # in MyAppWeb.Gettext, after `use Gettext.Backend`
@@ -129,10 +150,10 @@ require Logger
 
 @impl Gettext.Backend
 def handle_missing_translation(locale, domain, msgctxt, msgid, bindings) do
-  # Once per process: a list names an enum value once, not once per row.
   key = {__MODULE__, :missing, locale, domain, msgctxt, msgid}
 
-  # "en": the language the msgids are written in.
+  # Skip "en", the language of the msgids, and log each message once per
+  # process.
   if locale != "en" and !Process.get(key) do
     Process.put(key, true)
     Logger.warning("Missing #{locale} translation in #{domain}: #{inspect(msgid)}")
@@ -142,49 +163,65 @@ def handle_missing_translation(locale, domain, msgctxt, msgid, bindings) do
 end
 ```
 
-Keep it to dev (the example app gates it on a `compile_env` flag).
+Only do this in development. The example app turns it on with a
+`compile_env` flag.
 
-AshQuick also emits `[:ash_quick, :translation, :missing]` for each of its own
-messages and labels your backend has no translation for, with the locale,
-context and msgid, so a handler or a test can hear about its gaps without the
-override (see `AshQuick.Telemetry`).
+AshQuick also emits a `[:ash_quick, :translation, :missing]` telemetry
+event for each of its own messages and labels that has no translation. The
+event carries the locale, the context and the msgid, so a handler or a test
+can find the gaps without the override. See `AshQuick.Telemetry`.
 
 ## Labels in custom templates
 
-A custom template that draws a resource's labels itself calls `AshQuick.Labels`
-with the resource (`name/2` for a field, action or argument, `value/3` for a
-value, `field/2` for a `:fields` entry, `translate/2` for an English string
-and its `context/2`), so it reads the same as the pages around it.
+A custom template that draws a resource's labels should call
+`AshQuick.Labels` with the resource, so it matches the pages around it:
+
+- `name/2` for a field, an action or an argument;
+- `value/3` for a value;
+- `field/2` for a `:fields` entry;
+- `translate/2` for an English string, with `context/2` for its context.
 
 ## Ash's error messages
 
-`:error_translator` is the function your forms translate errors with. AshQuick
-puts Ash's error messages through it everywhere it shows one, in a flash as well
-as next to an input. Ash marks its own messages for translation; to have them in
-the catalogue a Phoenix `translate_error/1` reads, run:
+Set `:error_translator` to the function your forms translate errors with.
+AshQuick passes every Ash error message through it, in a flash as well as
+under an input.
+
+Ash marks its own messages for translation. To add them to the catalogue
+that a Phoenix `translate_error/1` reads, run:
 
 ```bash
 mix ash.gen.gettext --domain errors
 mix gettext.merge priv/gettext
 ```
 
-A policy's `error_message` is a msgid too: add it to the same catalogue.
+A policy's `error_message` is a msgid too. Add it to the same catalogue.
 
 ## Right-to-left pages
 
-The page runs the way the locale writes: right to left for Arabic, Hebrew,
-Persian and the other right-to-left scripts. AshQuick's markup uses logical
-CSS properties, and its arrows and chevrons turn with the page, so `dir` on
-`<html>` is the only switch. Set it, and `lang`, in your root layout:
+A page follows the direction of its locale: right to left for Arabic,
+Hebrew, Persian and the other right-to-left scripts. AshQuick's markup uses
+logical CSS properties, and its arrows and chevrons flip with the page. So
+all you set is `dir` on `<html>`. Set it, and `lang`, in your root layout:
 
 ```heex
 <html lang={AshQuick.Locale.current()} dir={AshQuick.Locale.direction()}>
 ```
 
-The dead render resolves the locale before a tab says who it is, so a tab that
-turns out to be impersonating someone has the real user's `lang` and `dir`.
-Push the right ones from the connected mount, and `attachAshQuick` (see the
-[Installation guide](installation.md)) applies them to `<html>`:
+`AshQuick.Locale.direction/1` gives the direction of any locale:
+
+```elixir
+iex> AshQuick.Locale.direction("ar")
+"rtl"
+iex> AshQuick.Locale.direction("en")
+"ltr"
+```
+
+There is one special case. The first render happens before the tab has said
+who it is. If the tab is impersonating someone, that render has the real
+user's `lang` and `dir`. Push the right values once the socket connects,
+and `attachAshQuick` (see the [Installation guide](installation.md)) sets
+them on `<html>`:
 
 ```elixir
 push_event(socket, "locale", %{
@@ -195,44 +232,45 @@ push_event(socket, "locale", %{
 
 ## Dates, times and money
 
-Dates, times and money are formatted with Localize, when it is loaded, in the
-locale your Gettext backend translates in, and a `DateTime` is shown in the
-reader's zone (see [Timezones](#timezones)). Without Localize, a date reads
-`2026-10-25` and a timestamp `2026-10-25 17:37:27`. Localize ships English data
-alone and downloads nothing unless told to: a locale it has no data for is
-formatted in English, silently. So a host lists its locales and downloads their
-data, the way it fetches its deps: in development, in CI, and in the build a
-release is cut from.
+When Localize is loaded, dates, times and money are formatted with it, in
+the locale of your Gettext backend. A `DateTime` is shown in the reader's
+timezone (see [Timezones](#timezones)). Without Localize, a date looks like
+`2026-10-25` and a timestamp like `2026-10-25 17:37:27`.
 
-1. List your locales in `config/config.exs`, the ones your Gettext backend
-   has. `mix localize.download_locales` loads that file alone, before anything
-   is compiled, so neither `runtime.exs` nor `Gettext.known_locales/1` works
-   here:
+Localize only comes with English data, and it downloads nothing unless you
+tell it to. A locale with no data is formatted in English, with no warning.
+So list your locales and download their data in development, in CI and in
+your release build:
+
+1. List your locales in `config/config.exs`. Use the ones your Gettext
+   backend has. `mix localize.download_locales` reads only that file,
+   before anything is compiled, so `runtime.exs` and
+   `Gettext.known_locales/1` do not work here:
 
    ```elixir
    config :localize, otp_app: :my_app, supported_locales: [:en, :ar]
    ```
 
    `otp_app:` puts the data under your app's `priv/localize`, so a release
-   carries it.
+   includes it.
 
-2. Keep the data out of git; it is fetched, like your deps:
+2. Keep the data out of git. It is downloaded, like your deps:
 
    ```gitignore
    /priv/localize/
    ```
 
-3. Download it in development, next to `deps.get` in your `setup` alias:
+3. Download it in development, after `deps.get` in your `setup` alias:
 
    ```elixir
    setup: ["deps.get", "localize.download_locales", "ecto.setup", ...]
    ```
 
-   A locale already downloaded at Localize's version is skipped, so running it
-   again is cheap.
+   A locale that is already downloaded for the current Localize version is
+   skipped, so running it again is cheap.
 
-4. Download it in CI before the tests, and cache `priv/localize` on your lock
-   file and config so a run fetches nothing new:
+4. Download it in CI before the tests. Cache `priv/localize`, keyed on your
+   lock file and config, so most runs download nothing:
 
    ```yaml
    - uses: actions/cache@v6
@@ -242,8 +280,8 @@ release is cut from.
    - run: mix localize.download_locales
    ```
 
-5. Download it in the build a release is cut from, after `mix compile` and
-   before `mix release`, beside `mix assets.deploy`:
+5. Download it in the release build, after `mix compile` and before
+   `mix release`:
 
    ```dockerfile
    RUN mix compile
@@ -252,24 +290,26 @@ release is cut from.
    RUN mix release
    ```
 
-The data lands in every release. A locale's own data is small (`ar` is about
-140 KB), but the task also downloads each locale's inflection data, which for
-`ar` is about 11 MB. A host that would rather not ship it sets
-`allow_runtime_locale_download: true` instead, and Localize fetches a locale
-the first time a reader needs it, which needs the CDN reachable from
-production.
+The data is part of every release. For `ar` it is about 11 MB, most of it
+inflection data. If you do not want to ship that, set
+`allow_runtime_locale_download: true`. Localize then downloads a locale the
+first time a reader needs it, so production must be able to reach the CDN.
 
-Arabic (`ar`) is written in Latin digits (`460,000.00`); a locale of
-`ar-u-nu-arab` writes Arabic-Indic ones (`٤٦٠٬٠٠٠٫٠٠`).
+Arabic (`ar`) uses Latin digits (`460,000.00`). The locale `ar-u-nu-arab`
+uses Arabic-Indic digits (`٤٦٠٬٠٠٠٫٠٠`).
 
 ## Timezones
 
 Lists, details pages, exports, print file names and the filter show a
-timestamp in the zone of the reader's scope, `AshQuick.Scope.timezone/1`, and
-`config :ash_quick, timezone:` when the scope names none. Which zone that is,
-is yours to decide: one kept on the user, one for the whole organisation, or
-the one the browser reports, which the LiveSocket can send beside the rest of
-its params:
+timestamp in the timezone of the reader's scope,
+`AshQuick.Scope.timezone/1`. When the scope has none, they use
+`config :ash_quick, timezone:`.
+
+### Where the timezone comes from
+
+That is your choice. It can be a field on the user, one zone for the whole
+organisation, or the zone the browser reports. For the browser's zone, send
+it with the LiveSocket's params:
 
 ```javascript
 params: () => ({
@@ -278,27 +318,36 @@ params: () => ({
 })
 ```
 
-and the scope stage hands to the scope, which names the field
-(`use AshQuick.Scope, timezone: :timezone`):
+Then pass it to the scope in your scope step. The scope names the field
+with `use AshQuick.Scope, timezone: :timezone`:
 
 ```elixir
 timezone: Phoenix.LiveView.get_connect_params(socket)["timezone"]
 ```
 
-A zone kept on the user is there on the first render as well; the browser's
-arrives only once the socket connects. Any zone but UTC needs a full time zone
-database, such as `tz`'s (`config :elixir, :time_zone_database,
-Tz.TimeZoneDatabase`). A zone the database does not know reads as the
-configured one, so a made-up one from a browser costs nothing. A page of your
-own formats in the same zone by passing it:
-`AshQuick.Config.format_datetime(value, AshQuick.Scope.timezone(scope))`.
+Things to know:
 
-`config :ash_quick, timezones:` says which zones a reader may have. Left
-out, `:timezone` is the only one: every reader sees that zone, whatever their
-scope names, which suits an application whose readers keep one clock. A list
-(holding `:timezone`) allows those, and `:all` allows any zone the database
-knows. A scope's zone outside them reads as `:timezone`, so a page never shows
-a zone its forms will not take.
+- A zone kept on the user is there on the first render. The browser's zone
+  arrives only when the socket connects.
+- Any zone other than UTC needs a full timezone database, such as `tz`:
+  `config :elixir, :time_zone_database, Tz.TimeZoneDatabase`.
+- A zone the database does not know is replaced by the configured one, so a
+  made-up zone from a browser does no harm.
+- To format a timestamp in the same zone on your own pages, pass the zone:
+  `AshQuick.Config.format_datetime(value, AshQuick.Scope.timezone(scope))`.
+
+### Which timezones are allowed
+
+`config :ash_quick, timezones:` says which zones a reader may have:
+
+- **Not set**: `:timezone` is the only zone. Every reader sees that zone,
+  whatever their scope says. This fits an app whose users all share one
+  clock.
+- **A list** (which must include `:timezone`): those zones are allowed.
+- **`:all`**: any zone the database knows is allowed.
+
+A scope zone outside the allowed ones is replaced by `:timezone`. So a page
+never shows a zone that its forms would not accept.
 
 ```elixir
 config :ash_quick,
@@ -306,16 +355,21 @@ config :ash_quick,
   timezones: ["Europe/London", "Asia/Tokyo"]
 ```
 
-A form's timestamp is typed into `AshQuick.Components.zoned_datetime_input/1`:
-the time, and beside it the zone it is in, the reader's to begin with. With
-one zone allowed there is nothing to pick, and no picker is drawn. A list is
-offered in its own order. `:all` offers one zone per clock the world keeps
-today, each named by its offset and the places that keep it (`(UTC+01:00)
-Berlin, Paris, Madrid, …`), plus the reader's own: the server decides the
-list, so every browser is offered the same. A hook composes the time and the
-zone into the instant they mean and posts it under the field's own name, so
-the action receives an ordinary timestamp. A custom form template, or a page
-of your own, uses the same component:
+### Timestamp inputs
+
+A form's timestamp uses `AshQuick.Components.zoned_datetime_input/1`: a time
+input with a timezone select next to it. The select starts at the reader's
+zone.
+
+- With one zone allowed, there is no select.
+- With a list, the select offers the zones in the list's order.
+- With `:all`, it offers one zone for each clock in use in the world today,
+  such as `(UTC+01:00) Berlin, Paris, Madrid, …`, plus the reader's own.
+
+The action gets a normal timestamp: a hook joins the time and the zone
+before the form is sent.
+
+Use the same component in a custom form template or on your own pages:
 
 ```heex
 <.zoned_datetime_input
@@ -325,5 +379,5 @@ of your own, uses the same component:
 />
 ```
 
-A plain `datetime-local` input reads its time as UTC, and shows the held value
-in UTC.
+A plain `datetime-local` input, in contrast, reads and shows its time in
+UTC.

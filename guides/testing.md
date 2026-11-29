@@ -2,12 +2,16 @@
 
 ## Asserting on a details page
 
-Each row on a QuickView details page carries a `data-field` attribute naming
-the field's path: `:licence_holder_name` is `data-field="licence_holder_name"`,
-and a relationship path joins every segment with `.`, so
-`[vehicle: :chassis_number]` is `data-field="vehicle.chassis_number"`. The
-name comes from the path, not the label, so rewording or translating a label
-does not move it. A test asserts on one field's value with a plain selector:
+Each row on a QuickView details page has a `data-field` attribute with the
+field's path:
+
+- `:licence_holder_name` is `data-field="licence_holder_name"`;
+- `[vehicle: :chassis_number]` is `data-field="vehicle.chassis_number"`. A
+  relationship path joins its parts with `.`.
+
+The name comes from the path, not from the label. Rewording or translating
+a label does not change it. So a test can check one field's value with a
+plain selector:
 
 ```elixir
 assert_has(session, ~s([data-field="licence_holder_name"] dd),
@@ -21,32 +25,40 @@ assert_has(session, ~s([data-field="vehicle.chassis_number"] dd),
 )
 ```
 
-Always quote the name in the selector: a `.` and the `?` or `!` that end many
-Ash attribute names (`active?`) are not valid in a bare CSS identifier.
+Always put the name in quotes in the selector. A `.`, and the `?` or `!` at
+the end of many Ash attribute names (`active?`), are not valid in an
+unquoted CSS identifier.
 
-PhoenixTest compares the visible text, so a value holding `'` or `&` matches as
-it reads rather than as it is escaped in the HTML, and `exact: true` keeps the
-assertion to exactly that value. A field can be listed twice on a page, so the
-attribute is not an `id`. A custom details template that draws its own rows
-can put the same attribute on them with
-`AshQuick.LiveView.QuickField.data_field/1`.
+A few more things to know:
+
+- PhoenixTest compares the visible text. A value with `'` or `&` matches as
+  you read it, not as it is escaped in the HTML.
+- `exact: true` makes the assertion match that value only.
+- A page can list a field twice, so the attribute is not an `id`.
+- A custom details template can put the same attribute on its own rows
+  with `AshQuick.LiveView.QuickField.data_field/1`:
+
+  ```elixir
+  iex> AshQuick.LiveView.QuickField.data_field(vehicle: :chassis_number)
+  "vehicle.chassis_number"
+  ```
 
 ## Testing a print
 
-A test suite with no Chrome to run names a renderer of its own as
-`config :ash_quick, pdf_renderer:`. One that hands back the template's HTML
-lets a test read what a print says off the pushed event. See
+A test suite usually has no Chrome to render a PDF. Set your own renderer
+with `config :ash_quick, pdf_renderer:`. If it returns the template's HTML,
+a test can read what the print says from the pushed event. See
 `AshQuick.PdfRenderer`.
 
 ## Translations
 
-`mix ash_quick.gen.gettext --check` fails while the label catalogue is out of
-date, and `[:ash_quick, :translation, :missing]` lets a test hear about a
-label a locale leaves untranslated. See the
+`mix ash_quick.gen.gettext --check` fails when the label catalogue is out
+of date. The `[:ash_quick, :translation, :missing]` telemetry event lets a
+test catch a label that a locale has not translated. See the
 [Localization guide](localization.md).
 
-## The host as a whole
+## The whole app
 
-`mix ash_quick.check --strict` fails on any defect across the resources, the
-router, the nav and the access control. See the
+`mix ash_quick.check --strict` fails on any defect across the resources,
+the router, the nav and the access control. See the
 [Production guide](production.md).
