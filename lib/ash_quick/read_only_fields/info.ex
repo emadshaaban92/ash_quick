@@ -1,6 +1,6 @@
 defmodule AshQuick.ReadOnlyFields.Info do
   @moduledoc """
-  Reads a resource's `read_only_fields` back.
+  Reads the `read_only_fields` a resource declares.
   """
 
   alias AshQuick.ReadOnlyFields.Check
@@ -21,9 +21,9 @@ defmodule AshQuick.ReadOnlyFields.Info do
 
   @doc """
   Whether the actor and tenant in `check_context` may write `field_name` on
-  `action_name`: true for a field no `read_only` entry covers there, and
-  otherwise what the entry's `writable_if:` check answers. A check that raises
-  answers false.
+  `action_name`. It is true for a field that no `read_only` entry covers on
+  that action. Otherwise it is what the entry's `writable_if:` check
+  returns. A check that raises counts as false.
   """
   def writable?(resource, action_name, field_name, %Check.Context{} = check_context) do
     resource

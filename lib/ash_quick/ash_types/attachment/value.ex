@@ -1,14 +1,14 @@
 defmodule AshQuick.AshTypes.Attachment.Value do
   @moduledoc """
-  Runtime value carried by `AshQuick.AshTypes.Attachment` fields.
+  The value an `AshQuick.AshTypes.Attachment` field holds at runtime.
 
-  Stores only the storage-relevant fields — display metadata such as alt
-  text or featured flags lives on a wrapping embed, not here.
+  It holds only what storage needs. Display data such as alt text or a
+  featured flag belongs on an embed that wraps the attachment, not here.
 
-  `original_filename` and `byte_size` are best-effort: present when the
-  upload pipeline supplies them (client-reported), `nil` for seeded
-  fixtures or callers that don't bother. Server-side verification of
-  `byte_size` is future hardening.
+  `original_filename` and `byte_size` may be missing. They are set when the
+  upload gives them, as the browser reported them, and are `nil` for seeded
+  data or for callers that do not set them. The server does not verify
+  `byte_size`.
   """
 
   @derive Jason.Encoder

@@ -1,24 +1,26 @@
 defmodule AshQuick.Gettext do
   @moduledoc """
-  Where AshQuick's own strings are marked for translation, and handed to the
-  host's Gettext backend to be translated.
+  The Gettext backend that marks AshQuick's own strings for translation,
+  and passes them to the host's Gettext backend to be translated.
 
-  Modules that render text `use Gettext, backend: AshQuick.Gettext` and call
-  `gettext/1`; labels go through `AshQuick.Labels`. The domain defaults to
-  `ash_quick`, so call sites never name it.
+  Modules that draw text `use Gettext, backend: AshQuick.Gettext` and call
+  `gettext/1`. Labels go through `AshQuick.Labels`. The domain defaults to
+  `ash_quick`, so the calls never name it.
 
-  This backend holds no translations. `priv/gettext/ash_quick.pot` is only the
-  template `mix gettext.extract` writes from the call sites, so every lookup
-  misses, and a miss is looked up in the backend `config :ash_quick, gettext:`
-  names, in the same domain and in that backend's locale. A host translates
-  AshQuick in its own `priv/gettext/<locale>/LC_MESSAGES/ash_quick.po`, merged
-  from the template `mix ash_quick.gen.gettext` writes. With no backend
-  configured, everything is drawn in English.
+  This backend has no translations. `priv/gettext/ash_quick.pot` is only
+  the template that `mix gettext.extract` writes from the calls. So every
+  lookup misses here, and is then looked up in the backend that
+  `config :ash_quick, gettext:` names, in the same domain and in that
+  backend's locale. A host translates AshQuick in its own
+  `priv/gettext/<locale>/LC_MESSAGES/ash_quick.po`, merged from the
+  template `mix ash_quick.gen.gettext` writes. With no backend configured,
+  everything is drawn in English.
 
-  A message the host's backend has no translation for either is emitted as
-  `[:ash_quick, :translation, :missing]` (see `AshQuick.Telemetry`), after
-  the backend's own `handle_missing_translation/5` has answered, so a host
-  can log or test for the gaps in its `ash_quick.po` without overriding it.
+  A message that the host's backend cannot translate either is emitted as
+  `[:ash_quick, :translation, :missing]` (see `AshQuick.Telemetry`). This
+  happens after the backend's own `handle_missing_translation/5` has
+  returned. So a host can log or test for the gaps in its `ash_quick.po`
+  without overriding that function.
 
   ## Translating
 
@@ -26,16 +28,16 @@ defmodule AshQuick.Gettext do
 
       mix gettext.extract
 
-  rewrites `priv/gettext/ash_quick.pot` from the `gettext/1` call sites. A
-  locale this package offers a host to start from lives in
-  `priv/gettext_seeds/<locale>/LC_MESSAGES/ash_quick.po`:
+  This rewrites `priv/gettext/ash_quick.pot` from the `gettext/1` calls.
+  A locale that this package gives hosts as a starting point is in
+  `priv/gettext_seeds/<locale>/LC_MESSAGES/ash_quick.po`. To add new
+  messages to it:
 
       mix gettext.merge priv/gettext_seeds/ar/LC_MESSAGES/ash_quick.po priv/gettext/ash_quick.pot
 
-  folds new messages into it. `test/gettext_catalogue_test.exs` fails while a
-  seed lacks a message, leaves one empty in any plural form, or still marks
-  one fuzzy, which is what `gettext.merge` does when it guesses a new message
-  from an old one.
+  `test/gettext_catalogue_test.exs` fails while a seed is missing a message,
+  has an empty one in any plural form, or still has one marked fuzzy.
+  `gettext.merge` marks a message fuzzy when it guesses it from an old one.
   """
   use Gettext.Backend,
     otp_app: :ash_quick,

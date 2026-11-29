@@ -2,10 +2,10 @@ defmodule AshQuick.Timezones do
   @moduledoc """
   The zones a reader may read and type timestamps in.
 
-  `config :ash_quick, timezones:` lists them. Left out, the one zone allowed is
-  `config :ash_quick, timezone:`, which fits an application whose readers all
-  keep one clock: every page shows it, and a form's timestamp input
-  (`AshQuick.Components.zoned_datetime_input/1`) offers no zone to pick.
+  `config :ash_quick, timezones:` lists them. When it is left out, the only
+  zone allowed is `config :ash_quick, timezone:`. That fits an app whose
+  readers are all in one zone: every page shows it, and a form's timestamp
+  input (`AshQuick.Components.zoned_datetime_input/1`) has no zone picker.
 
       # Readers in two offices.
       config :ash_quick,
@@ -15,17 +15,17 @@ defmodule AshQuick.Timezones do
       # Any zone the time zone database knows.
       config :ash_quick, timezones: :all
 
-  A list must hold `:timezone`, the zone a reader falls back to. A scope's
-  zone outside it reads as that one (`AshQuick.Scope.timezone/1`), so a page
-  never shows a zone its forms will not take.
+  A list must include `:timezone`, the default zone. A scope's zone that is
+  not in the list is read as the default (`AshQuick.Scope.timezone/1`). So
+  a page never shows a zone that its forms do not accept.
 
-  With `:all`, the picker offers one zone for each clock the world keeps
-  today, each labelled with its offset and the places that keep it
-  (`(UTC+01:00) Berlin, Paris, Rome, …`), rather than the four hundred names
-  of the database, most of which keep the same time as their neighbours. The
-  reader's own zone is offered too when it is not one of those. Which zones
-  that is depends on the server's time zone database, never the browser's, so
-  every reader is offered the same.
+  With `:all`, the picker does not offer the four hundred names of the
+  database, because most of them have the same time as their neighbours.
+  It offers one zone for each different local time in use today. Each is
+  labelled with its offset and the places that use it
+  (`(UTC+01:00) Berlin, Paris, Rome, …`). The reader's own zone is offered
+  too when it is not one of those. The zones come from the server's time
+  zone database, never the browser's, so every reader gets the same list.
   """
 
   # One entry per group of zones that share an offset and the dates it changes,
@@ -100,8 +100,8 @@ defmodule AshQuick.Timezones do
   def allowed, do: AshQuick.Config.timezones()
 
   @doc """
-  Whether `timezone` is one a reader may read timestamps in: a zone the time
-  zone database knows, and one the configuration allows.
+  Whether a reader may read timestamps in `timezone`: the time zone database
+  knows the zone, and the configuration allows it.
   """
   def allowed?(timezone) do
     known?(timezone) and
@@ -112,8 +112,8 @@ defmodule AshQuick.Timezones do
   end
 
   @doc """
-  Whether `timezone` is a zone the time zone database can shift a timestamp
-  into. Elixir's own database knows UTC alone.
+  Whether the time zone database can shift a timestamp into `timezone`.
+  Elixir's own database knows only UTC.
   """
   def known?(timezone, database \\ Calendar.get_time_zone_database())
 
@@ -126,10 +126,10 @@ defmodule AshQuick.Timezones do
   The zones a picker offers a reader whose zone is `timezone`, as
   `{label, zone}`.
 
-  A configured list is offered in its own order. `:all` offers one zone per
-  clock the world keeps, those the database knows, with `timezone` among them
-  when it is none of those, ordered by their offset now. A list of one means
-  there is nothing to pick.
+  A configured list is offered in its own order. `:all` offers one zone
+  for each different local time in use, from the zones the database knows,
+  ordered by their offset now. `timezone` is added when it is not one of
+  them. A list of one means there is nothing to pick.
   """
   def options(timezone) do
     case allowed() do
@@ -148,8 +148,9 @@ defmodule AshQuick.Timezones do
   end
 
   @doc """
-  How a picker names `timezone`: its offset now and the places that keep it,
-  `(UTC+09:00) Tokyo, Seoul, Yakutsk`, or the city its name ends in.
+  The label a picker shows for `timezone`: its offset now and the places
+  that use it, as in `(UTC+09:00) Tokyo, Seoul, Yakutsk`, or else the city
+  at the end of its name.
   """
   def label(timezone), do: label(timezone, offset_now(timezone))
 

@@ -1,12 +1,12 @@
 defmodule AshQuick.ReadOnlyFields.Check do
   @moduledoc """
-  Decides whether an actor may write a read-only field.
+  The behaviour that decides whether an actor may write a read-only field.
 
   A `read_only` entry names its check with `writable_if:`. AshQuick calls
-  `match?/2` with a `%AshQuick.ReadOnlyFields.Check.Context{}`, holding the
-  actor and tenant, and the opts given as `{Module, opts}` (`[]` when the
-  module is given alone). `true` lets the actor write the field; `false`, or a
-  raise, keeps it read-only for them.
+  `match?/2` with a `%AshQuick.ReadOnlyFields.Check.Context{}`, which holds
+  the actor and the tenant, and with the opts given as `{Module, opts}`
+  (`[]` when only the module is given). `true` lets the actor write the
+  field. `false`, or a raise, keeps it read-only for them.
 
   ## Example
 
@@ -24,7 +24,8 @@ defmodule AshQuick.ReadOnlyFields.Check do
 
   defmodule Context do
     @moduledoc """
-    The context passed to a read-only field's check: the actor and the tenant.
+    The context passed to the check of a read-only field: the actor and the
+    tenant.
     """
     defstruct [:actor, :tenant]
 

@@ -3,24 +3,24 @@ defmodule AshQuick.Storage.S3.Proxy do
   An `AshQuick.Storage` over an S3-compatible bucket that only the application
   can reach.
 
-  `AshQuick.Storage.S3` hands the browser the bucket itself: a presigned or
-  public bucket URL to read an object from, and a presigned `PUT` to upload
-  one. That needs a bucket the reader's browser can reach. This module keeps
-  the browser on the application's origin instead:
+  `AshQuick.Storage.S3` sends the browser to the bucket: a presigned or
+  public bucket URL to read an object, and a presigned `PUT` to upload one.
+  That needs a bucket the reader's browser can reach. This module keeps the
+  browser on the app's origin:
 
-    * every URL it hands out points at `AshQuick.Storage.S3.Proxy.Plug`, which
-      reads the object from the bucket and streams it on;
-    * browser uploads come over the LiveView socket, and the server writes
+    * Every URL it gives points at `AshQuick.Storage.S3.Proxy.Plug`, which
+      reads the object from the bucket and streams it to the browser.
+    * Browser uploads come over the LiveView socket, and the server writes
       them to the bucket with `AshQuick.Storage.S3.put_file/3`.
 
-  So the bucket can sit on a private network, or deny every request that is
-  not signed with the application's credentials. It needs no bucket policy
-  for `public/*`, no CORS rules and nothing in a Content Security Policy.
+  So the bucket can be on a private network, or can deny every request
+  that is not signed with the app's credentials. It needs no bucket policy
+  for `public/*`, no CORS rules, and nothing in a Content Security Policy.
 
-  Every byte passes through the application twice, once on the way in and
-  once on the way out, and an upload's write to the bucket holds the page
-  until it finishes (see "Browser uploads" in `AshQuick.Storage`). Use
-  `AshQuick.Storage.S3` for a bucket the browser can reach.
+  The cost: every byte passes through the app twice, once in and once out.
+  And the page waits while an upload is written to the bucket (see "Browser
+  uploads" in `AshQuick.Storage`). Use `AshQuick.Storage.S3` for a bucket
+  the browser can reach.
 
   ## Setting it up
 
@@ -30,45 +30,48 @@ defmodule AshQuick.Storage.S3.Proxy do
         bucket: "my-app-uploads",
         endpoint: MyAppWeb.Endpoint
 
-  and, in the router, outside any pipeline:
+  In the router, outside any pipeline:
 
       forward "/ash_quick/files", AshQuick.Storage.S3.Proxy.Plug
 
-  ExAws is configured as for `AshQuick.Storage.S3`: credentials, region and,
-  for a store other than AWS, the `:s3` host under `config :ex_aws`. A bucket
-  reached through another host or other credentials than the rest of the
-  application's S3 traffic names them in `:ex_aws`.
+  Configure ExAws as for `AshQuick.Storage.S3`: credentials, region and,
+  for a store other than AWS, the `:s3` host under `config :ex_aws`. If
+  this bucket uses another host or other credentials than the rest of the
+  app's S3 traffic, give them in `:ex_aws`.
 
-  Options, read when they are used, so `config/runtime.exs` can set them:
+  The options are read when they are used, so `config/runtime.exs` can set
+  them:
 
-    * `:bucket` — the bucket objects are kept in. Defaults to
+    * `:bucket` — the bucket that holds the objects. Defaults to
       `AshQuick.Config.s3_bucket/0`.
     * `:endpoint` — the Phoenix endpoint whose `secret_key_base` signs the
-      links handed out for private objects. Required unless
-      `:secret_key_base` is given.
-    * `:secret_key_base` — the key to sign with instead of an endpoint's.
-    * `:at` — the path the plug is forwarded at, which every URL is built
-      from. Defaults to `"/ash_quick/files"`. Inside a router `scope`, it is
-      the full path the scope puts the forward at. `mix ash_quick.check`
-      reports a router that does not forward it.
+      links to private objects. Required unless `:secret_key_base` is
+      given.
+    * `:secret_key_base` — the key to sign with, in place of an endpoint's.
+    * `:at` — the path the plug is forwarded at. Every URL is built from
+      it. Defaults to `"/ash_quick/files"`. Inside a router `scope`, give
+      the full path, with the scope's prefix. `mix ash_quick.check` reports
+      a router that does not forward it.
     * `:ex_aws` — overrides for every `ExAws` request this store makes, as
       `ExAws.request/2` takes them: `host:`, `scheme:`, `port:`,
       `access_key_id:` and the rest of the `:s3` service's configuration.
-      Defaults to none, so `config :ex_aws` applies as it is.
-    * `:chunk_size` — how many bytes the plug reads from the bucket per
+      Defaults to none, so `config :ex_aws` is used as it is.
+    * `:chunk_size` — how many bytes the plug reads from the bucket in one
       request while it streams an object. Defaults to 5 MiB, so a response
-      holds at most that much of an object in memory at once.
+      holds at most that much of an object in memory at one time.
 
-  Set them in configuration: links are built from it, and the plug and
-  `mix ash_quick.check` read it too, so a bucket or a secret given only on
-  the router's forward leaves every link pointing at an object the plug looks
-  for elsewhere, or a token it cannot verify. Each callback and the plug do
-  take them in their opts as well, over the configured ones.
+  Set them in configuration. Links are built from the configuration, and
+  the plug and `mix ash_quick.check` read it too. A bucket or a secret
+  given only on the router's forward would give links to an object the
+  plug looks for in another bucket, or with a token it cannot verify. Each
+  callback and the plug also take the options in their opts, and those win
+  over the configured ones.
 
   ## Adding to it
 
-  A host that wants the lifecycle callbacks (`c:AshQuick.Storage.object_arriving/2`
-  and the rest) writes a module of its own and points `:storage` at that:
+  A host that wants the lifecycle callbacks
+  (`c:AshQuick.Storage.object_arriving/2` and the rest) writes its own
+  module, and sets `:storage` to it:
 
       defmodule MyApp.Uploads.Store do
         use AshQuick.Storage.S3.Proxy
@@ -77,45 +80,52 @@ defmodule AshQuick.Storage.S3.Proxy do
         def object_arriving(serving_key, opts), do: ...
       end
 
-  `use` delegates `url/2`, `download_url/2` and `put_file/3` here, each of
-  them overridable, and marks the module as backed by this one, so
-  `mix ash_quick.check` still holds the router to the forward.
+  `use` delegates `url/2`, `download_url/2` and `put_file/3` to this
+  module. Each can be overridden. It also marks the module as built on this
+  one, so `mix ash_quick.check` still checks the router's forward.
 
   ## What a URL grants
 
-  A `public/*` object is served to anyone who asks for its path. Every other
-  object needs the token on its link: a `Phoenix.Token` naming the key, signed
-  with the endpoint's secret and good for `:expires_in` seconds. Like a
-  presigned URL, the link is a bearer capability until it expires, handed out
-  only to a page that was allowed to render the object. A link with no token,
-  a tampered or expired one, or one minted for another key answers `404`, and
-  so does a key the bucket does not hold.
+  A `public/*` object is served to anyone who asks for its path. Every
+  other object needs the token on its link. The token is a `Phoenix.Token`
+  that names the key. It is signed with the endpoint's secret and valid for
+  `:expires_in` seconds.
 
-  A download link's token also carries the filename, so the browser saves the
-  object under it rather than showing it.
+  Like a presigned URL, the link works for anyone who has it, until it
+  expires. It is given only to a page that was allowed to render the
+  object. A link with no token, with a changed or expired token, or with a
+  token made for another key gets a `404`. So does a key the bucket does
+  not hold.
+
+  The token of a download link also holds the filename, so the browser
+  saves the object under that name and does not show it.
 
   ## Keys
 
-  A requested key is refused, before its link is checked, when it holds an
+  A requested key is refused, before its link is checked, when it has an
   empty segment, `.` or `..`, a backslash or a NUL byte, encoded or not.
   ExAws puts dot segments into the bucket's URL as they are, and anything
-  between it and the bucket may resolve them, so `public/../private/x` could
-  otherwise be granted as a public key and read as a private one. So is a key
-  holding a `?` or a `#`: the keys AshQuick writes never hold one, so a
-  request for one names nothing it stored and is refused rather than passed
-  on to the bucket. `put_file/3` refuses the same keys, so nothing is stored
-  that could not be served.
+  between the app and the bucket may resolve them. Without this check,
+  `public/../private/x` could be allowed as a public key and read as a
+  private one.
+
+  A key with a `?` or a `#` is refused too. The keys AshQuick writes never
+  have one, so such a request names nothing AshQuick stored, and it is not
+  passed on to the bucket.
+
+  `put_file/3` refuses the same keys, so nothing is stored that could not
+  be served.
 
   ## Serving uploads from the application's origin
 
-  An uploaded file is served from the same origin as the pages, so a file a
-  browser would run (HTML, SVG, XML) must not be shown as one. Every response
-  carries `x-content-type-options: nosniff` and a sandboxing
-  `content-security-policy`, and only images (other than SVG), audio, video,
-  PDFs and plain text are shown inline. Anything else is sent as an
-  attachment. The media type is read off the key's extension, not off the
-  type the object was stored with, which is the one the uploading browser
-  declared.
+  An uploaded file is served from the same origin as the pages. So a file
+  that a browser would run (HTML, SVG, XML) must not be shown as a page.
+  Every response has `x-content-type-options: nosniff` and a
+  `content-security-policy` that sandboxes it. Only images (not SVG),
+  audio, video, PDFs and plain text are shown inline. Everything else is
+  sent as an attachment. The media type comes from the key's extension. It
+  does not come from the type the object was stored with, because the
+  uploading browser declared that one.
   """
   @behaviour AshQuick.Storage
 
@@ -143,8 +153,8 @@ defmodule AshQuick.Storage.S3.Proxy do
   end
 
   @doc """
-  Whether `storage` keeps its objects through this module: it is this module,
-  or it was written with `use AshQuick.Storage.S3.Proxy`.
+  Whether `storage` stores its objects through this module: it is this
+  module, or it was written with `use AshQuick.Storage.S3.Proxy`.
   """
   @spec backs?(module()) :: boolean()
   def backs?(__MODULE__), do: true
@@ -196,37 +206,44 @@ defmodule AshQuick.Storage.S3.Proxy do
 
   defmodule Plug do
     @moduledoc """
-    Serves the objects `AshQuick.Storage.S3.Proxy` stores, read from the bucket
-    as they are sent.
+    Serves the objects `AshQuick.Storage.S3.Proxy` stores. It reads each
+    object from the bucket while it sends it.
 
-    Forward to it at the storage's `:at` path, outside any pipeline: what
-    opens an object is the link's token, not the session, and a pipeline that
-    checks the `accept` header or a CSRF token gets in an image's way.
+    Forward to it at the storage's `:at` path, outside any pipeline. The
+    link's token opens an object, not the session. A pipeline that checks
+    the `accept` header or a CSRF token would block an image.
 
         forward "/ash_quick/files", AshQuick.Storage.S3.Proxy.Plug
 
-    Answers `GET` and `HEAD`. The object is read with one `HEAD` and then
-    ranged `GET`s of `:chunk_size` bytes, each sent on before the next is
-    read. A request for a single byte range (a video seeking, a download
-    resuming) is answered `206` with that range; one asking for several
-    ranges gets the whole object. The bucket's `ETag` and `Last-Modified` are
-    passed on, and an `if-none-match` naming the `ETag` is answered `304`. A
-    range sent with an `if-range` that is not the object's `ETag` gets the
-    whole object.
+    It answers `GET` and `HEAD`.
 
-    A bucket that cannot be read answers `502`, and the reason is logged. A
-    `403` from the bucket answers `404`, as S3 refuses a missing key it may
-    not list, and is logged at debug level, since wrong credentials answer
-    it too.
-    Reads retry once, not ExAws's default ten times, so a reader is not kept
-    waiting on a bucket that is down; `ex_aws: [retries: ...]` on the store
-    sets it otherwise. Each ranged `GET` is pinned to the `ETag` the `HEAD`
-    answered, so an object replaced mid-response ends it short rather than
-    mixing two versions. A `HEAD` that `Plug.Head` turned into a `GET` is
-    still answered without reading the object.
-    Options given to the forward are read over the configured ones, but the
-    links are built from configuration alone, so set `:bucket` and the
-    signing secret there (see "Setting it up" in `AshQuick.Storage.S3.Proxy`).
+      * The object is read with one `HEAD`, and then with ranged `GET`s of
+        `:chunk_size` bytes. Each chunk is sent before the next is read.
+      * A request for one byte range (a video that seeks, a download that
+        resumes) gets a `206` with that range. A request for several
+        ranges gets the whole object.
+      * The bucket's `ETag` and `Last-Modified` are passed on. An
+        `if-none-match` that names the `ETag` gets a `304`. A range sent
+        with an `if-range` that is not the object's `ETag` gets the whole
+        object.
+      * Each ranged `GET` is tied to the `ETag` from the `HEAD`. So when an
+        object is replaced during a response, the response ends early and
+        never mixes two versions.
+      * A `HEAD` that `Plug.Head` turned into a `GET` is still answered
+        without reading the object.
+
+    When the bucket cannot be read, the answer is a `502`, and the reason
+    is logged. A `403` from the bucket gets a `404`, because S3 answers
+    `403` for a missing key that the credentials may not list. It is logged
+    at debug level, because wrong credentials give a `403` too.
+
+    Reads retry once, not ten times as ExAws does by default, so a reader
+    does not wait long on a bucket that is down. Set
+    `ex_aws: [retries: ...]` on the store to change it.
+
+    Options given to the forward win over the configured ones. But links
+    are built from the configuration only, so set `:bucket` and the signing
+    secret there (see "Setting it up" in `AshQuick.Storage.S3.Proxy`).
     """
     @behaviour Elixir.Plug
 

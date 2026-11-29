@@ -9,6 +9,8 @@ defmodule AshQuick.NavTest do
   """
   use ExUnit.Case, async: true
 
+  doctest AshQuick.Nav.Info
+
   import Phoenix.LiveViewTest, only: [render_component: 2]
 
   alias AshQuick.Nav.Info

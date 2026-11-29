@@ -5,6 +5,8 @@ defmodule AshQuick.LiveView.StoredMapTest do
   """
   use ExUnit.Case, async: true
 
+  doctest AshQuick.LiveView.StoredMap
+
   import Phoenix.LiveViewTest
 
   alias AshQuick.LiveView.Components.FieldValue

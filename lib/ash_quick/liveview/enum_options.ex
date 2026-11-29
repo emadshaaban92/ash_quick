@@ -2,23 +2,28 @@ defmodule AshQuick.LiveView.EnumOptions do
   @moduledoc """
   The values a field offers to pick from, and the label each one shows.
 
-  Two kinds of type hold a fixed set of values: an `Ash.Type.Enum` module,
-  whose values and labels are its own (`values/0`, `label/1`), and an atom
-  constrained by `one_of`, whose labels are its values humanized, as
-  `AshQuick.Labels.name/2` draws a name. Given the resource the field belongs
-  to, a label the resource declares for a value (`label :status, :paid_off,
-  "Paid Off in Full"`, see `AshQuick`) is drawn in place of either. Each is
-  translated (`AshQuick.Labels.translate/2`), under the resource's and field's
-  context when given the resource, so a value reads in the reader's language.
-  An `Ash.Type.NewType` over either counts as what it wraps. An atom without
-  `one_of` holds no fixed set: it is typed in, like a string.
+  Two kinds of type have a fixed set of values:
 
-  Forms, the custom filter and the list and details pages all read their
-  options and labels here, so a value reads the same everywhere it shows.
+    * an `Ash.Type.Enum` module, which has its own values and labels
+      (`values/0`, `label/1`)
+    * an atom with a `one_of` constraint, whose labels are its humanized
+      values, as `AshQuick.Labels.name/2` draws a name
 
-  Kept out of `AshQuick.Components` on purpose: that module is imported whole
-  into every QuickView, where a public function would collide with any host
-  helper of the same name.
+  An `Ash.Type.NewType` over one of them counts as the type it wraps. An
+  atom without `one_of` has no fixed set, and is typed in like a string.
+
+  When the resource of the field is given, a label the resource declares
+  for a value (`label :status, :paid_off, "Paid Off in Full"`, see
+  `AshQuick`) is used in place of both. Each label is translated
+  (`AshQuick.Labels.translate/2`), under the context of the resource and
+  the field when the resource is given.
+
+  Forms, the custom filter, the list page and the details page all read
+  their options and labels here, so a value looks the same everywhere.
+
+  These functions are not in `AshQuick.Components`, because every QuickView
+  imports that module, and a public function there could clash with a host
+  function of the same name.
   """
 
   alias Ash.Type.NewType
@@ -30,7 +35,7 @@ defmodule AshQuick.LiveView.EnumOptions do
 
   @doc """
   Whether `field` is picked from a fixed set: `:single` for one value,
-  `:array` for a list of them, or `nil` when it holds no fixed set.
+  `:array` for a list of values, or `nil` when it has no fixed set.
   """
   @spec kind(field | nil) :: :single | :array | nil
   def kind(%{type: {:array, type}} = field) do
@@ -44,9 +49,9 @@ defmodule AshQuick.LiveView.EnumOptions do
   def kind(_field), do: nil
 
   @doc """
-  The `{label, value}` pairs `field` of `resource` offers, in the order its
-  type lists them, or `[]` when it holds no fixed set. For a list field, the
-  pairs of one item.
+  The `{label, value}` pairs that `field` of `resource` offers, in the order
+  its type lists them, or `[]` when it has no fixed set. For a list field,
+  these are the pairs of one item.
   """
   @spec options(field, Ash.Resource.t() | nil) :: [{String.t(), atom | String.t()}]
   def options(field, resource \\ nil) do
@@ -77,8 +82,9 @@ defmodule AshQuick.LiveView.EnumOptions do
   end
 
   @doc """
-  The options whose label holds `search`, ignoring case: what a person types
-  into a select is matched against what they read, not the stored value.
+  The options whose label contains `search`, ignoring case. The text a
+  person types into a select is matched against the labels they see, not
+  the stored values.
   """
   @spec search([{String.t(), term}], String.t() | nil) :: [{String.t(), term}]
   def search(options, search) when search in [nil, ""], do: options
@@ -92,14 +98,15 @@ defmodule AshQuick.LiveView.EnumOptions do
   end
 
   @doc """
-  The label `value` shows as in `field` of `resource`: the label the resource
-  declares for that value, else its enum's label when the field is typed by an
-  `Ash.Type.Enum`, and the value humanized otherwise, `field` given or not,
-  translated (`AshQuick.Labels.translate/2`).
+  The translated label of `value` in `field` of `resource`. It is the label
+  the resource declares for that value, or else its enum's label when the
+  field's type is an `Ash.Type.Enum`, or else the humanized value. The last
+  also applies when `field` is `nil`. It is translated with
+  `AshQuick.Labels.translate/2`.
 
-  A string naming one of the atoms `field` offers reads as that atom: a filter
-  casts its value as Ash compares it (`Ash.Type.coerce/3`), which leaves an
-  atom's the string it was picked as.
+  A string that names one of the atoms `field` offers is read as that atom.
+  A filter casts its value as Ash compares it (`Ash.Type.coerce/3`), which
+  leaves an atom's value as the string it was picked as.
   """
   @spec label(field | nil, atom | String.t(), Ash.Resource.t() | nil) :: String.t()
   def label(field, value, resource \\ nil)

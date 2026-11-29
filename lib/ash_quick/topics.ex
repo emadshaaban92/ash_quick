@@ -1,47 +1,51 @@
 defmodule AshQuick.Topics do
   @moduledoc """
-  The PubSub topics AshQuick publishes and subscribes on.
+  The PubSub topics AshQuick publishes on and subscribes to.
 
-  Both sides of liveness go through here. `AshQuick.PubSub.Transformer` builds a
-  resource's publications from `prefix/1` and the same tenant rules, and
-  `AshQuick.LiveView.Liveness` builds a QuickView's subscriptions from
-  `collection/2` and `record/3` — so a page cannot listen on a topic the
-  resource does not publish. A topic spelled out on either side could disagree
-  with the other, and a subscription to a topic nobody publishes has no
-  symptom: the page simply never updates.
+  Both sides of live updates build their topics here. A resource's
+  publications are built from `prefix/1`, and a QuickView's subscriptions
+  from `collection/2` and `record/3`, with the same tenant rules. So a page
+  cannot listen on a topic the resource does not publish. A subscription to
+  a topic nobody publishes shows no error: the page just never updates.
 
-  The prefix is declared in the resource's `ash_quick.liveness` block and
+  The prefix is declared in the resource's `ash_quick.liveness` block, and
   defaults to its `short_name`.
 
   ## Tenants
 
-  A multitenant resource publishes inside its tenant: `"product:tenant:<t>"`
-  and `"product:tenant:<t>:<id>"`, so a page hears only the writes of the
-  tenant it reads in. `<t>` is what the resource compares a reader's tenant
-  against: the tenant attribute's value under `strategy :attribute`, and the
-  tenant itself (after `Ash.ToTenant`) under `strategy :context`. An attribute
-  resource publishes on its record's attribute as written, so a write made
-  without a tenant still reaches the tenant whose record it changed. A record
-  moved to another tenant is announced in the new one only: a page in the old
-  one holding it is not told, and shows it until it next reads.
+  A multitenant resource publishes inside its tenant, on
+  `"product:tenant:<t>"` and `"product:tenant:<t>:<id>"`. So a page hears
+  only the writes of the tenant it reads in.
 
-  A resource that some reader may read across tenants also publishes every
-  write on the bare topics: one that is `global? true`, or has a read action
-  whose `multitenancy` is `:allow_global`, `:bypass` or `:bypass_all`. A page
-  listens there when it reads across tenants: with no tenant, or through a
-  `:bypass` or `:bypass_all` action (which also listens there for the related
-  records it loads, where their resource publishes there). A resource nobody
-  may read across tenants publishes nothing on the bare topics.
+  `<t>` is the value the resource compares a reader's tenant with:
 
-  A tenant whose value contains the delimiter (`":"`) cannot be
-  told apart from another tenant's record topic, so it is given no topics: its
-  writes are not published inside it and its pages are not live.
+    * with `strategy :attribute`, the value of the tenant attribute
+    * with `strategy :context`, the tenant itself (after `Ash.ToTenant`)
 
-  A resource with no `multitenancy` publishes on the bare topics only, and the
-  reader's tenant plays no part in them.
+  A resource with `strategy :attribute` publishes on the attribute value of
+  the record as written. So a write made without a tenant still reaches
+  the tenant whose record it changed. A record moved to another tenant is
+  announced in the new tenant only. A page in the old tenant that shows it
+  is not told, and shows it until its next read.
 
-  What goes out on these topics is an `AshQuick.PubSub.Notice`, never the
-  record: see there.
+  Some resources can be read across tenants: one that is `global? true`,
+  or one with a read action whose `multitenancy` is `:allow_global`,
+  `:bypass` or `:bypass_all`. Such a resource also publishes every write on
+  the topics without a tenant. A page listens there when it reads across
+  tenants: with no tenant, or through a `:bypass` or `:bypass_all` action.
+  Such an action also listens there for the related records it loads,
+  where their resource publishes there. A resource that nobody may read
+  across tenants publishes nothing on the topics without a tenant.
+
+  A tenant whose value contains the delimiter (`":"`) could be confused
+  with another tenant's record topic. So it gets no topics: its writes are
+  not published inside it, and its pages are not live.
+
+  A resource with no `multitenancy` publishes only on the topics without a
+  tenant, and the reader's tenant is not used.
+
+  The message on these topics is an `AshQuick.PubSub.Notice`, never the
+  record. See that module.
   """
 
   @tenant_segment "tenant"
@@ -49,9 +53,10 @@ defmodule AshQuick.Topics do
   @doc """
   Whether this resource publishes at all.
 
-  False for a resource that does not carry the `AshQuick` extension, and for one
-  that carries it with `enabled? false` — a resource wanting read-only fields
-  without liveness, or one whose write volume makes broadcasting a bad trade.
+  False for a resource without the `AshQuick` extension, and for one that
+  has it with `enabled? false`. A resource sets that when it wants the
+  extension without live updates, or when it has too many writes to
+  broadcast.
   """
   def enabled?(resource) do
     AshQuick in Spark.extensions(resource) and
@@ -61,9 +66,9 @@ defmodule AshQuick.Topics do
   @doc """
   The resource's topic prefix: `"product"`.
 
-  The first segment of every topic the resource publishes, tenant or not. It
-  names the resource on the wire, which is why it has to be unique across
-  resources. Takes a resource or, while it compiles, its DSL state.
+  It is the first segment of every topic the resource publishes, with or
+  without a tenant. It names the resource in PubSub, so it must be unique
+  across resources. Takes a resource or, while it compiles, its DSL state.
   """
   def prefix(resource) do
     Spark.Dsl.Extension.get_opt(resource, [:ash_quick, :liveness], :prefix, nil) ||
@@ -74,14 +79,14 @@ defmodule AshQuick.Topics do
   The resource-wide topic a reader in `tenant` listens on: `"product"`, or
   `"product:tenant:<t>"` on a multitenant resource read in a tenant.
 
-  Published for every create, update and destroy in that tenant, except a
-  quiet update that changes nothing, so a subscriber hears about the whole
-  collection it can read — including records it has never seen. A list
-  listens here, which is how it knows to offer a Reload.
+  Every create, update and destroy in that tenant is published here, except
+  a quiet update that changes nothing. So a subscriber hears about every
+  record it can read, including records it has never seen. A list listens
+  here, and that is how it knows to offer a Reload.
 
-  `tenant` is the tenant the reader reads in, as its scope holds it; `nil`
-  for a reader with none. `nil` comes back for a tenant whose value contains
-  the delimiter, which names no topic.
+  `tenant` is the tenant the reader reads in, as its scope holds it, or
+  `nil` for a reader with none. The result is `nil` for a tenant whose
+  value contains the delimiter, because it has no topic.
   """
   def collection(resource, tenant) do
     case tenant_value(resource, tenant) do
@@ -95,9 +100,9 @@ defmodule AshQuick.Topics do
   One record's topic for a reader in `tenant`: `"product:<id>"`, or
   `"product:tenant:<t>:<id>"` on a multitenant resource read in a tenant.
 
-  Published alongside `collection/2` for the same changes. A details page, and
-  a list for the related records its rows show, listen on these and hear
-  nothing about the rest.
+  The same changes are published here and on `collection/2`. A details page
+  listens here, and so does a list, for the related records its rows show.
+  They hear nothing about other records.
   """
   def record(resource, id, tenant) do
     case collection(resource, tenant) do
@@ -109,7 +114,7 @@ defmodule AshQuick.Topics do
   @doc """
   The delimiter between a topic's segments.
 
-  Matches `Ash.Notifier.PubSub`'s default, since that is what publishes.
+  It is the default of `Ash.Notifier.PubSub`, which publishes the topics.
   """
   def delimiter, do: ":"
 

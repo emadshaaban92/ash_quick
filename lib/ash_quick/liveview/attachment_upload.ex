@@ -1,25 +1,26 @@
 defmodule AshQuick.LiveView.AttachmentUpload do
   @moduledoc ~S"""
-  Signing, naming and checking one attachment upload: what a custom upload
-  widget calls to take part in an AshQuick form the way the built-in inputs
+  Signs, names and checks one attachment upload. A custom upload widget
+  calls these functions to work in an AshQuick form as the built-in inputs
   do.
 
-  An `AshQuick.AshTypes.Attachment` field's form allows an upload named
-  `"#{phx_field.name}_upload"` and does the rest itself. A widget that allows
-  its own upload, or signs its own entries, builds it from these:
+  The form of an `AshQuick.AshTypes.Attachment` field allows an upload named
+  `"#{phx_field.name}_upload"`, and does the rest itself. A widget that
+  allows its own upload, or signs its own entries, uses these:
 
     * `presign_attachment_upload/3` is the `:external` function for
-      `Phoenix.LiveView.allow_upload/3` when the storage module takes uploads
-      in the browser. It refuses a name the field does not accept, takes
-      custody of the object, and records its key as one the page minted, so
-      the form takes it back from a post.
-    * `upload_error_message/1` words any error
+      `Phoenix.LiveView.allow_upload/3`, when the storage module takes
+      uploads from the browser. It refuses a name the field does not
+      accept, tells the host about the object, and records the object's
+      key as one this page created. The form then accepts that key in a
+      post.
+    * `upload_error_message/1` gives the text for any error
       `Phoenix.Component.upload_errors/2` returns.
-    * `safe_filename/1` is the slug every key built from a browser-supplied
-      name must go through.
+    * `safe_filename/1` makes a safe key segment from a file name. Every
+      key built from a name the browser sent must use it.
 
-  The constraints each takes are the field's own: an attachment field's
-  `constraints`, or an array field's `:items`.
+  Each takes the field's own constraints: the `constraints` of an
+  attachment field, or the `:items` of an array field.
   """
   require Logger
   use Gettext, backend: AshQuick.Gettext
@@ -84,63 +85,74 @@ defmodule AshQuick.LiveView.AttachmentUpload do
   end
 
   @doc """
-  Names where the browser writes one upload entry: the storage module's
-  `c:AshQuick.Storage.upload_target/2`, asked for the write key. Only called
-  when the storage module takes uploads externally.
+  Says where the browser writes one upload entry. It asks the storage
+  module's `c:AshQuick.Storage.upload_target/2` for a target for the write
+  key. It is called only when the storage module takes uploads from the
+  browser.
+
+  ## Two keys
 
   The key the record will store is the **serving** key, built from the
-  field's `:visibility`. Where the bytes actually go is
-  `AshQuick.Storage.object_arriving/2`'s call — a host that holds objects somewhere
-  first hands back a different key, and the target is asked for that one.
-  The form's save rebuilds the serving key from the same entry, so the
-  record never learns where the bytes waited.
+  field's `:visibility`. `AshQuick.Storage.object_arriving/2` decides where
+  the bytes really go. A host that first holds objects somewhere else
+  returns a different key, and the target is asked for that one. The form's
+  save builds the serving key again from the same entry, so the record
+  never holds the key the bytes waited at.
 
-  Both keys go back to the browser: `key` is where to write, `serving_key`
-  is the name every surface will render the object under. A client that
-  wants to say something about an object it just picked —
-  `AshQuick.Components.attachment_img/1` marks its placeholder with the
-  serving key — has it stated rather than having to derive it from where the
-  bytes happen to be waiting.
+  Both keys go back to the browser: `key` is where to write, and
+  `serving_key` is the name every page will draw the object under. So a
+  client that wants to mark an object it just picked has the serving key,
+  and does not have to work it out. `AshQuick.Components.attachment_img/1`
+  marks its placeholder with it.
 
-  Custody is taken here, at presign, rather than at submit: `auto_upload:
-  true` means the bytes land as soon as a file is picked, so an object the
-  host was told about only on save would be one it never heard of for every
-  form that is abandoned.
+  The host is told about the object here, at presign, not at submit. With
+  `auto_upload: true` the bytes arrive as soon as a file is picked. If the
+  host were told only on save, it would never hear of the objects of a form
+  that is abandoned.
 
-  The serving key is also recorded on the socket as one this page minted,
-  for the top-level field the entry's upload is named after
-  (`"form[field]_upload"`, or a sub-form's upload under that field). The
-  library's own save and progress paths record it again, for the same field,
-  when they consume the entry; the record made here is what binds it before
-  then (a post that names it ahead of the save) and for a host that consumes
-  the entry itself.
+  ## Keys the page created
 
-  A form takes back only attachment keys it issued, and a minted key counts
-  in the field it was uploaded for and in no other field the action takes as
-  input, since the upload checked the file against that field's types and
-  size. A field the action does not take (one a change folds the upload
-  onto) holds it wherever it was uploaded, so a change that builds an
-  attachment from an argument that is not an attachment (a string, a map)
-  makes that field trust any key the page minted. The binding is per
-  top-level field: under a sub-form, a key can still move between attachment
-  fields under the same top-level field (a row's scan into a row's photo). A
-  host that signs its own uploads without this function, or under an upload
-  not named after a form field, has its keys dropped from the post.
+  The serving key is also recorded on the socket as a key this page
+  created, for the top-level field the entry's upload is named after
+  (`"form[field]_upload"`, or a sub-form's upload under that field).
+  AshQuick's own save and progress code records it again, for the same
+  field, when it consumes the entry. The record made here covers the time
+  before that (a post that names the key before the save), and a host that
+  consumes the entry itself.
 
-  The field's `:accepts` and `:max_size_mb` go with it because they cannot
-  be recovered later — a key alone does not say which Ash type constraint
-  produced it.
+  A form accepts only attachment keys it issued:
+
+    * A key counts in the field it was uploaded for, and in no other field
+      the action takes as input. The upload checked the file against that
+      field's types and size.
+    * A field the action does not take (one that a change puts the upload
+      into) accepts a key wherever it was uploaded. So a change that builds
+      an attachment from an argument that is not an attachment (a string,
+      a map) makes that field trust any key the page created.
+    * The rule works by top-level field. Under a sub-form, a key can still
+      move between attachment fields under the same top-level field (from
+      a row's scan to a row's photo).
+    * A host that signs its own uploads without this function, or under an
+      upload not named after a form field, has its keys dropped from the
+      post.
+
+  The field's `:accepts` and `:max_size_mb` are recorded with the key,
+  because they cannot be found later: a key does not say which type
+  constraint it was made under.
+
+  ## What is refused, and what the target is told
 
   An entry whose name does not end in one of the field's extensions never
-  gets here from a form: the upload's `:validator` refuses it first. Called
-  with one anyway, it is refused before any key is opened or signed.
+  gets here from a form, because the upload's `:validator` refuses it
+  first. If this function is called with such an entry anyway, it refuses
+  it before any key is opened or signed.
 
-  The target is told the type the name's extension stands for and the
-  entry's declared size (`:content_type`, `:content_length`), never the
-  browser's declared type. `max_file_size` on `allow_upload/3` only bounds
-  what the browser offers at preflight, so a target that does not bind the
-  length lets anyone holding it store an object of any size, and one that
-  does not bind the type lets them store it as any type.
+  The target is told the type the name's extension stands for, and the
+  entry's declared size (`:content_type`, `:content_length`). It is never
+  told the type the browser declared. `max_file_size` on `allow_upload/3`
+  only limits what the browser offers at preflight. So a target that does
+  not bind the length lets anyone who has it store an object of any size,
+  and a target that does not bind the type lets them store it as any type.
   """
   def presign_attachment_upload(entry, socket, constraints) do
     case accepted_media_type(entry, constraints) do
@@ -181,12 +193,11 @@ defmodule AshQuick.LiveView.AttachmentUpload do
   end
 
   @doc """
-  Renders an upload entry's error for the surface the file was picked on.
+  The text of an upload entry's error, to show where the file was picked.
 
-  Every error `Phoenix.Component.upload_errors/2` can return has to land
-  somewhere: a picker that only knows the built-in atoms crashes the render
-  the first time the presigner refuses an entry, which is a live page lost to
-  an error the user was supposed to just read.
+  It handles every error `Phoenix.Component.upload_errors/2` can return. A
+  picker that knows only the built-in atoms would crash the page the first
+  time the presigner refuses an entry.
   """
   def upload_error_message(:too_large), do: gettext("Too large")
   def upload_error_message(:too_many_files), do: gettext("You have selected too many files")
@@ -239,21 +250,25 @@ defmodule AshQuick.LiveView.AttachmentUpload do
   end
 
   @doc """
-  Slugifies a browser-supplied filename into a storage-key-safe segment.
+  Turns a file name sent by the browser into a segment that is safe in a
+  storage key.
 
-  The human-readable filename in a key is cosmetic — a UUID guarantees
-  uniqueness and `original_filename` preserves the real name for display.
-  Slugifying keeps URL-unsafe characters (spaces, parens, `#`, unicode, ...)
-  out of the storage key, and therefore out of the URL. Both the base name
-  and the extension are slugged — the extension keeps only `[a-z0-9]` so
-  something like `report.jp g` or `x.htm<b>l` can't smuggle spaces, control
-  bytes, or markup into the key.
+  The file name in a key is only there to be read by people. A UUID makes
+  the key unique, and `original_filename` keeps the real name for display.
+  This function keeps characters that are unsafe in a URL (spaces,
+  parentheses, `#`, unicode and so on) out of the key, and so out of the
+  URL. It cleans both the base name and the extension. The extension keeps
+  only `[a-z0-9]`, so a name like `report.jp g` or `x.htm<b>l` cannot put
+  spaces, control bytes or markup into the key.
 
-  Crucially it is also the traversal guard: `Path.basename/2` strips any
-  directory components and the `[^a-z0-9]+` collapse destroys `.` and `/`,
-  so a `client_name` like `../../public/evil.html` can never escape its
-  intended prefix. Every presigned-upload key builder that interpolates a
-  browser-controlled name MUST route it through this function.
+  It also stops path traversal. `Path.basename/2` removes every directory
+  part, and replacing `[^a-z0-9]+` removes `.` and `/`. So a `client_name`
+  like `../../public/evil.html` can never leave its prefix. Every function
+  that builds an upload key from a name the browser controls MUST pass the
+  name through this function.
+
+      iex> AshQuick.LiveView.AttachmentUpload.safe_filename("../My Doc (1).PDF")
+      "my-doc-1.pdf"
   """
   def safe_filename(name) when is_binary(name) do
     ext = name |> Path.extname() |> slug_extension()

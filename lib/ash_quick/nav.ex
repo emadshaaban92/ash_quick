@@ -1,7 +1,7 @@
 defmodule AshQuick.Nav do
   @moduledoc """
-  The host's navigation registry: one declaration the sidebar and the apps
-  grid are both rendered from.
+  The host's navigation: one declaration that the sidebar and the apps grid
+  are both drawn from.
 
       defmodule MyAppWeb.Nav do
         use AshQuick.Nav,
@@ -19,41 +19,43 @@ defmodule AshQuick.Nav do
 
       config :ash_quick, nav: MyAppWeb.Nav
 
-  The two modules a nav is resolved against are declared on it, since it is
-  the one place that has to know them: `:router` is what its QuickViews are
-  discovered from, and `:access_control` is what every rendering of it filters
-  through. Both are optional, and neither is called while the nav compiles —
-  the router compiles the views the nav names, so reading it here would be a
-  cycle. Both are written out as literal module names: a nav given a module
-  attribute or an `Application.compile_env/3` call refuses to compile, since
-  `Spark.Dsl` would otherwise drop the options and leave the nav unfiltered.
+  The nav names two modules. Its QuickViews are found in `:router`, and
+  every drawing of it is filtered through `:access_control`. Both are
+  optional. Neither is called while the nav compiles, because the router
+  compiles the views the nav names, and reading it here would be a compile
+  cycle.
 
-  ## What is declared and what is discovered
+  Write both as literal module names. A nav given a module attribute or an
+  `Application.compile_env/3` call does not compile. If it did compile,
+  `Spark.Dsl` would drop the options, and the nav would not be filtered.
 
-  Paths are not listed twice. `AshQuick.Nav.Info` walks the declared router
-  for the base path every `AshQuick.LiveView.Router.quick_view/3` route
-  carries, so every QuickView is already an entry, labelled from its resource
-  and drawn with a default icon. A declaration only states what the router
-  cannot: a better label, an icon, a group, or a path the router serves
-  through something that is not a QuickView.
+  ## What is declared and what is found
 
-  Discovery is off the router rather than off the resources because the
-  router is what serves the request. A path guessed from a resource can
-  disagree with the route — and a resource with no route at all becomes a
-  link to nowhere.
+  Do not list paths twice. `AshQuick.Nav.Info` reads the declared router
+  for the base path of every `AshQuick.LiveView.Router.quick_view/3` route.
+  So every QuickView is already an entry, with a label from its resource
+  and a default icon. A declaration adds only what the router cannot know:
+  a better label, an icon, a group, or a path the router serves with
+  something that is not a QuickView.
 
-  With no router declared the registry is what the nav declares alone; with
-  no declarations it is the discovered routes alone, ungrouped: a working
-  sidebar with derived labels and default icons.
+  Entries are found in the router, not in the resources, because the
+  router serves the request. A path guessed from a resource could differ
+  from the route, and a resource with no route would be a dead link.
+
+  With no router declared, the nav holds only what it declares. With no
+  declarations, it holds only the routes found, ungrouped: a working
+  sidebar with default labels and icons.
 
   ## Navigation is not authorization
 
-  The registry says what exists, never who may see it. Every rendering
-  filters through the declared `AshQuick.AccessControl`, and a group whose
-  every path the viewer is denied does not render. With none declared,
-  nothing is filtered. The two stay separate lists a human writes; what they
-  can no longer do is silently disagree, since a declared path the router
-  does not serve, and a granted route no entry covers, are both assertable.
+  The nav says what exists, not who may see it. Every drawing of it is
+  filtered through the declared `AshQuick.AccessControl`, and a group in
+  which the viewer is denied every path is not drawn. With no access
+  control declared, nothing is filtered.
+
+  The nav and the access control stay two lists. A test can check that
+  they agree: `mix ash_quick.check` reports a declared path the router does
+  not serve, and a granted route that no entry covers.
   """
 
   use Spark.Dsl,

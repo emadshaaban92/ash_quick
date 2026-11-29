@@ -1,25 +1,38 @@
 defmodule AshQuick.FormInput.Money do
   @moduledoc """
-  The form input for an `AshMoney.Types.Money` field: an amount box beside a
-  currency select, which post `form[price][amount]` and
+  The form input for an `AshMoney.Types.Money` field: an amount box beside
+  a currency select. They post `form[price][amount]` and
   `form[price][currency]`, the map AshMoney casts to a `Money`.
 
-  The currencies offered are those the field's
-  `constraints ex_money_opts: [only: ..., except: ...]` allows, codes or
-  currency types as ex_money reads them, and always the one the field holds.
-  With no `only`, they are the current ones less the metals and units no
-  price is in (`XAU`, `XDR`, `XTS`, `XXX`, ...): some 165 codes, so name the
-  ones a field takes. AshMoney itself casts any currency posted. With one to offer there is nothing to
-  pick: the code is drawn as fixed text and posted from a hidden input. The
-  select starts at the held currency, else `ex_money_opts[:default_currency]`,
-  else the currency of the reader's locale.
+  ## Currencies
 
-  The amount is typed as a number is in AshQuick's other number inputs:
-  left to right inside a right-to-left page, with Arabic-Indic and Persian
-  digits read as 0-9 and a decimal comma as a point on the way in.
+  The select offers the currencies that the field's
+  `constraints ex_money_opts: [only: ..., except: ...]` allows, given as
+  codes or currency types as ex_money reads them. It always offers the
+  currency the field holds.
 
-  AshQuick's own input for the type (`AshQuick.FormInput`); a host naming a
-  `Money` NewType of its own can name this module for it too, and
+  With no `only`, it offers the current currencies without the metals and
+  the units that no price uses (`XAU`, `XDR`, `XTS`, `XXX`, ...). That is
+  about 165 codes, so name the ones a field takes. AshMoney itself casts
+  any currency that is posted.
+
+  With one currency to offer, there is nothing to pick: the code is drawn
+  as fixed text and posted from a hidden input.
+
+  The select starts at the currency the field holds, or else
+  `ex_money_opts[:default_currency]`, or else the currency of the reader's
+  locale.
+
+  ## Amount
+
+  The amount is typed like a number in AshQuick's other number inputs: left
+  to right, also inside a right-to-left page. Arabic-Indic and Persian
+  digits are read as 0-9, and a decimal comma as a point.
+
+  ## Using it
+
+  This is AshQuick's own input for the type (see `AshQuick.FormInput`). A
+  host can also name this module for its own NewType of `Money`.
   `AshMoney.Types.Money => false` turns it off.
   """
 

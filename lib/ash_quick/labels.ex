@@ -2,26 +2,28 @@ defmodule AshQuick.Labels do
   @moduledoc """
   The labels AshQuick draws, in the reader's language.
 
-  A label is English wherever it comes from: a field, action or value name
-  humanized, a resource's own `labels` (see `AshQuick`), a `label:` option,
-  an enum's own label, a nav entry or group. Many are fixed when a QuickView
-  or a nav compiles, so each is translated when it is drawn, on the process
-  that renders, where the reader's locale is set. The English label is the
-  msgid, looked up like AshQuick's own strings: in the `ash_quick` domain of
-  the host's `:gettext` backend (see `AshQuick.Gettext`). With no backend, or
-  no translation, a label is drawn as it is. `mix ash_quick.gen.gettext`
+  Every label starts in English. It can be a humanized field, action or
+  value name, a resource's own `labels` (see `AshQuick`), a `label:`
+  option, an enum's own label, or a nav entry or group.
+
+  Many labels are fixed when a QuickView or a nav compiles. So each label
+  is translated when it is drawn, on the process that renders, where the
+  reader's locale is set. The English label is the msgid. It is looked up
+  like AshQuick's own strings: in the `ash_quick` domain of the host's
+  `:gettext` backend (see `AshQuick.Gettext`). With no backend, or no
+  translation, the label is drawn as it is. `mix ash_quick.gen.gettext`
   lists the labels a host's pages draw.
 
-  A label of a resource is looked up under the resource's context first
-  (`context/2`: `msgctxt "loan"` for a field, action or argument,
-  `"loan.status"` for a value), and without one after, so a language whose
-  words agree with the noun they describe translates a label differently
-  where it needs to, and nowhere else.
+  A label of a resource is first looked up under the resource's context
+  (`context/2`): `msgctxt "loan"` for a field, action or argument, and
+  `"loan.status"` for a value. Then it is looked up without a context. So
+  a language in which a word changes with the noun it describes can
+  translate one label differently where it needs to.
 
-  A custom template that draws a resource's fields, actions or values calls
-  these with the resource, so it reads the same as the pages around it: a
-  label the resource declares is drawn in place of the humanized name, and
-  `value/3` labels a value the way the pages do.
+  A custom template that draws a resource's fields, actions or values
+  should call these functions with the resource. Then it reads like the
+  pages around it: a label the resource declares is drawn in place of the
+  humanized name, and `value/3` labels a value as the pages do.
   """
 
   alias AshQuick.Labels.Catalogue
@@ -32,16 +34,18 @@ defmodule AshQuick.Labels do
   @doc """
   `label` in the reader's language.
 
-  With a `context` (`context/2`), the translation the catalogue gives `label`
-  under that `msgctxt` is drawn, and `label`'s context-free translation where
-  it gives none: a language whose words agree with the noun they describe
-  translates "Cancelled" one way for a loan and another for an approval, and
-  every other label needs no context. A label translated neither way reaches
-  the backend's `handle_missing_translation/5` with its context, and is
-  emitted as `[:ash_quick, :translation, :missing]` (see `AshQuick.Telemetry`).
+  With a `context` (`context/2`), the translation of `label` under that
+  `msgctxt` is used. Where the catalogue has none, the translation without
+  a context is used. So a language in which a word changes with the noun it
+  describes can translate "Cancelled" one way for a loan and another way
+  for an approval, and every other label needs no context.
 
-  Anything but a string is drawn as it is: `nil`, or markup a `label:` option
-  holds.
+  A label with neither translation reaches the backend's
+  `handle_missing_translation/5` with its context, and is emitted as
+  `[:ash_quick, :translation, :missing]` (see `AshQuick.Telemetry`).
+
+  Anything that is not a string is drawn as it is: `nil`, or markup in a
+  `label:` option.
   """
   def translate(label, context \\ nil)
 
@@ -55,12 +59,13 @@ defmodule AshQuick.Labels do
   def translate(label, _context), do: label
 
   @doc """
-  The `msgctxt` a label of `resource` is translated under: its short name,
-  `"loan"`, for a field, action or argument, and that and the field's name,
-  `"loan.status"`, for a value of `field_name`. `nil` without a resource.
+  The `msgctxt` a label of `resource` is translated under. For a field,
+  action or argument it is the resource's short name, such as `"loan"`. For
+  a value of `field_name` it is the short name and the field's name, such
+  as `"loan.status"`. It is `nil` without a resource.
 
-  The short name is the resource's own (`resource do short_name ... end`), so
-  two resources sharing one share their contexts.
+  The short name is the resource's own (`resource do short_name ... end`).
+  Two resources with the same short name share their contexts.
   """
   def context(resource, field_name \\ nil)
 
@@ -108,23 +113,25 @@ defmodule AshQuick.Labels do
   end
 
   @doc """
-  The label of a field, action or argument `name` of `resource`: the label the
-  resource declares for it, or its name humanized, translated.
+  The translated label of the field, action or argument `name` of
+  `resource`: the label the resource declares for it, or else its humanized
+  name.
 
-  Without a resource, the name humanized, translated.
+  Without a resource, it is the humanized name, translated.
   """
   def name(name, resource \\ nil),
     do: name |> english(resource) |> translate(context(resource))
 
   @doc """
-  The label a `:fields` entry is drawn with, as a column, a details row, a
-  filter or an export header: its `label:`, or the label `resource` declares
-  for the field it names, or its name humanized, translated.
+  The translated label a `:fields` entry is drawn with, as a column, a
+  details row, a filter or an export header. It is the entry's `label:`, or
+  else the label `resource` declares for the field, or else the field's
+  humanized name.
 
-  A QuickView's own fields already carry their label, so `resource` is only
-  read for an entry as written under `:fields`. A relationship path is
-  labelled by the field it reaches on the related resource, `[owner: :name]`
-  by the owner's `:name`.
+  A QuickView's own fields already have their label. So `resource` is read
+  only for an entry as it is written under `:fields`. A relationship path
+  gets the label of the field it reaches on the related resource:
+  `[owner: :name]` gets the label of the owner's `:name`.
   """
   def field(field, resource \\ nil)
 
@@ -135,12 +142,16 @@ defmodule AshQuick.Labels do
   def field(field, resource), do: field |> QuickField.normalize(resource) |> field()
 
   @doc """
-  The label `value` of the field, or action argument, `field_name` of
-  `resource` is drawn with: the label the resource declares for that value
-  (`label :status, :paid_off, "Paid Off in Full"`), else its enum's label when
-  the field is typed by an `Ash.Type.Enum`, else its name humanized,
-  translated. A field the resource lacks labels `value` humanized. `nil` is
-  drawn as nothing.
+  The translated label of `value`, a value of the field or action argument
+  `field_name` of `resource`. It is the first of these that exists:
+
+    * the label the resource declares for that value
+      (`label :status, :paid_off, "Paid Off in Full"`)
+    * its enum's label, when the field's type is an `Ash.Type.Enum`
+    * its humanized name
+
+  For a field the resource does not have, it is the humanized `value`. For
+  `nil` it is `nil`.
 
       Labels.value(MyApp.Loan, :status, @record.status)
   """
@@ -164,18 +175,20 @@ defmodule AshQuick.Labels do
   end
 
   @doc """
-  The help text drawn under the form input of `field`, an attribute, action
-  argument or relationship of `resource`, on the form of `action` (its name,
-  or the action), in the reader's language: the `help` the resource declares
-  for it on that action (`help :plate_number, "…", action: :inspect`), else
-  the one it declares for every form (`help :price, "Before tax"`), translated
-  under the resource's context. `nil` when it declares none. A field's Ash
-  `description` is never help.
+  The help text drawn under the form input of `field`, in the reader's
+  language. `field` is an attribute, action argument or relationship of
+  `resource`, and `action` is the form's action or its name.
+
+  It is the `help` the resource declares for the field on that action
+  (`help :plate_number, "…", action: :inspect`), or else the one it
+  declares for every form (`help :price, "Before tax"`). It is translated
+  under the resource's context. It is `nil` when the resource declares
+  none. A field's Ash `description` is never used as help.
 
   Without an action, only an entry declared for every form is read.
 
-  A `belongs_to` relationship reads the entries under its own name first,
-  and its source attribute's after.
+  For a `belongs_to` relationship, the entries under its own name are read
+  first, and then those of its source attribute.
 
       Labels.help(Ash.Resource.Info.attribute(MyApp.Product, :price), MyApp.Product, :create)
   """

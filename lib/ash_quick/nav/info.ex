@@ -1,11 +1,11 @@
 defmodule AshQuick.Nav.Info do
   @moduledoc """
-  Resolves a declared nav against the routes a router actually serves, and
-  filters the result to what a scope can reach.
+  Resolves a declared nav against the routes a router serves, and filters
+  the result to what a scope may open.
 
-  `sections/1` is what the sidebar and the grid both render. Everything below
-  it is exposed so the same registry can be asserted against the router and
-  against the host's access control in a test.
+  The sidebar and the grid both draw `sections/1`. The other functions are
+  public so a test can check the same nav against the router and the host's
+  access control.
   """
 
   alias AshQuick.Config
@@ -18,13 +18,13 @@ defmodule AshQuick.Nav.Info do
   @default_icon "hero-rectangle-stack-solid"
 
   @doc """
-  The nav `scope` can reach, in declaration order, labelled in the reader's
-  language (`AshQuick.Labels.translate/1`).
+  The nav that `scope` may open, in the order it was declared, with labels
+  in the reader's language (`AshQuick.Labels.translate/1`).
 
-  Groups render in the order they were declared, holding only the entries the
-  scope is allowed to navigate to; a group left with none is dropped. Entries
-  belonging to no group come first, in one section with no group — the sidebar
-  renders them without a heading and the grid skips them.
+  Groups come in the order they were declared. Each holds only the entries
+  the scope may open, and a group with none is dropped. Entries in no group
+  come first, in one section with no group. The sidebar draws that section
+  without a heading, and the grid skips it.
   """
   def sections(scope), do: sections(scope, Config.nav())
 
@@ -51,11 +51,10 @@ defmodule AshQuick.Nav.Info do
   end
 
   @doc """
-  Every entry, reachable or not: the declared ones first, then the QuickViews
-  the router serves that nothing declared.
+  Every entry, whether a scope may open it or not: the declared ones first,
+  then the QuickViews the router serves that the nav does not declare.
 
-  Each comes back resolved — a label and an icon, whether or not the
-  declaration supplied them.
+  Each has a label and an icon, even when the declaration gave none.
   """
   def entries(nav, router) do
     nav
@@ -78,10 +77,10 @@ defmodule AshQuick.Nav.Info do
   @doc """
   The base path of every QuickView `router` serves, paired with its resource.
 
-  Read off the route metadata `AshQuick.LiveView.Router.quick_view/3` writes,
-  so the four routes a QuickView answers collapse onto the one path it is
-  reached at without any path parsing, and a path the router does not serve
-  cannot appear.
+  It is read from the route metadata that
+  `AshQuick.LiveView.Router.quick_view/3` writes. So the routes of one
+  QuickView give one base path, with no path parsing, and a path the router
+  does not serve cannot appear.
   """
   def discovered(nil), do: []
 
@@ -96,17 +95,23 @@ defmodule AshQuick.Nav.Info do
   end
 
   @doc """
-  Whether `path` is covered by `routes` — equal to one, or directly under it.
+  Whether `routes` covers `path`: the path is equal to a route, or under
+  one.
 
-  The rule the whole registry matches on, and the one
-  `AshQuick.LiveView.RouteGate` applies on navigation: an entry for
-  `/products` is reachable by a scope granted `/products`, and `/scan/history`
-  by one granted `/scan`.
+  The nav uses this rule everywhere, and `AshQuick.LiveView.RouteGate`
+  uses it on navigation. A scope granted `/products` may open an entry for
+  `/products`, and a scope granted `/scan` may open `/scan/history`.
 
-  The path and every route are matched as the router reads them, with empty
-  segments dropped, so `//users` and `/users/` are `/users`. Matched as
-  written, a `/` grant would cover `//users`, which Phoenix serves as `/users`.
-  A `nil` path is `/`.
+  The path and every route are matched as the router reads them, with
+  empty segments dropped. So `//users` and `/users/` are `/users`. If they
+  were matched as written, a grant of `/` would cover `//users`, which
+  Phoenix serves as `/users`. A `nil` path is `/`.
+
+      iex> AshQuick.Nav.Info.allowed?("/products/123", ["/products"])
+      true
+
+      iex> AshQuick.Nav.Info.allowed?("/products_archive", ["/products"])
+      false
   """
   def allowed?(_path, :all), do: true
 
@@ -128,7 +133,7 @@ defmodule AshQuick.Nav.Info do
     do: "/" <> Enum.join(String.split(path, "/", trim: true), "/")
 
   @doc """
-  The routes `scope` may navigate to, or `:all` when `nav` declares no access
+  The routes `scope` may open, or `:all` when `nav` declares no access
   control.
   """
   def allowed_routes(scope, nav) do
@@ -139,17 +144,19 @@ defmodule AshQuick.Nav.Info do
   end
 
   @doc """
-  The details page `record` opens at for `scope`, or `nil` when there is none
-  it may navigate to.
+  The path of the details page of `record` for `scope`, or `nil` when
+  there is none the scope may open.
 
-  The base path is the one the record's resource declared under `display`,
-  when the router serves it as a QuickView over that resource with a details
-  route; else the one `details_base_paths/2` finds — and only when it finds
-  exactly one, since a resource served by two pages has not said which is its
-  own. The access control is asked about the record's own path, so a scope
-  granted only part of a resource's pages is linked to only those.
+  The base path is the one the record's resource declares under `display`,
+  when the router serves it as a QuickView over that resource with a
+  details route. Otherwise it is the one `details_base_paths/2` finds, but
+  only when it finds exactly one: a resource served by two pages has not
+  said which is its own.
 
-  A page linking several records builds one `details_linker/3` instead.
+  The access control is asked about the record's own path. So a scope
+  granted only some of a resource's pages gets links to only those.
+
+  A page that links several records should build one `details_linker/3`.
   """
   def details_path(record, scope), do: details_path(record, scope, Config.nav())
 
@@ -159,13 +166,13 @@ defmodule AshQuick.Nav.Info do
   def details_path(_record, _scope, _nav), do: nil
 
   @doc """
-  A function answering `details_path/3` for `scope`, for records of
-  `resources`, which a page builds once per render and asks about each record
-  it links. A record of any other resource has no path.
+  A function that returns what `details_path/3` returns for `scope`, for
+  records of `resources`. A page builds it once for each render, and calls
+  it for each record it links. A record of any other resource has no path.
 
-  Each resource's base path is resolved once, when it is built, and the access
-  control is asked once — and not at all when none of `resources` has a
-  details page to link to.
+  Each resource's base path is resolved once, when the function is built.
+  The access control is asked once, and not at all when none of
+  `resources` has a details page.
   """
   def details_linker(resources, scope, nav \\ Config.nav()) do
     router = router(nav)
@@ -195,12 +202,13 @@ defmodule AshQuick.Nav.Info do
   defp record_details_path(_record, _bases, _allowed), do: nil
 
   @doc """
-  The base path `resource`'s records open at, or `nil`: its declared
-  `display` path when it is one of `details_base_paths/2`, else the only one
-  `details_base_paths/2` finds.
+  The base path of the details pages of `resource`, or `nil`. It is the
+  resource's declared `display` path when that is one of
+  `details_base_paths/2`, or else the only one `details_base_paths/2`
+  finds.
 
-  A declared path the router does not serve that way is no answer rather
-  than a link to a page that is not there; `mix ash_quick.check` reports it.
+  A declared path that the router does not serve this way gives `nil`, not
+  a link to a missing page. `mix ash_quick.check` reports it.
   """
   def base_path(resource, router) do
     paths = details_base_paths(resource, router)
@@ -213,12 +221,12 @@ defmodule AshQuick.Nav.Info do
   end
 
   @doc """
-  The base path of every QuickView `router` serves `resource` at with a
-  details route: `<path>/:id` is a route of that QuickView, over `resource`.
+  The base path of every QuickView that `router` serves over `resource`
+  with a details route (`<path>/:id` is a route of that QuickView).
 
   A base path with a dynamic segment (a QuickView inside
-  `scope "/orgs/:org_id"`) is left out, since nothing here knows what to
-  fill it with.
+  `scope "/orgs/:org_id"`) is left out, because its value is not known
+  here.
   """
   def details_base_paths(resource, router) do
     for {path, ^resource} <- details_pages(router), do: path
