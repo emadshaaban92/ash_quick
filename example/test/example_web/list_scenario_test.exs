@@ -568,8 +568,8 @@ defmodule ExampleWeb.ListScenarioTest do
 
       product(name: "Four-season tent", actor: admin)
 
-      # `exceed`, `nimble_csv` and `briefly` are dependencies of the example
-      # app, so both formats are offered. No product action carries
+      # `exceed` and `nimble_csv` are dependencies of the example app, so
+      # both formats are offered. No product action carries
       # `AshQuick.Print`, so nothing here prints.
       assert AshQuick.Config.export_formats() == [:xlsx, :csv]
 

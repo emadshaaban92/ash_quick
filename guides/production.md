@@ -78,7 +78,7 @@ broken.
 
 | Dependency | What it enables |
 |---|---|
-| `exceed`, `nimble_csv`, `briefly` | Excel export (`exceed`), CSV export (`nimble_csv`); either needs `briefly` |
+| `exceed`, `nimble_csv` | Excel export (`exceed`), CSV export (`nimble_csv`) |
 | `chromic_pdf`, `merge_pdf` | Printing (`AshQuick.Print`) |
 | `ex_aws`, `ex_aws_s3` | `AshQuick.Storage.S3`, the default object store, and `AshQuick.Storage.S3.Proxy` |
 | `ex_money` | Rendering `Money` values |
@@ -86,9 +86,8 @@ broken.
 
 Export is feature-detected at runtime (`AshQuick.Config.export_formats/0`),
 one format at a time: the Export menu offers Excel with `exceed` and CSV with
-`nimble_csv`, so a host that wants only CSV adds only `nimble_csv`. Both are
-written through a temporary file from `briefly`; without it, or without
-either format's library, the list has no Export control.
+`nimble_csv`, so a host that wants only CSV adds only `nimble_csv`. Without
+either library the list has no Export control.
 
 Printing has no control of its own: an action that carries `AshQuick.Print`
 needs ChromicPDF, and a resource with the `AshQuick` extension does not
