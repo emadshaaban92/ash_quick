@@ -1,12 +1,7 @@
 defmodule AshQuick.LiveView.QuickView do
   @moduledoc """
-  The main macro that wires up a full CRUD LiveView from declarative config.
-
-  `use AshQuick.LiveView.QuickView` turns a module into a LiveView with automatic
-  list, detail, create, and update views — driven entirely by your Ash resource
-  definition and a small set of options.
-
-  ## Minimal example
+  Turns a module into a LiveView with list, details, create, update and
+  destroy pages for one Ash resource.
 
       defmodule MyAppWeb.ProductLive.Quick do
         use AshQuick.LiveView.QuickView,
@@ -22,62 +17,34 @@ defmodule AshQuick.LiveView.QuickView do
 
   ## Router setup
 
-  Routes are declared with `AshQuick.LiveView.Router.quick_view/3`, which
-  states the path once and pins it to the routes it generates. The layout
-  must be set on the `live_session` (QuickView does not set one):
+  Declare the routes with `AshQuick.LiveView.Router.quick_view/3`. QuickView
+  sets no layout, so set one on the `live_session`:
 
       import AshQuick.LiveView.Router
 
       live_session :my_session, layout: {MyAppWeb.Layouts, :app} do
         quick_view "/products", ProductLive.Quick
-        # ...
       end
+
+  The path is declared only in the router. The view reads it from the route
+  as the `@base_path` assign.
 
   ## Options
 
-  ### Required
-
-    * `:resource` — The Ash resource module (e.g. `MyApp.Catalog.Product`).
-
-  The URL the view is served at is not an option here — it is declared once in
-  the router, with `AshQuick.LiveView.Router.quick_view/3`, and read back from
-  the route as the `@base_path` assign.
-
-  ### Optional
-
-    * `:sort_by` — Default sort for list queries (e.g. `[name: :asc]`). A
-      column the visitor sorts by (see `:sortable` under `:list`) goes ahead
-      of it, and it orders the rows that column ties on. A `sensitive?`
-      field is refused when the QuickView compiles, since the order of the
-      rows would give its masked value away.
+    * `:resource` — Required. The Ash resource module.
+    * `:sort_by` — The default sort of the list, such as `[name: :asc]`. A
+      column the visitor sorts by (see `:sortable`) comes before it, and
+      `:sort_by` then orders the rows that are equal in that column. A
+      `sensitive?` field does not compile here, because the order of the
+      rows would give its hidden value away.
     * `:load` — Extra fields or relationships to load on every query.
-    * `:base_filter` — An Ash expression that is always applied to list queries.
-    * `:sidebar` — Controls the navigation sidebar. Defaults to `true`.
-      Set to `false` to hide the sidebar and use the full page width.
-    * `:liveness_options` — Tuning for real-time updates. Whether a view is live
-      at all is the resource's call: it is, exactly when the resource carries
-      the `AshQuick` extension with liveness enabled, which is what publishes.
-      Topics are derived from `AshQuick.Topics`, never named here, so they
-      cannot drift from what the resources publish.
-      * `:recursive?` — How far the derivation reaches. `true` (the default)
-        walks the fetched data and listens to every related record it
-        materialized, so the page goes live on the values it renders. `false`
-        stops at the records in the assign — the rows on screen, or the record
-        on a details page.
-      * `:extra_records` — A 1-arity function taking the fetched result and
-        returning records or `{resource, id}` pairs to also listen to. For
-        values the walk cannot reach: an aggregate or an expression calculation
-        is computed in SQL and materializes no record to name.
-      * `:refetch_window` — Minimum ms between refetches. Defaults to
-        `AshQuick.Config.refetch_window/0`.
-      * `:subscribe` — A 1-arity function taking the fetched result and
-        returning topics. Escape hatch: replaces the derivation entirely.
-      * `:pub_sub` — Custom PubSub module (defaults to the endpoint).
-    * `:filters` — Predefined filters, rendered as toggle buttons above the
-      list. A list of maps with string keys `"name"`, `"label"` and
-      `"expression"`, where the expression is anything `Ash.Query.filter/2`
-      takes — a raw `Ash.Expr.expr(...)`, including one over a relationship
-      path, or the map form:
+    * `:base_filter` — An Ash expression applied to every list query.
+    * `:sidebar` — Whether to show the navigation sidebar. Defaults to
+      `true`.
+    * `:filters` — Fixed filters, shown as toggle buttons above the list. A
+      list of maps with the string keys `"name"`, `"label"` and
+      `"expression"`. The expression is anything `Ash.Query.filter/2` takes:
+      an `Ash.Expr.expr(...)`, or the map form.
 
           filters: [
             %{
@@ -86,231 +53,256 @@ defmodule AshQuick.LiveView.QuickView do
               "expression" =>
                 Ash.Expr.expr(state == :pending or latest_request.state == :pending)
             },
-            %{"name" => "active", "label" => "Active", "expression" => %{"active" => %{"eq" => true}}}
+            %{
+              "name" => "active",
+              "label" => "Active",
+              "expression" => %{"active" => %{"eq" => true}}
+            }
           ]
-    * `:export_fields` — Fields to include in Excel/CSV exports. Falls back to
-      `:list` fields, then all resource attributes.
+    * `:export_fields` — The fields in Excel and CSV exports. Defaults to
+      the list's `:fields`, and then to all the resource's attributes.
+    * `:liveness_options` — Settings for live updates. A view is live when
+      its resource publishes (see "Liveness" in `AshQuick`). The topics come
+      from `AshQuick.Topics`.
+      * `:recursive?` — `true` (the default) also listens to every related
+        record that was loaded, so the page updates when a value it shows
+        changes. `false` listens only to the rows of the list, or to the
+        record of a details page.
+      * `:extra_records` — A function that takes the loaded result and
+        returns more records, or `{resource, id}` pairs, to listen to. Use
+        it for a value that comes from no loaded record, such as an
+        aggregate.
+      * `:refetch_window` — The least time between two reloads, in
+        milliseconds. Defaults to `AshQuick.Config.refetch_window/0`.
+      * `:subscribe` — A function that takes the loaded result and returns
+        the topics. It replaces the topics AshQuick would pick.
+      * `:pub_sub` — A PubSub module. Defaults to the endpoint.
 
   ### List options (under `:list`)
 
-    * `:fields` — Fields shown in the list table. Can be atoms (`:name`) or
-      nested relationship paths (`[seller: :name]`). Falls back to all
-      resource attribute names. A bare relationship (`:seller`) renders as the
-      destination's display label, so spell the path only when you want a
-      field other than what that resource is called.
-    * `:load` — Extra fields or relationships to load only for list queries.
-      Combined with the top-level `:load` option.
-    * `:default_action` — The read action used for listing. Defaults to the
-      resource's lookup action (`AshQuick.Info.lookup_action/1`). Whatever it
-      names is held to the same contract when this QuickView compiles: the list
-      and its export pass the resource's search argument and page the answer,
-      so the action has to take that argument, accept `nil` for it, and declare
-      `pagination`.
-    * `:new_action_label` — Label for the "Create" button (e.g. `"Add Product"`).
-      When `nil`, the button is still shown but with a default label.
-    * `:bulk_actions` — The actions menu over a selection: a list, or a
-      function `(socket -> list)` for one that depends on the visitor. Each
-      item is either an action name — a public update or destroy, run over
-      every selected row — or a custom item, `%{title: ..., func: %JS{}}` or
-      `%{title: ..., link: path}`. Given, the menu is exactly this list in
-      this order, a named action shown where `AshQuick.can?/4` allows it under
-      `:ash_quick_list_bulk`. Not given, the menu is every public update and
-      destroy that takes no input. A list is checked when the QuickView
-      compiles, a function's result when the menu is built: a name that is no
-      public update or destroy, or one whose action takes an upload (which
-      belongs to one record), is refused.
-    * `:sortable` — The list columns a visitor may sort by, by clicking the
-      column's header: `[:name, :inserted_at, [seller: :name]]`. Each is one of
-      the list's `:fields`, a public attribute, aggregate or expression
-      calculation, of the resource or reached through public to-one
-      relationships; the QuickView refuses any other when it compiles. Not
-      given, every list column that passes the same check is sortable, a
-      relationship path included; a field or relationship with
-      `sortable? false` opts out. A `sensitive?` field is never sortable,
-      given or not: the order of the rows would give its masked value away.
-      Sorting by an unindexed column reads the whole table, so a large one
-      names the columns it has indexes for, or `[]` for none. The sort is
-      one column at a time, carried in the URL as `?sort=name` or
-      `?sort=-name`, and the export follows it. A custom list template gets
-      the column names as `@sortable`.
-    * `:filterable` — The fields the list's filter form offers, in this
-      order: `[:number, :placed_at, :status]`. Each is a field the form
-      offers when it is not given — a public, `filterable?` attribute,
-      aggregate or calculation of a type it has a row for, and no belongs_to
-      relationship's source attribute, `sensitive?` field, field filterable
-      by simple equality only, or calculation without `expression/2` (a
-      filter on a masked value would give it back a character at a time,
-      "starts with 4", then "43") — though not necessarily
-      a list column, or such a field of a related resource, reached one hop
-      through a public belongs_to: `[:number, customer: :name]`, or `[customer:
-      :name]` as one entry. The form lists that one as "Customer › Name",
-      a link names it `customer.name`, and Ash applies the customer's read
-      policies to the filter. The QuickView refuses any other entry, a
-      to-many relationship or a longer path among them, when it compiles.
-      Not given, the form offers no related field; `:defaults` in the list
-      stands for the fields it offers then, in their order, read off the
-      resource as it changes, so `[:defaults, customer: :name]` adds one
-      related field to them, and a field named before the marker comes
-      first. `:defaults` is always the marker, so a field of that name is
-      offered only through it, beside the other defaults. Field policies
-      still narrow it for each visitor, a related field's by its own
-      resource's, and a visitor they leave none of it sees no filter
-      button. Filtering by an unindexed column reads the whole table, so a
-      large one names the fields it has indexes for, or `[]` for none, which
-      leaves the filter button out. A link's filter row on any other field is
-      dropped before the read, with a flash saying the filter couldn't be
-      applied. A custom list template gets the option as `@filterable`, `nil`
-      when it is not given, a related field as `{relationship, field}` and the
-      marker as `:defaults`.
+    * `:fields` — The columns of the list. A field is an atom (`:name`) or a
+      path through relationships (`[seller: :name]`). Defaults to all the
+      resource's attributes. A relationship on its own (`:seller`) shows the
+      related record's display label.
+    * `:load` — Extra fields or relationships to load for the list only.
+      Added to the top-level `:load`.
+    * `:default_action` — The read action the list uses. Defaults to the
+      resource's lookup action (`AshQuick.Info.lookup_action/1`). It is
+      checked when the QuickView compiles: it must take the resource's
+      search argument, accept `nil` for it, and declare `pagination` with a
+      `default_limit`.
+    * `:new_action_label` — The label of the New button, such as
+      `"Add Product"`. Left out, the button has a default label.
+    * `:bulk_actions` — The actions menu for selected rows. A list, or a
+      function `(socket -> list)` when the menu depends on the visitor.
+      Each item is one of:
+      * the name of a public update or destroy, which runs over every
+        selected row. It is shown when `AshQuick.can?/4` allows it under
+        `:ash_quick_list_bulk`.
+      * a custom item: `%{title: ..., func: %JS{}}` or
+        `%{title: ..., link: path}`
+
+      The menu is this list, in this order. Left out, the menu is every
+      public update and destroy that takes no input. A name that is not a
+      public update or destroy is refused, and so is an action that takes
+      an upload. A list is checked when the QuickView compiles, and a
+      function's result when the menu is built.
+    * `:sortable` — The columns a visitor can sort by with a click on the
+      header: `[:name, :inserted_at, [seller: :name]]`.
+      * Each must be one of the list's `:fields`, and a public attribute,
+        aggregate or expression calculation. It can be on the resource or
+        reached through public to-one relationships. Anything else does not
+        compile.
+      * Left out, every list column that passes this check is sortable. A
+        field or relationship with `sortable? false` is not.
+      * A `sensitive?` field is never sortable.
+      * A sort by a column with no index reads the whole table. For a large
+        table, name the indexed columns, or pass `[]` for none.
+      * The list sorts by one column at a time. The URL carries it as
+        `?sort=name` or `?sort=-name`, and the export follows it.
+      * A custom list template gets the column names as `@sortable`.
+    * `:filterable` — The fields the filter form offers, in this order:
+      `[:number, :placed_at, :status]`.
+      * Each must be a field the form can offer: a public, `filterable?`
+        attribute, aggregate or calculation of a type the form has a row
+        for. It does not have to be a list column.
+      * These are never offered: a `belongs_to`'s source attribute, a
+        `sensitive?` field, a field that can be filtered by simple equality
+        only, and a calculation without `expression/2`.
+      * An entry can name such a field of a related resource, one step away
+        through a public `belongs_to`: `[:number, customer: :name]`. The
+        form lists it as "Customer › Name", a link names it
+        `customer.name`, and Ash applies the customer's read policies to
+        the filter.
+      * Any other entry does not compile. That includes a to-many
+        relationship and a longer path.
+      * Left out, the form offers every field of the resource that it can,
+        and no related field. `:defaults` in the list stands for those
+        fields, in their order, so `[:defaults, customer: :name]` adds one
+        related field to them. A field named before `:defaults` comes
+        first. A field that is itself named `:defaults` is offered only
+        through the marker.
+      * Field policies still narrow the fields for each visitor. A related
+        field follows its own resource's field policies. A visitor left
+        with none sees no filter button.
+      * A filter on a column with no index reads the whole table. For a
+        large table, name the indexed fields, or pass `[]`, which removes
+        the filter button.
+      * A link that filters on any other field has that filter dropped, and
+        a flash says the filter could not be applied.
+      * A custom list template gets the option as `@filterable`. It is `nil`
+        when the option is left out. A related field is
+        `{relationship, field}` and the marker is `:defaults`.
 
   ### Details options (under `:details`)
 
-    * `:fields` — Fields shown in the detail view. Same format as list fields.
-    * `:load` — Extra fields or relationships to load only for detail queries.
-      Combined with the top-level `:load` option. Use this for heavy relationship
-      loads that aren't needed in the list view.
-    * `:default_action` — The read action used for details. Defaults to `:read`.
-    * `:featured_actions` — A list of action **names** (e.g. `[:update, :destroy]`)
-      to show as prominent buttons in the details header. All other authorized
-      actions are placed in a "More actions" dropdown. Defaults to
-      `[:update, :destroy]`.
+    * `:fields` — The fields of the details page. Same format as the list's.
+    * `:load` — Extra fields or relationships to load for the details page
+      only. Added to the top-level `:load`.
+    * `:default_action` — The read action the details page uses. Defaults to
+      `:read`.
+    * `:featured_actions` — The action names shown as buttons in the details
+      header. Every other action the visitor may run goes in a "More
+      actions" menu. Defaults to `[:update, :destroy]`.
 
   ### Form options (under `:form`)
 
-    * `:widgets` — A map of `field_name => (assigns -> rendered)` overriding how
-      individual fields render in the create/update forms. Create and update
-      share one map; branch on `@form.action` inside the widget if they differ.
-
-      Unlike list and details widgets — declared alongside a field in `:fields` —
-      form widgets are keyed by name, because a form has no configurable field
-      list: its fields are derived from the action's accepted attributes and
-      arguments. A widget overrides **rendering only**; it cannot add a field the
-      action does not take.
+    * `:widgets` — A map of `field_name => (assigns -> rendered)` that
+      changes how single fields are drawn in forms:
 
           form: [widgets: %{images: &__MODULE__.gallery/1}]
 
-      The widget is a function component receiving the same assigns the built-in
-      inputs get: `@field` (the Ash attribute, argument or relationship),
-      `@phx_field` (the `Phoenix.HTML.FormField`), `@form` (the
-      `AshPhoenix.Form`), `@uploads`, `@scope`, `@resource` and `@help` (the
-      field's help text, `AshQuick.Labels.help/3`, or nil). It is responsible
-      for rendering its own inputs, help and errors: `<.input help={@help} />`
-      draws the help and points the input's `aria-describedby` at it.
+  A form's fields come from the action's accepted attributes and arguments.
+  A widget changes only how a field is drawn. It cannot add a field. Create
+  and update forms share the map, so check `@form.action` in the widget if
+  they differ.
 
-      The key is the field's `name` as QuickView sees it — for a `belongs_to`
-      that is the relationship (`:brand`), not the source attribute
-      (`:brand_id`). Only the action's own fields are matched: fields inside an
-      embedded sub-form render through the built-in inputs.
+  The key is the field's name as QuickView sees it. For a `belongs_to` that
+  is the relationship (`:brand`), not the source attribute (`:brand_id`).
+  Only the action's own fields are matched. Fields inside a sub-form use the
+  built-in inputs.
 
-      A widget wins over everything else, including the input
-      `config :ash_quick, form_inputs:` names for the field's type, which
-      reaches every form, sub-forms too (`AshQuick.FormInput`).
+  The widget is a function component. It gets the assigns the built-in
+  inputs get:
 
-      Widgets may push their own events. Form events run through an
-      `attach_hook` whose unmatched clause returns `{:cont, socket}`, so an event
-      name QuickView does not handle reaches the QuickView module's own
-      `handle_event/3`. Names QuickView *does* handle — `"validate"`, `"save"`,
-      `"add-form"`, `"remove-form"`, `"cancel-upload"`, `"remove-attachment"` —
-      are halted at the hook and never reach the module, so a widget that needs
-      to post-process one of those must use a name of its own and call the
-      `AshPhoenix.Form` function itself.
+    * `@field` — the Ash attribute, argument or relationship
+    * `@phx_field` — the `Phoenix.HTML.FormField`
+    * `@form` — the `AshPhoenix.Form`
+    * `@uploads`, `@scope` and `@resource`
+    * `@help` — the field's help text (`AshQuick.Labels.help/3`), or `nil`
 
-      The names the list and details pages handle are reserved in a form too:
-      the page the modal opened over is still drawn under it, and its events
-      are dropped while the modal is open. They are `"search"`, `"page_size"`,
-      `"new_click"`, `"export"`, `"close-export-modal"`, `"bulk_action"`,
+  It draws its own inputs, help and errors. `<.input help={@help} />` shows
+  the help and points the input's `aria-describedby` at it.
+
+  A widget wins over the input that `config :ash_quick, form_inputs:` names
+  for the field's type (see `AshQuick.FormInput`).
+
+  A widget can push its own events. An event name QuickView does not handle
+  reaches your module's own `handle_event/3`. These names are taken, and a
+  widget that pushes one of them does not get the event:
+
+    * by the form: `"validate"`, `"save"`, `"add-form"`, `"remove-form"`,
+      `"cancel-upload"`, `"remove-attachment"`
+    * by the page under the modal: `"search"`, `"page_size"`, `"new_click"`,
+      `"export"`, `"close-export-modal"`, `"bulk_action"`,
       `"bulk_validate"`, `"bulk_save"`, `"bulk_close"`, `"row_actions_open"`,
       `"row_action_click"`, `"toggle-filter"`, `"table-form-change"`,
       `"reload_list"`, `"cell_filter_open"`, `"cell_filter"`,
-      `"remove_filter_chip"` and `"open_custom_filter"`. A widget pushing one
-      of them does nothing, so give its events names of their own.
+      `"remove_filter_chip"`, `"open_custom_filter"`
 
-  ## Action routing convention
+  A widget that needs to act on one of the form's events uses an event name
+  of its own and calls the `AshPhoenix.Form` function itself.
 
-  QuickView determines the view type from URL parameters:
+  ## Which page a URL shows
 
-    * `id: nil` + read action → **List view**
-    * `id: <uuid>` + read action → **Details view**
-    * `id: nil` + create action → **Create modal**, over the list
-    * `id: <uuid>` + update or destroy action → **Action modal**, over the
-      record's page: a form when the action takes input, a confirmation when
-      it takes none (see "Actions open in a modal" below)
+    * no id and a read action: the **list**
+    * an id and a read action: the **details page**
+    * no id and a create action: the **create form**, in a modal over the
+      list
+    * an id and an update or destroy action: the **action modal** over the
+      record's page. It is a form when the action takes input, and a
+      confirmation when it takes none.
 
-  An action the resource declares `full_page` renders the same form or
-  confirmation as a page of its own instead of a modal (see "Full-page
-  actions" below).
+  An action the resource declares `full_page` shows the same form or
+  confirmation as a page of its own (see "Full-page actions" below).
 
-  The action is resolved from (in priority order):
-  1. The `action` URL parameter
-  2. The route: `/create` names the `:create` action
-  3. The configured default action (`:index` for lists, `:read` for details)
+  The action comes from, in this order:
 
-  The id and, under an id, the action come from the path alone. The query's
-  `?action=` is read only on the list and `/create` URLs, which have no path
-  segment for a second list or a second create to be named in, and is held to
-  the routes `quick_view/3` serves: a create it names needs the `:create`
-  route, and a list the `:index` route. A URL whose page is not served renders
-  not found. A query `?id=`, or `?action=` under an id, is dropped.
+  1. the `action` URL parameter
+  2. the route: `/create` means the `:create` action
+  3. the default action: the list's `:default_action`, or the details'
+
+  The id comes from the path only. So does the action when there is an id.
+  The query's `?action=` is read only on the list and `/create` URLs, to
+  reach a second list or a second create action. It must fit the routes
+  `quick_view/3` serves: a create needs the `:create` route and a list the
+  `:index` route. A URL for a page that is not served shows not found. A
+  query `?id=` is dropped, and so is `?action=` when there is an id.
 
   ## Actions open in a modal
 
-  A create, an update or a destroy renders in a modal over the page it was
-  opened from: a form for an action that takes input, a confirmation for one
-  that does not. The page underneath is a snapshot of the list or details the
-  visitor was on, kept at its search, filters and page. Reached with nothing
-  before it — a link, a refresh — an action opens over the page it belongs to:
-  the record's details, or the list for a create.
+  A create, an update or a destroy opens in a modal over the page it was
+  opened from. It is a form for an action that takes input, and a
+  confirmation for one that takes none. The page underneath is a snapshot of
+  the list or details page the visitor was on, with its search, filters and
+  page. Opened with no page before it, from a link or a refresh, the action
+  opens over the record's details page, or over the list for a create.
 
-  Closing the modal patches back to that page. So does running the action,
-  with two exceptions: a create goes on to the record it made, and a destroy
+  Closing the modal goes back to that page. So does a successful run, with
+  two exceptions: a create goes on to the record it made, and a destroy
   opened over the record it destroyed goes to the list.
 
-  While the action runs, the button that ran it shows a spinner and the modal
-  can be neither left nor edited until the answer comes back: the ✕, Cancel
-  and every other button are disabled, text is read-only, the remaining
-  controls ignore the pointer, and the form's `AshQuick.Components.SubmitLock`
-  hook refuses the clicks and keys that would change a checkbox, a radio, a
-  select or a searchable dropdown. A refused run leaves the modal usable again,
-  values kept. The hook is a colocated one, which `withAshQuick` registers
-  (see the [Installation guide](installation.md)).
+  ### While the action runs
 
-  A custom `action_<name>.html.heex` gets the ✕'s part for free, whatever its
-  form. The controls are the components' part: `simple_form/1` (given an `id`)
-  carries the hook and the Save spinner, `input/1` and `attachment_dropzone/1`
-  ignore the pointer themselves, and LiveView disables every `<button>` of a
-  submitting form and makes its text inputs read-only. A template rendering
-  its own `<.form>` opts in to the hook with an `id` and
-  `phx-hook="AshQuick.Components.SubmitLock"`. Markup of its own opts in too:
-  put `phx-submit-loading:pointer-events-none` on what a click could change,
-  and make an in-form link that leaves or changes the form a `<button
-  type="button">`, which LiveView then disables — a link stays reachable from
-  the keyboard.
+  The button that ran the action shows a spinner. Until the answer comes
+  back, the modal cannot be closed or edited: the ✕, Cancel and every other
+  button are disabled, text is read-only, and the other controls ignore
+  clicks and keys. If the run is refused, the modal works again and keeps
+  its values.
 
-  The surfaces decide what is offered: a control is drawn where
-  `AshQuick.can?/4` allows it. Whatever opens the modal — the control, a
-  hand-pushed event, a typed URL — the action then runs stamped with
-  `AshQuick.form_source/0`. A policy scoped to a surface hides a control; one
-  that must refuse the run says so for the form source, or leaves it to a
-  validation.
+  The form's `AshQuick.Components.SubmitLock` hook does part of this. It is
+  a colocated hook, which `withAshQuick` registers (see the
+  [Installation guide](installation.md)).
 
-  The form also tells the action's changes what it is doing, under
-  `AshQuick.form_stage_key/0` in the changeset's context:
-  `AshQuick.form_build_stage/0` once, as the form opens;
-  `AshQuick.form_validate_stage/0` on every `phx-change` (and upload) after
-  that; and `AshQuick.form_submit_stage/0` when it is submitted. Any other
-  caller leaves it unset. `AshQuick.form_stage/1` reads it, so a change can
-  seed an argument from a computed value when the form opens, and leave what
-  the person does with it alone. Whatever the build sets on the action's
-  inputs becomes the form's initial params, so it holds until the person
-  changes it. Only an input the form shows carries a seed to the run: one the
-  actor may not write (a `read_only` entry leaves it out) is dropped at the
-  first `phx-change`, so its value belongs at `AshQuick.form_submit_stage/0`,
-  or in a change that runs at every stage.
+  In a custom `action_<name>.html.heex`:
+
+    * The ✕ is locked for you.
+    * `simple_form/1`, given an `id`, has the hook and the Save spinner.
+    * `input/1` and `attachment_dropzone/1` ignore the pointer themselves.
+    * LiveView disables every `<button>` of a submitting form and makes its
+      text inputs read-only.
+    * A template with its own `<.form>` adds the hook with an `id` and
+      `phx-hook="AshQuick.Components.SubmitLock"`.
+    * For other markup, put `phx-submit-loading:pointer-events-none` on
+      anything a click could change. Make a link that leaves or changes the
+      form a `<button type="button">`, because a link can still be reached
+      from the keyboard.
+
+  ### Policies
+
+  A control is shown where `AshQuick.can?/4` allows it. However the modal is
+  opened, by the control, an event sent by hand or a typed URL, the action
+  runs with `AshQuick.form_source/0`. So a policy on one of
+  `AshQuick.surface_sources/0` hides a control. A policy that must refuse
+  the run names the form source, or the action uses a validation.
+
+  ### Form stages
+
+  The form tells the action's changes what it is doing, in the changeset's
+  context:
+
+    * `AshQuick.form_build_stage/0` — once, when the form opens
+    * `AshQuick.form_validate_stage/0` — on every `phx-change` and upload
+    * `AshQuick.form_submit_stage/0` — on the submit
+
+  `AshQuick.form_stage/1` reads it, and it is `nil` for any other caller. So
+  a change can fill in an argument when the form opens and then leave it to
+  the person. See `AshQuick.form_build_stage/0` for the limits.
 
   ### Full-page actions
 
-  A form too big for a modal — many fields, a nested list, several
-  attachments — opens as a page of its own when the resource says so:
+  A form too big for a modal opens as a page of its own when the resource
+  says so:
 
       ash_quick do
         forms do
@@ -318,80 +310,68 @@ defmodule AshQuick.LiveView.QuickView do
         end
       end
 
-  The action is reached as any other: the list's New button, a row's actions
-  and a details page's buttons all lead to its URL, and the page served there
-  draws the form with nothing underneath, inside the usual layout. It
-  returns where the modal would have: Cancel and a successful update or
-  destroy lead back to the page it was opened from, at its search, filters
-  and page, or, reached with nothing before it, to the record's details (the
-  list for a create). A create goes on to the record it made, and a destroy
-  opened from the record it destroyed goes to the list. An update's form names
-  the record under its title, since no page underneath shows it. Everything
-  else above holds for it: the form source, the form stages, the locked submit
-  and custom templates. A bulk run of the action still opens in the modal
-  below, over the list and its selection.
+  The action is reached like any other: the list's New button, a row's
+  actions and a details page's buttons lead to its URL. The page shows the
+  form inside the usual layout, with no page underneath. It goes back where
+  the modal would. An update's form names the record under its title.
+  Policies, form stages, the locked submit and custom templates work the
+  same. A bulk run of the action still opens in the modal.
 
-  A bulk action opens the same modal over the list, keeping the selection: a
-  confirmation naming how many rows it applies to, or a form whose values
-  apply to every selected row. The form checks the values themselves — each
-  cast to its type, each required one present — and leaves what depends on a
-  record to the run. Closing it (✕ or Cancel) leaves the list and its
-  selection as they were. The run takes the selected rows the list still
-  holds, stamped `AshQuick.form_source/0`; a row it did not write stays
-  selected and is reported.
+  ### Bulk actions
 
-  ## URL canonicalization
+  A bulk action opens the same modal over the list and keeps the selection.
+  It is a confirmation that says how many rows it applies to, or a form
+  whose values apply to every selected row. The form checks the values
+  themselves: each is cast to its type, and each required one must be
+  present. Anything that depends on a record is checked by the run.
 
-  Nothing in a query string is refused — `AshQuick.LiveView.URLParams` falls
-  back to a value the page can render for anything that will not parse. At the
-  first render the URL is then corrected to say what the page actually did, so
-  a visitor holding `?limit=100000` lands on the list action's `max_page_size`
-  (`?limit=250` under Ash's default) rather than reading a URL that claims a
-  page size they did not get. The patch uses `replace: true`, so Back still
-  leads where they came from.
+  Closing it, with ✕ or Cancel, leaves the list and its selection as they
+  were. The run takes the selected rows the list still holds, with
+  `AshQuick.form_source/0`. A row it did not write stays selected and is
+  reported.
 
-  Only the keys `URLParams` models survive it, so a query param of your own is
-  dropped from the URL. This is what every control has always done — they
-  rebuild the path from the parsed params alone — and the correction only makes
-  it happen at first render rather than at the first click. Keep state you need
-  in the session or in assigns rather than in a query param of your own.
+  ## URL correction
 
-  Only the query is corrected — never the path. A URL whose path the parsed
-  params do not reproduce is left exactly as it came in, because rewriting a
-  path is a navigation rather than a tidy-up. That covers `?action=`, which is
-  priority 1 of the resolution order above and the only way to reach a second
-  create-type action, and any id the URL percent-encodes.
+  No query string is refused. For anything that does not parse, the page
+  uses a value it can show. At the first render, the URL is corrected to
+  match what the page did. A visitor with `?limit=100000` lands on the list
+  action's `max_page_size` (`?limit=250` with Ash's default). The patch uses
+  `replace: true`, so Back still goes where the visitor came from.
 
-  Left as typed too: a URL naming an action the resource does not have, which
-  renders as not found with the URL as the evidence of what was asked for, and
-  a URL a lifecycle hook has already redirected — see below.
+    * Only the keys QuickView knows are kept, so a query param of your own
+      is dropped from the URL. Keep such state in the session or in assigns.
+    * Only the query is corrected, never the path. That covers `?action=`
+      and an id the URL percent-encodes.
+    * A URL that names an action the resource does not have is left as
+      typed, and shows not found.
+    * A URL that a lifecycle hook has redirected is left alone.
 
-  The correction is issued after `do_handle_params/4`, so that a host's own
-  redirect wins rather than being raised over. The cost is that a URL needing
-  correction runs its read action twice — once on the way in, once when the
-  patch re-enters `handle_params/3`. Canonical URLs, which is all of them after
-  the first patch, read once.
+  A URL that needs correction runs its read action twice: once on the way
+  in, and once after the patch.
 
   ## Custom action templates
 
-  You can override the rendering of any action by placing an HEEx template
-  file named `action_<name>.html.heex` in the same directory as your QuickView
-  module. For example:
+  To draw an action yourself, put a template named `action_<name>.html.heex`
+  in the same directory as the QuickView module:
 
       lib/my_app_web/live/orders/
-      ├── order_quick.ex           # your QuickView module
-      └── action_read.html.heex    # custom details template for :read action
+      ├── order_quick.ex           # the QuickView module
+      └── action_read.html.heex    # the details page of the :read action
 
-  The template has access to all socket assigns including `@record`, `@resource`,
-  `@params`, `@scope`, and `@options`. It also has `AshQuick.Components`
-  imported (for `<.icon>`, `<.button>`, etc.) and `Phoenix.LiveView.JS` aliased.
+  The template has every socket assign, including `@record`, `@resource`,
+  `@params`, `@scope` and `@options`. `AshQuick.Components` is imported (for
+  `<.icon>`, `<.button>` and the rest) and `Phoenix.LiveView.JS` is aliased
+  as `JS`.
+
   A form's template also has `@ash_quick_form_state`, the form's
-  `AshQuick.FormState`, whose `visible_fields/1` it can draw from. The state
-  shapes what is drawn only: the save takes what the template posts.
+  `AshQuick.FormState`. It can draw from its `visible_fields/1`. The state
+  changes only what is drawn. The save takes what the template posts.
 
-  A timestamp a template takes is drawn with
-  `AshQuick.Components.zoned_datetime_input/1`, which shows it in the reader's
-  zone and posts the instant the time typed beside a zone means:
+  A custom form template is used only when the actor may run the action.
+  Otherwise the page shows the built-in "forbidden" panel.
+
+  Draw a timestamp with `AshQuick.Components.zoned_datetime_input/1`. It
+  shows the time in the reader's time zone and posts the right instant:
 
       <.zoned_datetime_input
         field={f[:starts_at]}
@@ -399,8 +379,8 @@ defmodule AshQuick.LiveView.QuickView do
         label="Starts at"
       />
 
-  If you need components from your host application (e.g. `CoreComponents.table/1`),
-  import them explicitly in your QuickView module:
+  To use components of your own application, import them in the QuickView
+  module:
 
       defmodule MyAppWeb.ExampleLive.Index do
         import MyAppWeb.CoreComponents
@@ -409,23 +389,22 @@ defmodule AshQuick.LiveView.QuickView do
 
   ## Testing a details page
 
-  Each row on the details page carries a `data-field` attribute naming the
-  field's path, so a test can read one field's value without matching on its
-  label. The [Testing guide](testing.md) shows how to assert on it.
+  Each row of the details page has a `data-field` attribute with the field's
+  path, so a test can read one field's value without matching on its label.
+  See the [Testing guide](testing.md).
 
   ## Lifecycle hooks
 
-  Two overridable hooks are available for customization (and a third for
-  forms, `adjust_form/2`: see "Form state" below):
+  A QuickView module can define these private functions:
 
-    * `after_mount(socket, options)` — Called after the default mount logic.
-      Use it to add custom assigns.
-    * `after_handle_params(socket, options)` — Called after params are handled.
-      Use it to redirect, add extra assigns, or modify behavior per-action.
-      A redirect from here wins: URL canonicalization is skipped for that pass
-      rather than fighting it.
+    * `after_mount(socket, options)` — Runs after the default mount. Use it
+      to add assigns.
+    * `after_handle_params(socket, options)` — Runs after the params are
+      handled. Use it to redirect or to add assigns for one action. A
+      redirect from here wins over URL correction.
+    * `adjust_form(state, options)` — See "Form state" below.
 
-  Example:
+  For example:
 
       defmodule MyAppWeb.ProfileLive.Quick do
         use AshQuick.LiveView.QuickView,
@@ -440,10 +419,9 @@ defmodule AshQuick.LiveView.QuickView do
 
   ## Form state
 
-  A form whose shape follows what is typed into it, a field shown only for
-  one kind of record or required only then, is written in one overridable
-  callback, `adjust_form(state, options)`. It takes an `AshQuick.FormState`
-  and returns it changed:
+  Use `adjust_form(state, options)` for a form that changes with what is
+  typed into it, such as a field shown or required for one kind of record
+  only. It takes an `AshQuick.FormState` and returns it changed:
 
       defmodule MyAppWeb.OrderLive.Quick do
         use AshQuick.LiveView.QuickView, resource: MyApp.Sales.Order
@@ -462,35 +440,29 @@ defmodule AshQuick.LiveView.QuickView do
         defp adjust_form(state, _options), do: state
       end
 
-  The state is built again from the form on every event and goes through the
-  callback every time, so the callback states the whole rule each time and
-  never skips one. A field it hides is not drawn; a field it disables shows
-  its value read-only; a field it requires is drawn required. It can only
-  narrow what Ash allows. Each sub-form has a state of its own, which
-  `AshQuick.FormState.update_each/3` reaches for every row at once. A
-  picker's records can be narrowed with `AshQuick.FormState.filter/3`, and a
-  fixed set of values with `AshQuick.FormState.options/3`: they decide what
-  the input offers, and a rule about which values may be saved belongs in
-  the resource.
-  See `AshQuick.FormState` for the functions and the rules.
+  The state is built again from the form on every event, and the callback
+  runs every time. So write the whole rule each time.
+
+    * A hidden field is not drawn.
+    * A disabled field shows its value read-only.
+    * A required field is drawn as required.
+
+  The callback can only narrow what Ash allows. Each sub-form has its own
+  state, and `AshQuick.FormState.update_each/3` reaches every row.
+  `AshQuick.FormState.filter/3` narrows a picker's records, and
+  `AshQuick.FormState.options/3` a fixed set of values. These decide what
+  the input offers. A rule about which values may be saved belongs in the
+  resource. See `AshQuick.FormState`.
 
   ## Sidebar
 
-  By default, a QuickView renders the navigation sidebar: the entries of
-  `AshQuick.Nav` the viewer can reach, grouped as the host declared them.
+  A QuickView shows the navigation sidebar: the entries of `AshQuick.Nav`
+  that the viewer can reach, in the groups the application declared. Turn it
+  off with `sidebar: false`.
 
-  Disable it with `sidebar: false`:
-
-      use AshQuick.LiveView.QuickView,
-        resource: MyApp.Catalog.Product,
-        sidebar: false
-
-  ### Sidebar labels and icons
-
-  A QuickView needs no nav declaration to appear: it is discovered from the
-  route `AshQuick.LiveView.Router.quick_view/3` declared for it, labelled
-  from its resource's `plural_name` and drawn with a default icon. Declare an
-  `entry` for it to say otherwise:
+  A QuickView needs no nav declaration to appear there. It is found from its
+  `quick_view/3` route, labelled with its resource's `plural_name` and given
+  a default icon. Declare an `entry` to change that:
 
       defmodule MyAppWeb.Nav do
         use AshQuick.Nav
@@ -503,70 +475,30 @@ defmodule AshQuick.LiveView.QuickView do
         end
       end
 
-  An icon is a heroicon class, a `{module, function}` naming a function
-  component, or a one-argument function — the latter two free to render any
-  markup. Anything left undeclared falls back to a generic icon.
+  An icon is a heroicon class, a `{module, function}` that names a function
+  component, or a function of one argument.
 
-  ## Resource conventions
+  ## What a resource needs
 
-  AshQuick asks the following of your Ash resources:
+    * **The `AshQuick` extension.** A QuickView over a resource without it
+      does not compile. Every resource the QuickView names needs it too,
+      such as the destination of a relationship it shows or picks from.
+    * **An `:id` that addresses one row.** It is used in URLs, for row
+      selection and to fetch a record. It is the primary key, or covered by
+      an `identity :unique_id, [:id]`.
+    * **A lookup action**, on every resource a list reads or a picker
+      searches. See "Lookup" in `AshQuick`.
+    * **A display label.** See "Display" in `AshQuick`.
 
-    * **The `AshQuick` extension** — Required, and a QuickView over a resource
-      without it does not compile. The extension's transformers are what
-      answer everything a QuickView asks of a resource: what a record is
-      called, which fields a role may see, how a change reaches the page.
-      Every resource a QuickView names needs it too — a bare relationship's
-      destination, a dropdown's option list — not just the one the page is
-      about.
-    * **An `:id` that addresses one row** — Required. Used for URL routing,
-      row selection, and record fetching. The primary key, or an
-      `identity :unique_id, [:id]` over the key the resource already has.
-    * **A lookup action** — Required of every resource a list page reads or a
-      BelongsTo/HasMany dropdown searches, which is one read action asked the
-      same question from three places: the list, its export and the dropdowns.
-      It has to take the resource's search argument, accept `nil` for it (an
-      unsearched read passes exactly that) and declare `pagination` — the list
-      pages the answer and the dropdowns read `.results` off it. `:index` and
-      `:search` by convention; a resource whose searchable read is named or
-      shaped differently says so, and every reader resolves it from there:
-
-          ash_quick do
-            lookup do
-              action :the_action
-              search_argument :the_argument
-            end
-          end
-
-      Nothing is generated for a resource that declares none — a search is how
-      someone finds a record by a barcode or a code, not only by its name. The
-      contract is checked instead, split on where reachability is known:
-      `AshQuick.Lookup.Verifier` holds a declared action to all three
-      requirements when the resource compiles, and this QuickView holds its
-      list action and every dropdown destination it can reach to the same,
-      catching an absence the resource-level verifier cannot judge. See
-      `AshQuick.Info.lookup_action/1`.
-    * **A display label** — Required. What a record is called in detail
-      headers, BelongsTo/HasMany dropdowns, print file names, the name of
-      each list row's selection checkbox and any field listing a bare
-      relationship. Declared as
-      `ash_quick do display do label :the_field end end`; undeclared, the
-      extension fills it in with a `:display_name` field, then a `:name`
-      attribute. A resource offering neither does not compile: an id is a
-      uuid rather than a label, so one named by nothing it stores composes a
-      label as a `:display_name` calculation. See
-      `AshQuick.Info.display_label/1`.
-    * **Activation** — Optional. A resource declaring
-      `ash_quick do activation do enabled? true end end` gets dimmed rows for
-      its inactive records, activate/deactivate row actions, and its inactive
-      records withheld from dropdowns onto it. See `AshQuick.Info.activation/1`.
+  Activation is optional. See "Activation" in `AshQuick`.
 
   ## Dependencies
 
-  AshQuick needs `ash`, `ash_phoenix`, `phoenix` and `phoenix_live_view`, and
-  Tailwind CSS 4 with daisyUI 5: every component uses Tailwind utility classes
-  and daisyUI's (`btn`, `menu`, `modal`, `bg-base-100`), and without the
-  daisyUI plugin they render unstyled. The optional dependencies each turn a
-  feature on; the [Production guide](production.md) lists them.
+  AshQuick needs `ash`, `ash_phoenix`, `phoenix` and `phoenix_live_view`. It
+  also needs Tailwind CSS 4 with daisyUI 5: every component uses Tailwind
+  and daisyUI classes (`btn`, `menu`, `modal`, `bg-base-100`), and they
+  show unstyled without the daisyUI plugin. Each optional dependency turns
+  a feature on. The [Production guide](production.md) lists them.
   """
   alias AshQuick.LiveView.QuickView
   alias AshQuick.LiveView.Liveness
@@ -588,11 +520,7 @@ defmodule AshQuick.LiveView.QuickView do
       @options AshQuick.LiveView.QuickView.Options.new(__MODULE__, @resource, opts)
 
       @doc """
-      The options this QuickView resolved at compile time.
-
-      Exposed so the rules a QuickView has to satisfy can be checked across
-      every one of them at once, rather than one page at a time as each is
-      opened.
+      The options of this QuickView, as checked when it compiled.
       """
       def __ash_quick_options__, do: @options
 
@@ -749,18 +677,18 @@ defmodule AshQuick.LiveView.QuickView do
   # `handle_params/3`, call these here; each lives in the module named.
 
   @doc """
-  The base path of the route currently being served.
-
-  It is read from the route rather than from the QuickView so that the two
-  cannot disagree: `AshQuick.LiveView.Router.quick_view/3` is what puts it
-  there, and it is the same value the router matched on.
+  The base path of the route being served, as
+  `AshQuick.LiveView.Router.quick_view/3` declared it.
   """
   defdelegate base_path!(socket, uri), to: QuickView.Address
 
   @doc """
-  The route currently being served, as `resolve/3` reads it: a map of its
-  `:base_path`, its `:shape` (which of `AshQuick.LiveView.Router`'s four it
-  is) and `:served`, the shapes its base path is served at.
+  The route being served, as a map for `resolve/3`:
+
+    * `:base_path` — its base path
+    * `:shape` — which of the four routes of `AshQuick.LiveView.Router` it
+      is
+    * `:served` — the shapes its base path is served at
   """
   defdelegate route!(socket, uri), to: QuickView.Address
 
@@ -771,28 +699,22 @@ defmodule AshQuick.LiveView.QuickView do
   defdelegate correctable_query?(uri, canonical_path), to: QuickView.Address
 
   @doc """
-  Renders the not-found page for a URL naming an action the resource lacks.
-
-  The same page a missing record gets: the URL asked for something that is
-  not there, and a mistyped one is a wrong turn rather than a fault worth
-  reporting.
+  Renders the not-found page for a URL that names an action the resource
+  does not have. A missing record gets the same page.
   """
   defdelegate render_unknown_action(assigns), to: QuickView.Render
 
   @doc """
-  Whether a custom `action_*` form template must be skipped in favour of the
-  generic form view.
+  Whether to skip a custom `action_*` form template and show the built-in
+  form view instead.
 
-  A custom template replaces `FormView.form_view/1` wholesale, including the
-  `Ash.can?` gate every generic form gets for free — and nothing makes that
-  omission visible. So the gate is applied here instead, at the dispatch: a
-  template is skipped when its actor may not run the action, and the generic
-  view renders the forbidden panel in its place. This also covers an update
-  form whose record the actor cannot read, which `FormView.forbidden?/1`
-  answers `true` for and whose template would deref the nil record.
+  The built-in form checks that the actor may run the action. A custom
+  template has no such check of its own, so it is skipped when the actor may
+  not run the action, or cannot read the record of an update. The built-in
+  view then shows its "forbidden" panel.
 
-  Read actions are gated by `DetailsView`, not `FormView`, so they are left
-  to their custom templates.
+  This applies to forms only. A custom template of a read action is always
+  used.
   """
   defdelegate forbidden_form?(assigns), to: QuickView.Render
 
@@ -816,12 +738,12 @@ defmodule AshQuick.LiveView.QuickView do
     to: QuickView.Background
 
   @doc """
-  What this page will serve for a URL: the params it renders from, and the
-  action it renders them through. `route` is what `route!/2` answers for it.
+  What the page shows for a URL: the params and the action. `route` is the
+  result of `route!/2`.
 
-  The action is `nil` where the URL named one this page cannot serve, which is
-  what the generated `render/1` renders not found for: a name the resource
-  lacks, or a page whose route its base path is not served at.
+  The action is `nil` when the page cannot serve the URL, and the page then
+  shows not found. That happens when the resource has no action of that
+  name, or when the page's route is not served at its base path.
   """
   defdelegate resolve(url_params, options, route), to: QuickView.Resolve
 

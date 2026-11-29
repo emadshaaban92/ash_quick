@@ -11,6 +11,8 @@ defmodule AshQuick.ConfigFormatTest do
 
   alias AshQuick.Config
 
+  doctest AshQuick.Config
+
   @locale "en-u-nu-arab"
 
   setup do

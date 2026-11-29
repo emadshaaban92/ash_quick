@@ -5,6 +5,8 @@ defmodule AshQuick.StorageTest do
   alias AshQuick.Storage
   alias AshQuick.Test.Uploads.ObjectStore
 
+  doctest AshQuick.Storage
+
   describe "the storage seam" do
     # `:storage` is `AshQuick.Test.Uploads.ObjectStore`, which names a bucket of
     # its own. AshQuick's `:s3_bucket` is set to something else in

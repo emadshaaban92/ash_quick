@@ -1,164 +1,140 @@
 defmodule AshQuick.Config do
   @moduledoc """
-  Reads AshQuick library configuration.
-
-  Configuration lives under the `:ash_quick` key. For example:
+  Reads AshQuick's configuration, which lives under the `:ash_quick` key:
 
       config :ash_quick,
         nav: MyAppWeb.Nav,
         timezone: "America/New_York"
 
-  ## Configuration options
+  Set `:endpoint`, `:actor_resource`, `:audit_resource` and `:form_inputs`
+  in `config.exs`, not `runtime.exs`. Resources and QuickViews read them
+  while they compile.
 
-  * `:nav` — A module using `AshQuick.Nav`: the labels, icons and groups the
-    router cannot supply, plus the entries that are not QuickViews. The router
-    the QuickViews are discovered from and the access control every rendering
-    filters through are both declared on it. When `nil`, there is no
-    navigation to render.
+  ## Options
 
-  * `:check` — Options for `mix ash_quick.check`. `:exempt` and `:gates` are
-    read: `[exempt: [tileless_route: ["/"]]]` keeps a divergence the
-    application has decided to live with out of the report, and
-    `[gates: [{MyAppWeb.UserAuth, :require_user}]]` names the host's own
-    `on_mount` route gates (see "A gate of your own"). See `AshQuick.Check`.
+  ### Application
 
-  * `:timezone` — The timezone timestamps are shown in when the reader's scope
-    names none (e.g. `"America/New_York"`). Defaults to `"Etc/UTC"`. A scope's
-    own zone is read through `AshQuick.Scope.timezone/1`, which pages pass to
-    `format_datetime/2` and friends.
+  * `:endpoint` — Your `Phoenix.Endpoint`. AshQuick publishes resource
+    notifications through it, signs impersonation tokens with its secret,
+    and uses its PubSub server for `AshQuick.BrowserSessionPresence`.
+    Without it, resources publish nothing and pages are not live.
 
-  * `:timezones` — The zones a reader may read and type timestamps in: a list
-    holding `:timezone`, or `:all`. Defaults to `[:timezone]` alone, so every
-    page shows that zone and a form offers no zone to pick. See
-    `AshQuick.Timezones`.
+  * `:nav` — A module that uses `AshQuick.Nav`. It declares the router, the
+    access control, and the labels, icons and groups of the navigation.
+    When `nil`, no navigation is shown.
 
-  * `:locale` — The locale an export is written in when the scope states none
-    of its own (`AshQuick.Scope.locale/1`). Defaults to `"en"`. Pages are
-    drawn in the locale of the `:gettext` backend, which the host sets.
+  * `:actor_resource` — The resource the `inserted_by` and `updated_by`
+    relationships point at. AshQuick also reads it to show who wrote a
+    record. `nil` when the application records no actor.
 
-  * `:storage` — A module implementing `AshQuick.Storage` — everything
-    that needs a bucket, a host or credentials (URLs to render and download
-    an object, storing a file, where a browser upload goes), plus the optional lifecycle
-    callbacks that route an arriving upload somewhere of the host's choosing
-    and withhold objects that are not servable yet. Defaults to
-    `AshQuick.Storage.S3`, which implements no lifecycle: bytes go straight to
-    their serving key and every object is servable. A host with its own
-    object-store client points this at it, and `:s3_bucket` / `:s3_host`
-    below go unread. `AshQuick.Storage.Local` keeps objects on the server's
-    disk instead; its own settings live under
-    `config :ash_quick, AshQuick.Storage.Local`.
+  * `:actor_assign` — The assign that holds the signed-in actor at mount.
+    `AshQuick.LiveView.Impersonation` reads it. Defaults to `:current_user`.
 
-  * `:pdf_renderer` — A module implementing `AshQuick.PdfRenderer`, which
-    turns a print template's output into the PDF an action's print delivers.
-    Defaults to `AshQuick.PdfRenderer.ChromicPDF`. A test suite with no Chrome
-    names one that hands back the template's HTML, to read what a print says.
+  * `:audit_resource` — The resource audit rows are written to, for every
+    resource that names no store of its own. Audit is on by default, so a
+    resource with no store does not compile.
 
-  * `:s3_bucket` — The S3 bucket name `AshQuick.Storage.S3` uses for
-    uploads (image uploads, exports, prints).
+  * `:check` — Options for `mix ash_quick.check`. See `AshQuick.Check`.
+    * `exempt: [linkless_route: ["/"]]` leaves a finding you accept out of
+      the report.
+    * `gates: [{MyAppWeb.UserAuth, :require_user}]` names your own
+      `on_mount` route gates.
 
-  * `:s3_host` — The host `AshQuick.Storage.S3` builds public URLs against,
-    over `https` (e.g. `"s3.amazonaws.com"`, `"storage.googleapis.com"`), for
-    public reads served from another host than the one ExAws signs against.
-    Unset, public URLs use the `:s3` scheme, host and port under
-    `config :ex_aws`, the endpoint presigned URLs are signed for.
+  ### Language and time
 
-  * `:error_translator` — A `{Module, :function}` tuple for translating
-    changeset error tuples. The function receives `{msg, opts}` and must
-    return a string. When `nil`, AshQuick uses simple string interpolation.
-    Example: `{MyAppWeb.CoreComponents, :translate_error}`.
+  * `:gettext` — Your Gettext backend, such as `MyAppWeb.Gettext`. AshQuick
+    looks up every string it shows there, in the `ash_quick` domain and in
+    that backend's locale: its own text, field and action names, `label:`
+    options, nav entries and groups, page titles, and the values of an enum
+    or a `one_of` atom. Dates, times and money are formatted in the same
+    locale. `mix ash_quick.gen.gettext` writes the template. When `nil`,
+    everything is in English. See `AshQuick.Gettext` and `AshQuick.Labels`.
 
-  * `:gettext` — The host's Gettext backend (e.g. `MyAppWeb.Gettext`). Every
-    string AshQuick draws, its own and the labels it draws (field and action
-    names, `label:` options, nav entries and groups, page titles and the values
-    of an enum or a `one_of` atom), is looked up there in the `ash_quick`
-    domain, in that backend's locale, and dates, times and money are
-    formatted in the same locale (`format_datetime/1` and friends).
-    `mix ash_quick.gen.gettext` writes the template. When `nil`, everything is
-    drawn in English. See `AshQuick.Gettext` and `AshQuick.Labels`.
+  * `:locale` — The locale an export is written in when the scope has none
+    (`AshQuick.Scope.locale/1`). Defaults to `"en"`. Pages use the locale of
+    the `:gettext` backend, which your application sets.
 
-  * `:endpoint` — The host's `Phoenix.Endpoint`. AshQuick publishes resource
-    notifications through it, signs impersonation tokens with its secret, and
-    reads the PubSub server `AshQuick.BrowserSessionPresence` rides on off its
-    configuration. Required for liveness; without it a resource carrying the
-    `AshQuick` extension publishes nothing. Read at compile time (resources
-    bake their publications from it), so it belongs in `config.exs`, not
-    `runtime.exs`.
+  * `:timezone` — The time zone timestamps are shown in when the reader's
+    scope has none, such as `"America/New_York"`. Defaults to `"Etc/UTC"`.
+    `AshQuick.Scope.timezone/1` reads a scope's own zone.
 
-  * `:form_inputs` — The input a form draws for every field of an Ash type,
-    as a map of type to a module implementing `AshQuick.FormInput`, or to
-    `false`, which turns off AshQuick's own input for the type (the amount
-    and currency of an `AshMoney.Types.Money`):
-    `%{MyApp.Types.Phone => MyAppWeb.PhoneInput}`. A NewType gets the input of
-    the type under it unless the map names it. A QuickView's
-    `form: [widgets: ...]` entry for a field wins over it. Defaults to `%{}`.
-    A QuickView reads it as it compiles too, so it belongs in `config.exs`.
+  * `:timezones` — The zones a reader may read and type timestamps in: a
+    list that includes `:timezone`, or `:all`. Defaults to the `:timezone`
+    alone, so every page uses that zone and forms offer no zone to pick.
+    See `AshQuick.Timezones`.
 
-  * `:refetch_window` — The default minimum time (in ms) between QuickView
-    refetches, including those caused by a PubSub notification. Defaults to
-    5 seconds.
+  * `:error_translator` — A `{Module, :function}` that translates changeset
+    errors, such as `{MyAppWeb.CoreComponents, :translate_error}`. The
+    function gets `{msg, opts}` and returns a string. When `nil`, AshQuick
+    fills the values into the message itself.
 
-  * `:export_max_rows` — The most rows one Excel/CSV export may hold. A list
-    with more is refused with a message asking for a narrower one. Defaults to
-    100,000; `:infinity` lifts the ceiling.
+  ### Forms and lists
+
+  * `:form_inputs` — The form input for every field of an Ash type: a map
+    from a type to a module that implements `AshQuick.FormInput`, such as
+    `%{MyApp.Types.Phone => MyAppWeb.PhoneInput}`. `false` in place of a
+    module turns off AshQuick's own input for the type (the amount and
+    currency inputs of an `AshMoney.Types.Money`). A NewType gets the input
+    of the type under it, unless the map names the NewType. A QuickView's
+    `form: [widgets: ...]` entry for a field wins. Defaults to `%{}`.
+
+  * `:refetch_window` — The least time between two reloads of a QuickView,
+    in milliseconds. Defaults to 5 seconds.
+
+  * `:export_max_rows` — The most rows one Excel or CSV export may have. A
+    bigger list is refused, with a message that asks for a narrower one.
+    Defaults to 100,000. `:infinity` removes the limit.
 
   * `:export_retention` — How long an export is kept, in seconds, before
-    `AshQuick.Storage.Sweeper` deletes it. Defaults to a day; `nil` keeps
+    `AshQuick.Storage.Sweeper` deletes it. Defaults to one day. `nil` keeps
     exports for ever. Only a storage that implements
-    `c:AshQuick.Storage.delete_expired/3` is swept, which
-    `AshQuick.Storage.Local` does. An export's download link lasts an hour, so
-    a retention under 3600 seconds can delete a file its link still names.
+    `c:AshQuick.Storage.delete_expired/3` is swept, as
+    `AshQuick.Storage.Local` does. An export's download link lasts an hour,
+    so a retention under 3600 seconds can delete a file whose link still
+    works.
 
-  * `:actor_resource` — The resource a record's `inserted_by` / `updated_by`
-    relationships point at, and that AshQuick loads an actor through when it
-    has to name who wrote a record. `nil` when the host stamps no actor. Its
-    domain is read off the resource, so it is not configured separately. Read
-    at compile time (resources bake those relationships from it), so it belongs
-    in `config.exs`, not `runtime.exs`.
+  ### Storage and printing
 
-  * `:audit_resource` — The resource AshQuick records audited writes in, for
-    every resource that does not name a store of its own. Auditing is on by
-    default and has no fallback sink, so a resource with no store resolvable
-    from here refuses to compile.
+  * `:storage` — A module that implements `AshQuick.Storage`. Defaults to
+    `AshQuick.Storage.S3`. `AshQuick.Storage.Local` keeps files on the
+    server's disk, and has its own settings under
+    `config :ash_quick, AshQuick.Storage.Local`.
 
-  * `:impersonation_max_age` — How long a minted token stays resolvable, in
-    seconds, and so how long an impersonation lasts: a tab still connected
-    when it runs out is ended there and then. Defaults to twelve hours: long enough to drive a full flow without
-    re-picking the person, short enough that a forgotten tab does not stay
-    somebody else indefinitely.
+  * `:s3_bucket` — The bucket `AshQuick.Storage.S3` uses for uploads,
+    exports and prints.
 
-  * `:actor_assign` — The assign a mount's authenticated actor arrives in, read
-    by `AshQuick.LiveView.Impersonation` before the host's scope exists.
-    Defaults to `:current_user`.
+  * `:s3_host` — The host `AshQuick.Storage.S3` builds public URLs with,
+    over `https`, such as `"storage.googleapis.com"`. Set it when public
+    files are served from another host than the one ExAws signs for. Left
+    out, public URLs use the `:s3` scheme, host and port from
+    `config :ex_aws`.
 
-  * `:client_ip` — Where `AshQuick.ClientIp` reads the address an audit row and
-    a browser session record, for a LiveView and a controller alike. Read on
-    every request, so it may be set in `runtime.exs`. One of:
+  * `:pdf_renderer` — A module that implements `AshQuick.PdfRenderer`. It
+    turns a print template's output into a PDF. Defaults to
+    `AshQuick.PdfRenderer.ChromicPDF`. A test suite without Chrome can name
+    one that returns the template's HTML.
 
-      * `:peer` — the address of whatever opened the connection. The default.
-      * `{:header, name}` — the last entry of the last `name` header, falling
-        back to the peer address when it is missing or not an IP. `name` must
-        start with `x-`: Phoenix passes a LiveView no other headers.
-      * `{module, function, args}` — `apply(module, function, [info | args])`,
-        where `info` is `%{peer_data: ..., x_headers: ...}`. It returns an IP
-        address string or `nil`.
+  ### Security
 
-    **Name a header only when nothing but your proxy can reach the app**:
-    whoever can reach it can set the header to any address they like. See
-    `client_ip/0`, and assert `AshQuick.ClientIp.config_violations/1` is empty
-    in a test.
+  * `:impersonation_max_age` — How long an impersonation token works, in
+    seconds, and so how long an impersonation lasts. A tab that is still
+    connected when the time runs out is ended then. Defaults to 12 hours.
 
-  * `:versioning_ignored_attributes` / `:versioning_ignored_relationships` —
-    **Additions** to what an update may change without bumping the optimistic
-    lock, for a host carrying bookkeeping of its own beyond the four AshQuick
-    owns. The four themselves are not listed here: they are derived per
-    resource from its `bookkeeping` declaration by
-    `versioning_ignored_attributes/1` and `versioning_ignored_relationships/1`.
-    Both default to `[]`.
+  * `:client_ip` — Where `AshQuick.ClientIp` reads the address that audit
+    rows and browser sessions record. It is read on every request, so it
+    can be set in `runtime.exs`. See `client_ip/0` for the three forms.
 
-    An update the resource lists as `liveness quiet` that changes only these
-    is not published either, so a page showing one (a `:last_synced_at`,
-    say) is not refetched for it. Leave an action that writes such a column
-    out of `quiet` if a page shows it.
+  ### Versioning
+
+  * `:versioning_ignored_attributes` and
+    `:versioning_ignored_relationships` — More fields an update may change
+    without bumping the optimistic lock, for bookkeeping of your own beyond
+    AshQuick's four fields. Those four are not listed here. They come from
+    each resource's `bookkeeping` declaration. Both default to `[]`.
+
+    An update the resource lists in `liveness quiet` that changes only
+    these fields is not published either. So leave an action that writes
+    such a field out of `quiet` if a page shows the field.
   """
 
   @otp_app :ash_quick
@@ -171,27 +147,27 @@ defmodule AshQuick.Config do
   end
 
   @doc """
-  The divergences `mix ash_quick.check` is told not to report, as
-  `[check_name: [subject]]`.
+  The findings `mix ash_quick.check` does not report, as
+  `[check_name: [subject]]`. Defaults to `[]`.
 
-  See `AshQuick.Check` for what a subject is per check, and why an accepted
-  divergence is recorded here rather than passed as a flag.
+  `AshQuick.Check` says what a subject is for each check.
   """
   def check_exemptions do
     :check |> get([]) |> Keyword.get(:exempt, [])
   end
 
   @doc """
-  Returns the host's own route gates (`config :ash_quick, check: [gates: ...]`),
-  the `on_mount` stages `mix ash_quick.check` counts as gating a QuickView
-  besides `AshQuick.LiveView.RouteGate`. Defaults to `[]`.
+  Returns your own route gates, from `config :ash_quick, check: [gates: ...]`.
+
+  `mix ash_quick.check` accepts these `on_mount` stages as a gate on a
+  QuickView, as well as `AshQuick.LiveView.RouteGate`. Defaults to `[]`.
   """
   def check_gates do
     :check |> get([]) |> Keyword.get(:gates, [])
   end
 
   @doc """
-  Returns the configured default timezone. Defaults to `"Etc/UTC"`.
+  Returns the configured default time zone. Defaults to `"Etc/UTC"`.
   """
   def timezone do
     get(:timezone, "Etc/UTC")
@@ -201,8 +177,8 @@ defmodule AshQuick.Config do
   Returns the zones a reader may read timestamps in: the configured list, or
   `:all`. Defaults to `[timezone()]`.
 
-  Raises when the list leaves out `timezone/0`, the zone a reader whose own is
-  not allowed falls back to.
+  Raises when the list does not include `timezone/0`. A reader whose own zone
+  is not allowed gets that one.
   """
   def timezones do
     case get(:timezones) do
@@ -232,32 +208,24 @@ defmodule AshQuick.Config do
   @doc """
   Returns the configured default locale. Defaults to `"en"`.
 
-  The application-wide fallback for a scope that states no locale of its own —
-  see `AshQuick.Scope.locale/1`.
+  It is used for a scope that has no locale of its own. See
+  `AshQuick.Scope.locale/1`.
   """
   def locale do
     get(:locale, "en")
   end
 
   @doc """
-  Returns the host's endpoint, or `nil` when none is configured.
+  Returns the configured endpoint, or `nil` when there is none.
 
-  The one module AshQuick borrows from the host for everything an endpoint
-  does: `AshQuick.PubSub.Transformer` publishes a resource's notifications
-  through it, `AshQuick.Impersonation.Token` signs with its secret, and
-  `AshQuick.BrowserSessionPresence` rides the PubSub server its configuration
-  names. A resource carrying the `AshQuick` extension without this configured
-  gets no liveness.
+  AshQuick publishes resource notifications through it, signs impersonation
+  tokens with its secret, and uses its PubSub server for
+  `AshQuick.BrowserSessionPresence`. Without it, resources publish nothing.
 
-  Two readers are compile time: the transformer bakes a resource's
-  publications from this, and `AshQuick.LiveView.Liveness.verify_publishable!/2`
-  checks a QuickView against it. So a value that only reaches the application at
-  runtime — declared in `runtime.exs`, which a release loads long after the
-  resources were compiled — leaves every resource carrying the publications it
-  built from whatever it saw instead, and nothing says so: the pages are simply
-  dead. Hence the `compile_env` read below, which pins what was compiled against
-  so a release refuses to boot when the two disagree. Configure this in
-  `config.exs`. The lookup itself stays at runtime, like every other option here.
+  Set it in `config.exs`. Resources build their publications from it while
+  they compile, so a value set only in `runtime.exs` would leave the pages
+  not live. A release whose value differs from the compiled one refuses to
+  boot.
   """
   @endpoint Application.compile_env(@otp_app, :endpoint)
 
@@ -266,9 +234,10 @@ defmodule AshQuick.Config do
   end
 
   @doc """
-  Returns the default minimum time (in ms) between QuickView refetches.
+  Returns the least time between two reloads of a QuickView, in
+  milliseconds.
 
-  Defaults to 5 seconds. A view overrides it with
+  Defaults to 5 seconds. A view changes it with
   `liveness_options: [refetch_window: ...]`.
   """
   def refetch_window do
@@ -276,11 +245,11 @@ defmodule AshQuick.Config do
   end
 
   @doc """
-  The most rows one export may hold, or `:infinity`. Defaults to 100,000.
+  The most rows one export may have, or `:infinity`. Defaults to 100,000.
 
-  An export streams the whole list it is asked for, so without a ceiling one
-  click on a large table holds a database connection and a temporary file for
-  as long as the table takes to read.
+  An export reads the whole list. Without a limit, one click on a large
+  table would hold a database connection and a temporary file for as long as
+  the table takes to read.
   """
   def export_max_rows do
     case get(:export_max_rows, 100_000) do
@@ -299,7 +268,7 @@ defmodule AshQuick.Config do
 
   @doc """
   How long an export is kept, in seconds, or `nil` to keep every one.
-  Defaults to a day. See `AshQuick.Storage.Sweeper`.
+  Defaults to one day. See `AshQuick.Storage.Sweeper`.
   """
   def export_retention do
     case get(:export_retention, 86_400) do
@@ -319,44 +288,42 @@ defmodule AshQuick.Config do
   @doc """
   Where the client's IP address is read from. Defaults to `:peer`.
 
-  What `AshQuick.ClientIp` resolves on every request, through
-  `AshQuick.LiveView.Mount.connect_ip/1` for a LiveView and
-  `AshQuick.ClientIp.from_conn/1` for a controller, and so the address audit
-  rows and browser sessions record. Read then rather than at compile time, so
-  `runtime.exs` may set it. It accepts exactly three forms:
+  `AshQuick.ClientIp` reads the address on every request, for a LiveView
+  and for a controller. Audit rows and browser sessions record it. The
+  setting is read at runtime, so `runtime.exs` can set it. It takes one of
+  three forms:
 
-    * `:peer` — the `:peer_data` address, or `nil` when there is none.
+    * `:peer` — the address of the connection's peer, or `nil` when there is
+      none.
 
-    * `{:header, name}` — the header `name`, matched lowercased. When it appears
-      more than once the last occurrence is read, and of a comma-separated value
-      the last entry. A header that is missing, empty or not an IP falls back to
-      the peer address. `name` must start with `x-`, since Phoenix's
-      `:x_headers` connect info holds nothing else; any other name raises
-      `ArgumentError`, because it could never be read.
+    * `{:header, name}` — the header `name`, in lower case. If the header
+      appears more than once, the last one is read. If its value is a
+      comma-separated list, the last entry is read. A header that is
+      missing, empty or not an IP gives the peer address instead. `name`
+      must start with `x-`, because Phoenix passes a LiveView no other
+      headers. Any other name raises `ArgumentError`.
 
     * `{module, function, args}` — called as
-      `apply(module, function, [info | args])`, where `info` is
-      `%{peer_data: ..., x_headers: ...}`, shaped as
-      `Phoenix.LiveView.get_connect_info/2` returns them. It runs on the
-      disconnected render too, where both are read from the request, and either
-      is `nil` only when the endpoint does not offer it. It returns
-      `nil` or a string `:inet.parse_address/1` accepts, formatted the same way
-      as the other forms; anything else raises `ArgumentError`. `nil` means no
-      address, and is not replaced by the peer's.
+      `apply(module, function, [info | args])`. `info` is
+      `%{peer_data: ..., x_headers: ...}`, in the shape
+      `Phoenix.LiveView.get_connect_info/2` returns. Either is `nil` when
+      the endpoint does not offer it. The function returns an IP address
+      string that `:inet.parse_address/1` accepts, or `nil` for no address.
+      Anything else raises `ArgumentError`. A `nil` is not replaced by the
+      peer address.
 
-  Any other value raises `ArgumentError` on connect. That happens only once
-  something connects, so check the value in a test with
-  `AshQuick.ClientIp.config_violations/1`.
+  Any other value raises `ArgumentError` when something connects. To catch
+  that earlier, assert in a test that
+  `AshQuick.ClientIp.config_violations/1` is empty.
 
-  **Name a header only when nothing but your proxy can reach the app.** Whoever
-  can reach the app can set the header to any address they like, and that is
-  what their audit rows then record. Resolving the client behind whatever sits
-  in front of the proxy (a WAF, a CDN) is the proxy's job:
+  **Name a header only when nothing but your proxy can reach the app.**
+  Anyone who can reach the app can set the header to any address, and their
+  audit rows then record it. Let the proxy work out the real client and
+  overwrite the header with it:
 
       config :ash_quick, client_ip: {:header, "x-real-ip"}
 
-  with the proxy overwriting `X-Real-IP` with the client it resolved. See
-  `AshQuick.LiveView.Mount`.
+  See `AshQuick.LiveView.Mount`.
   """
   def client_ip do
     get(:client_ip, :peer)
@@ -365,13 +332,18 @@ defmodule AshQuick.Config do
   @doc """
   Formats a `DateTime` or `NaiveDateTime` for display.
 
-  Shifts a `DateTime` to `timezone`, the configured one unless given: a page
-  passes the reader's, `AshQuick.Scope.timezone/1`. A zone the time zone
-  database cannot shift into reads as the configured one. A `NaiveDateTime`
-  names no zone, so it is formatted as it is. Formats with `Localize.DateTime`
-  in the reader's locale (`AshQuick.Locale.current/0`) when Localize is
-  loaded; otherwise, or for a locale Localize does not know, falls back to
-  `Calendar.strftime/2`.
+  A `DateTime` is shifted to `timezone` first. That is the configured zone
+  unless one is given, and a page passes the reader's
+  (`AshQuick.Scope.timezone/1`). A zone the time zone database does not know
+  is treated as the configured one. A `NaiveDateTime` has no zone, so it is
+  formatted as it is. `nil` gives `""`.
+
+  With Localize loaded, the value is formatted by `Localize.DateTime` in the
+  reader's locale (`AshQuick.Locale.current/0`). Without it, or for a locale
+  Localize does not know, `Calendar.strftime/2` is used.
+
+      iex> AshQuick.Config.format_datetime(nil)
+      ""
   """
   def format_datetime(value, timezone \\ timezone())
 
@@ -392,10 +364,15 @@ defmodule AshQuick.Config do
   @doc """
   Formats a `Time`, or the time-of-day part of a `DateTime`, for display.
 
-  Shifts a `DateTime` to the `:timezone` option, the configured one unless
-  given, as `format_datetime/2` does; a `Time` names no zone, so it is
-  formatted as it is. Defaults to a short time (`"9:32 PM"`); pass
-  `format: :medium` for second precision.
+  A `DateTime` is shifted to the `:timezone` option first, as in
+  `format_datetime/2`. A `Time` has no zone, so it is formatted as it is.
+  `nil` gives `""`.
+
+  The default is a short time, such as `"9:32 PM"`. Pass `format: :medium`
+  to show seconds too.
+
+      iex> AshQuick.Config.format_time(nil)
+      ""
   """
   def format_time(value, opts \\ [])
 
@@ -421,9 +398,12 @@ defmodule AshQuick.Config do
   @doc """
   Formats a `Date` for display.
 
-  Uses `Localize.Date` in the reader's locale when Localize is loaded;
-  otherwise, or for a locale Localize does not know, falls back to
-  `Calendar.strftime/2`.
+  With Localize loaded, the value is formatted by `Localize.Date` in the
+  reader's locale. Without it, or for a locale Localize does not know,
+  `Calendar.strftime/2` is used. `nil` gives `""`.
+
+      iex> AshQuick.Config.format_date(nil)
+      ""
   """
   def format_date(nil), do: ""
 
@@ -432,28 +412,26 @@ defmodule AshQuick.Config do
   end
 
   @doc """
-  Formats a `Money` for display, in the reader's locale
-  (`AshQuick.Locale.current/0`): its digits, separators and where the
-  currency goes. A locale Localize cannot parse falls back to `Money`'s own
-  `to_string/1`.
+  Formats a `Money` for display in the reader's locale
+  (`AshQuick.Locale.current/0`): its digits, its separators and the place of
+  the currency. For a locale Localize cannot parse, the result is `Money`'s
+  own `to_string/1`.
   """
   def format_money(%{__struct__: Money} = value) do
     localized(Money, value, [], fn -> to_string(value) end)
   end
 
   @doc """
-  Formats a number for display, in the reader's locale
-  (`AshQuick.Locale.current/0`): its digit grouping, decimal separator and
-  digits.
+  Formats a number for display in the reader's locale
+  (`AshQuick.Locale.current/0`): its digit grouping, its decimal separator
+  and its digits.
 
-  A locale Localize holds no data for reads as Elixir prints the number:
-  Localize would fall back to English, and a German reader would take its
-  `1,234.5` for a number near one; `1234.5` cannot be misread.
+  Every digit after the decimal point is kept. A decimal keeps its scale, so
+  `10.50` shows two places, and a float shows its shortest form.
 
-  Every fractional digit the value holds is kept, where Localize's own
-  pattern would round to three places: a decimal keeps its scale, so
-  `10.50` shows two places, and a float its shortest form. Without Localize,
-  or for a locale it cannot parse, the number reads as Elixir prints it.
+  Without Localize, or for a locale Localize has no data for or cannot
+  parse, the number is shown as Elixir prints it. English grouping would
+  mislead such a reader: `1,234.5` can be read as a number near one.
   """
   def format_number(value) when is_integer(value) do
     number(value, [fractional_digits: 0], fn -> Integer.to_string(value) end)
@@ -509,9 +487,10 @@ defmodule AshQuick.Config do
   end
 
   @doc """
-  Shifts `DateTime.utc_now()` to `timezone`, the configured one unless given.
+  Returns the current time in `timezone`, or in the configured zone when
+  none is given.
 
-  Useful for generating timezone-aware file names for exports and prints.
+  Exports and prints use it for their file names.
   """
   def now_in_timezone(timezone \\ timezone()) do
     shift(DateTime.utc_now(), timezone)
@@ -530,19 +509,16 @@ defmodule AshQuick.Config do
   defp shift(datetime, _no_zone), do: DateTime.shift_zone!(datetime, timezone())
 
   @doc """
-  Returns the configured `AshQuick.Storage` implementation.
-
-  Defaults to `AshQuick.Storage.S3`, which implements none of the optional
-  lifecycle callbacks — bytes go straight to their serving key and every
-  object is servable.
+  Returns the configured `AshQuick.Storage` module. Defaults to
+  `AshQuick.Storage.S3`.
   """
   def storage do
     get(:storage, AshQuick.Storage.S3)
   end
 
   @doc """
-  Returns the configured `AshQuick.PdfRenderer`, `AshQuick.PdfRenderer.ChromicPDF`
-  by default.
+  Returns the configured `AshQuick.PdfRenderer`. Defaults to
+  `AshQuick.PdfRenderer.ChromicPDF`.
   """
   def pdf_renderer do
     get(:pdf_renderer, AshQuick.PdfRenderer.ChromicPDF)
@@ -556,15 +532,16 @@ defmodule AshQuick.Config do
   end
 
   @doc """
-  Returns the configured S3 host, or `nil` when none is.
+  Returns the configured S3 host, or `nil` when there is none.
   """
   def s3_host do
     get(:s3_host)
   end
 
   @doc """
-  Returns the host's Gettext backend AshQuick translates through, or `nil` for
-  none.
+  Returns the configured Gettext backend, or `nil` when there is none.
+
+  Raises when it is `AshQuick.Gettext`, which only forwards to your backend.
   """
   def gettext do
     case get(:gettext) do
@@ -581,34 +558,23 @@ defmodule AshQuick.Config do
   end
 
   @doc """
-  Returns the configured error translator, or `nil` for the default.
-
-  When set, should be a `{Module, :function}` tuple.
+  Returns the configured error translator, a `{Module, :function}` tuple, or
+  `nil` for the default.
   """
   def error_translator do
     get(:error_translator)
   end
 
   @doc """
-  The actor resource `belongs_to :inserted_by` and `belongs_to :updated_by`
-  point at, or `nil` when the host configures none.
+  The resource that `belongs_to :inserted_by` and `belongs_to :updated_by`
+  point at, or `nil` when none is configured.
 
-  What AshQuick loads and renders an actor through when it has to name who
-  wrote a record. The generated relationship crosses domains, so it needs the
-  destination's domain too — `AshQuick.Bookkeeping.Transformer` reads that off
-  this resource rather than taking it as a second config key that could name a
-  domain the resource does not belong to.
+  AshQuick also loads the actor through it to show who wrote a record. The
+  actor's domain is read from the resource, so there is no setting for it.
 
-  Compile time and runtime both read this, and they have to agree.
-  `AshQuick.Bookkeeping.Transformer` bakes each resource's `inserted_by` /
-  `updated_by` relationships — destination and domain — from what it sees while
-  the resource compiles, and `AshQuick.LiveView.DetailsUtils` builds its strict
-  load from what it sees on the request. A value that only reaches the
-  application at runtime leaves the two naming different resources: the load
-  asks for the label field of one across a relationship to the other, and the
-  details page fails on a field name rather than on the config that chose it.
-  Hence the `compile_env` read below, so a release refuses to boot when they
-  disagree. Configure this in `config.exs`.
+  Set it in `config.exs`. Resources build these relationships from it while
+  they compile, and pages read it again at runtime, so the two must agree.
+  A release whose value differs from the compiled one refuses to boot.
   """
   @actor_resource Application.compile_env(@otp_app, :actor_resource)
 
@@ -617,29 +583,19 @@ defmodule AshQuick.Config do
   end
 
   @doc """
-  The attribute names an update to `resource` may change without bumping its
+  The attributes an update to `resource` may change without bumping its
   optimistic lock.
 
-  The resource's own bookkeeping columns — its timestamps and the source
-  attributes behind its actor relationships — plus anything the host adds under
-  `:versioning_ignored_attributes`. An update touching only these is a no-op as
-  far as the lock is concerned; see `AshQuick.Versioning.Lock`.
+  These are the resource's own bookkeeping attributes (its timestamps and
+  the source attributes of its actor relationships), plus the ones the
+  `:versioning_ignored_attributes` config adds, such as a `:last_synced_at`
+  of your own. An update that changes only these does not count as a change
+  for the lock. See "Versioning" in `AshQuick`.
 
-  Derived per resource rather than fixed globally, because a global list is a
-  claim about every resource at once: it silently ignored `:updated_by_id` on
-  resources that have no such column, and would have gone on ignoring
-  `:created_at` on a resource that named its timestamp something else.
-  `AshQuick.Bookkeeping.Verifier` is what makes the derived answer exact — a
-  bookkeeping column left undeclared would drop out of this list and start
-  bumping the lock on writes that used to be no-ops.
-
-  The config key remains as an **addition** for a host with bookkeeping of its
-  own (a `:last_synced_at`, say) — it no longer carries the four AshQuick owns.
-
-  The same list decides what a quiet update publishes: one the resource lists
-  in `liveness quiet` that touches only these is not broadcast, so a page
-  showing such a column is not refetched when only it changes. Leave an
-  action that writes one out of `quiet` if a page shows it.
+  The same list decides what a quiet update publishes. An update the
+  resource lists in `liveness quiet` that changes only these is not
+  published. So leave an action that writes one of them out of `quiet` if a
+  page shows it.
   """
   def versioning_ignored_attributes(resource) do
     AshQuick.Info.timestamp_fields(resource) ++
@@ -648,59 +604,53 @@ defmodule AshQuick.Config do
   end
 
   @doc """
-  The relationship names an update to `resource` may change without bumping its
+  The relationships an update to `resource` may change without bumping its
   optimistic lock.
 
-  The actor relationships it stamps, plus anything the host adds under
-  `:versioning_ignored_relationships`. The attribute half is
-  `versioning_ignored_attributes/1` — a changeset carries the two separately,
-  so the lock has to drop from both.
+  These are the resource's actor relationships, plus the ones the
+  `:versioning_ignored_relationships` config adds. See
+  `versioning_ignored_attributes/1` for the attributes.
   """
   def versioning_ignored_relationships(resource) do
     AshQuick.Info.actor_fields(resource) ++ get(:versioning_ignored_relationships, [])
   end
 
   @doc """
-  The resource audited writes are recorded in, or `nil` when the host
-  configured none.
+  The resource audit rows are written to, or `nil` when none is configured.
 
-  The app-wide default behind `audit do store ... end`, generated by
-  `mix igniter.install ash_quick`. Read per write rather than baked into the
-  resources, since nothing about a resource's compiled form depends on where
-  its changes are recorded — but `AshQuick.Audit.Verifier` reads it while they
-  compile to settle that there *is* one, so it belongs in `config.exs` rather
-  than `runtime.exs`.
+  It is the default for `audit do store ... end`, and
+  `mix igniter.install ash_quick` generates one. Set it in `config.exs`: it
+  is read while resources compile, to check that each audited resource has a
+  store.
   """
   def audit_resource do
     get(:audit_resource)
   end
 
   @doc """
-  How long an impersonation token stays resolvable, in seconds.
+  How long an impersonation token works, in seconds. Defaults to 12 hours.
 
-  A working day by default.
+      iex> AshQuick.Config.impersonation_max_age()
+      43200
   """
   def impersonation_max_age do
     get(:impersonation_max_age, 60 * 60 * 12)
   end
 
   @doc """
-  The assign a mount's authenticated actor arrives in. Defaults to
-  `:current_user`.
+  The assign that holds the signed-in actor at mount. Defaults to
+  `:current_user`, the name AshAuthentication uses.
 
-  `AshQuick.LiveView.Impersonation` runs before the host builds its scope, so
-  the scope cannot be what it reads the actor from. It reads this assign
-  instead, which whatever put the session on the socket has already set —
-  `:current_user` is AshAuthentication's name for it, and the default here for
-  that reason rather than because it is AshQuick's.
+  `AshQuick.LiveView.Impersonation` reads it, because it runs before the
+  application builds its scope.
   """
   def actor_assign do
     get(:actor_assign, :current_user)
   end
 
   @doc """
-  The export formats the host's dependencies support, in the order the Export
-  menu lists them: `:xlsx` with `Exceed`, `:csv` with `NimbleCSV`.
+  The export formats the installed dependencies support, in the order of
+  the Export menu: `:xlsx` with `Exceed`, `:csv` with `NimbleCSV`.
   """
   def export_formats do
     for {format, library} <- [xlsx: Exceed, csv: NimbleCSV],
@@ -709,14 +659,14 @@ defmodule AshQuick.Config do
   end
 
   @doc """
-  Returns `true` if the host can export in at least one format; see
+  Returns `true` if at least one export format is available. See
   `export_formats/0`.
   """
   def exports_enabled?, do: export_formats() != []
 
   @doc """
-  Returns `true` if a print can be rendered: the host names its own
-  `:pdf_renderer`, or has `ChromicPDF` for the default one.
+  Returns `true` if a print can be rendered: a `:pdf_renderer` of your own
+  is configured, or `ChromicPDF` is installed for the default one.
   """
   def print_enabled? do
     pdf_renderer() != AshQuick.PdfRenderer.ChromicPDF or Code.ensure_loaded?(ChromicPDF)

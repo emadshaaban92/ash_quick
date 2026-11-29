@@ -16,6 +16,8 @@ defmodule AshQuick.CheckTest do
   alias AshQuick.Test.Check.HostGate
   alias AshQuick.Test.Check.Nav
 
+  doctest AshQuick.Check
+
   # Tower's reporters are passed in rather than read, so this module never
   # touches the `:tower` app env; `AshQuick.CheckTowerConfigTest` reads it.
   defp run(opts \\ []) do

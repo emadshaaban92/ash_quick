@@ -1,25 +1,19 @@
 defmodule Mix.Tasks.AshQuick.Check do
-  @shortdoc "Reports where this application diverges from AshQuick's conventions"
+  @shortdoc "Finds mistakes in how this application uses AshQuick"
 
   @moduledoc """
-  Reports where this application diverges from the conventions AshQuick is built
-  on — a resource that never took the extension on, a QuickView someone routed
-  by hand, a granted route with no link leading to it.
+  Finds mistakes in how this application uses AshQuick that the compiler
+  cannot see: a resource without the extension, a QuickView routed by hand,
+  a granted route that no link leads to.
 
       mix ash_quick.check
       mix ash_quick.check --strict
 
-  Without `--strict` it reports and exits 0, so an existing application can
-  adopt AshQuick incrementally and watch the number go down. With it, any
-  **defect** fails the build — for a project that has reached zero and intends
-  to stay there.
+  Without `--strict` it reports and exits 0. With it, any **defect** makes
+  the task fail. Advisory findings never make it fail.
 
-  Advisory findings never fail, whichever way it is run. They are adoption
-  progress rather than breakage, and a number a project watches go down must not
-  be a number that blocks a deploy.
-
-  `AshQuick.Check` documents every check, and how to record a divergence the
-  application has decided to keep.
+  `AshQuick.Check` lists every check, and says how to accept a finding you
+  want to keep.
   """
 
   use Mix.Task

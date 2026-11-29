@@ -1,54 +1,62 @@
 defmodule Mix.Tasks.AshQuick.Gen.Gettext do
-  @shortdoc "Writes the template a host translates AshQuick in"
+  @shortdoc "Writes the Gettext template for AshQuick's strings and labels"
 
   @moduledoc """
-  Writes `ash_quick.pot` into the `priv` of the Gettext backend
-  `config :ash_quick, gettext:` names: every string AshQuick draws, its own
-  and the labels this application's pages draw.
+  Writes `ash_quick.pot` into the `priv` directory of the Gettext backend
+  that `config :ash_quick, gettext:` names. The template lists every string
+  AshQuick shows: its own text, and the labels of this application's pages.
 
       mix ash_quick.gen.gettext
       mix ash_quick.gen.gettext --locale ar
       mix ash_quick.gen.gettext --check
 
-  Labels (field, action and value names, or the labels their resource declares
-  for them, `label:` options, nav entries, page titles) and the help text under
-  form inputs (a resource's `help` entries, never a field's description) are
-  not `gettext` call sites, so `mix gettext.extract` cannot find them. This
-  reads them off the nav and the QuickViews its router serves, together with
-  the resources they reach. A label it cannot read, such as the
-  title of a bulk item a function builds, is marked where the host writes it,
-  with `dgettext_noop("ash_quick", "…")`: `mix gettext.extract` adds it to the
-  same template, and this task keeps it. Run either in any order (this task
-  orders messages by the project's `gettext: [sort_by_msgid: ...]` as
-  `gettext.extract` does), then fold the template into each locale as usual:
+  `mix gettext.extract` cannot find labels and help text, because they are
+  not `gettext` calls. This task reads them from the nav, the QuickViews its
+  router serves and the resources those reach:
+
+    * field, action and value names, or the labels a resource declares for
+      them
+    * `label:` options, nav entries and page titles
+    * the help text of a resource's `help` entries
+
+  The task cannot read a label that code builds, such as the title of a
+  bulk item a function returns. Mark such a label where you write it, with
+  `dgettext_noop("ash_quick", "…")`. `mix gettext.extract` then adds it to
+  the same template, and this task keeps it.
+
+  Run the two tasks in any order. This one sorts messages by the project's
+  `gettext: [sort_by_msgid: ...]`, as `gettext.extract` does. Then merge the
+  template into each locale as usual:
 
       mix gettext.merge priv/gettext
 
   ## Options
 
-    * `--locale` / `-l` — also copy the translation this package ships for
-      that locale (Arabic, `ar`), when the backend has no
-      `<locale>/LC_MESSAGES/ash_quick.po` yet. `gettext.merge` then adds the
-      labels to it. A locale with no seed is created by
-      `mix gettext.merge priv/gettext --locale <locale>`.
+    * `--locale` / `-l` — also copies the translation AshQuick ships for
+      that locale, when the backend has no
+      `<locale>/LC_MESSAGES/ash_quick.po` yet. AshQuick ships Arabic (`ar`).
+      `gettext.merge` then adds the labels to it. For any other locale,
+      create the file with `mix gettext.merge priv/gettext --locale <locale>`.
 
-    * `--contexts` — also write each label a resource draws under that
-      resource's context (`msgctxt "loan"` for a field or action, `"loan.status"`
-      for a value of `:status`; `AshQuick.Labels.context/2`). A label is looked
-      up under its context first and without it after, so translate only the
-      variants your language needs and leave the rest empty. Pass it to
-      `--check` too. Without it, the template still lists each contexted
-      entry some locale's `ash_quick.po` translates, so a contexted
-      translation added by hand survives `gettext.merge`.
+    * `--contexts` — also writes each label of a resource under that
+      resource's context: `msgctxt "loan"` for a field or an action, and
+      `"loan.status"` for a value of `:status` (see
+      `AshQuick.Labels.context/2`). A label is looked up with its context
+      first and without it second. So translate only the entries your
+      language needs and leave the rest empty. Pass it to `--check` too.
+      Without it, the template still lists each entry with a context that
+      some locale's `ash_quick.po` translates, so such a translation is not
+      lost in `gettext.merge`.
 
-    * `--check` — write nothing, and fail when the template on disk differs
-      from the one this would write: a field, an action or a nav entry was
-      added and nobody regenerated it. For CI, next to
-      `mix gettext.extract --check-up-to-date`.
+    * `--check` — writes nothing, and fails when the template on disk
+      differs from the one the task would write. That happens when a field,
+      an action or a nav entry was added and the template was not written
+      again. Use it in CI, next to `mix gettext.extract --check-up-to-date`.
 
-  Labels come from the router the nav declares as it is compiled in the
-  current environment, so run both in the same one, the one the pages ship
-  in: a router that serves test-only pages in `test` lists their labels too.
+  The labels come from the router as compiled in the current environment. A
+  router that serves test-only pages in `test` lists their labels too. So
+  run this task and `--check` in the same environment, the one the pages
+  ship in.
   """
 
   use Mix.Task
