@@ -701,18 +701,11 @@ defmodule AshQuick.Config do
   @doc """
   The export formats the host's dependencies support, in the order the Export
   menu lists them: `:xlsx` with `Exceed`, `:csv` with `NimbleCSV`.
-
-  Both also need `Briefly`, the temporary file an export is written through,
-  so without it the list is empty.
   """
   def export_formats do
-    if Code.ensure_loaded?(Briefly) do
-      for {format, library} <- [xlsx: Exceed, csv: NimbleCSV],
-          Code.ensure_loaded?(library),
-          do: format
-    else
-      []
-    end
+    for {format, library} <- [xlsx: Exceed, csv: NimbleCSV],
+        Code.ensure_loaded?(library),
+        do: format
   end
 
   @doc """

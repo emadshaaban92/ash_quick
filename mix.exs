@@ -84,6 +84,11 @@ defmodule AshQuick.MixProject do
       # `mix ash_quick.check` can hold a host to configuring.
       {:tower, "~> 0.8"},
 
+      # The temporary file an export is written through. Required: it is
+      # small and has no dependencies of its own, and the export formats are
+      # what the optional `exceed` and `nimble_csv` below turn on.
+      {:briefly, "~> 0.5"},
+
       # Optional. Each one turns a feature on; without it the feature is absent
       # rather than broken — see `AshQuick.Config.exports_enabled?/0` and
       # `print_enabled?/0`, and `AshQuick.Storage.S3`.
@@ -92,7 +97,6 @@ defmodule AshQuick.MixProject do
       # exercises the features rather than only the guards.
       {:nimble_csv, "~> 1.3", optional: true},
       {:exceed, "~> 0.7", optional: true},
-      {:briefly, "~> 0.5", optional: true},
       {:chromic_pdf, "~> 1.17", optional: true},
       {:ex_aws, "~> 2.8", optional: true},
       {:ex_aws_s3, "~> 2.6", optional: true},

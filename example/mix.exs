@@ -81,10 +81,9 @@ defmodule Example.MixProject do
       # AshQuick's optional dependencies, so the features they gate are the
       # ones this app demonstrates and tests:
       #
-      #   * `exceed` + `nimble_csv` + `briefly` — the export menu on every list
+      #   * `exceed` + `nimble_csv` — the export menu on every list
       #     (`AshQuick.Config.export_formats/0` offers Excel with `exceed`
-      #     and CSV with `nimble_csv`; `briefly` is what either file is
-      #     written through).
+      #     and CSV with `nimble_csv`).
       #   * `ex_aws` + `ex_aws_s3` — presigned upload and download URLs.
       #   * `ash_money` + `ex_money_sql` — a `Money` column rendered on a page.
       #
@@ -94,7 +93,6 @@ defmodule Example.MixProject do
       # `Example.Test.Printable` prints through the renderer `test.exs` names.
       {:exceed, "~> 0.7"},
       {:nimble_csv, "~> 1.3"},
-      {:briefly, "~> 0.5"},
       {:ex_aws, "~> 2.8"},
       {:ex_aws_s3, "~> 2.6"},
       {:ash_money, "~> 0.2"},
