@@ -1,128 +1,70 @@
 defmodule AshQuick.Info do
   @moduledoc """
-  Introspection for the capabilities a resource declares under `ash_quick`.
+  Reads what a resource declares in its `ash_quick` block.
 
-  AshQuick's views are written against resources they have never seen, so they
-  have to ask questions about one — "what is this record called?" being the
-  first. Everything here reads an answer off the resource.
+  AshQuick's pages work with any resource, so they ask the resource through
+  these functions. "Display", "Lookup", "Activation", "Versioning" and
+  "Bookkeeping" in `AshQuick` describe the sections themselves.
 
   ## Display label
 
-  `display_label/1` names the field a record is labelled by and
-  `display_value/1` reads it off a record. The resource declares it:
+  `display_label/1` returns the field a record is labelled by, and
+  `display_value/1` reads it from a record.
 
-      ash_quick do
-        display do
-          label :code
-        end
-      end
-
-  `label` names an attribute, calculation or aggregate. It is a field name and
-  not an expression: a composed label belongs in a calculation, which keeps
-  every label loadable through one path. A label naming no such field of the
-  resource is a compile error.
-
-  Undeclared, `AshQuick.Display.Transformer` fills it in with `:display_name`,
-  then `:name`, while the resource compiles; a resource matching neither
-  convention declares one or does not compile. The conventions live there and
-  only there — everything here reads back what the transformer wrote, so a
-  resource carrying the extension always has an answer and nothing is matched at
-  render time.
-
-  A resource without the extension has no answer at all: no transformer ran, so
-  there is nothing to read. `display_label/1` says so rather than guessing, and
-  `AshQuick.LiveView.QuickView.Options` refuses such a resource when the
-  QuickView compiles.
+  A resource with the extension always has a label field: the one it
+  declares, or else `:display_name` or `:name`, picked when the resource
+  compiles. A resource without the extension has none, and
+  `display_label/1` raises for it. A QuickView over such a resource does not
+  compile.
 
   ## Lookup
 
-  `lookup_action/1` names the read action a search runs through and
-  `lookup_search_argument/1` the argument the search text arrives as. The
-  resource declares them:
+  `lookup_action/1` returns the read action a search runs through, and
+  `lookup_search_argument/1` the argument that takes the search text. Both
+  have defaults (`:index` and `:search`), so the result is the declaration
+  or its default. Both raise for a resource without the extension.
 
-      ash_quick do
-        lookup do
-          action :index
-          search_argument :search
-        end
-      end
+  ## The `:id` attribute
 
-  Both have defaults, so a resource following the convention declares nothing.
-  Unlike the label, there is no inference step and nothing is written back
-  during compilation — the answer is the declaration or its default, and what
-  makes it trustworthy is that it is *checked* rather than resolved:
-  `AshQuick.Lookup.Verifier` holds a declared action to the three things every
-  caller needs of it, and `AshQuick.LiveView.QuickView.Options` holds the
-  reachable ones to the same three while the QuickView compiles.
+  No function here reads `:id`, but every page does. A list row's DOM ids
+  are built from it, row actions send it back to name the record, and a
+  details route is `/<path>/:id`. So a resource with the extension must have
+  an `:id` attribute that addresses one row, or it does not compile:
 
-  A resource without the extension raises here for the same reason it does for
-  the label: nothing declared an answer, and guessing `:index` would produce a
-  query that fails at read time instead of a wiring error at the call site.
+    * `:id` is the primary key, or
+    * the resource declares an identity over it, such as
+      `identity :unique_id, [:id]`.
 
-  ## Identity
+  The `:id` must be unique because a details page reads `id == ^id` with
+  `Ash.read_one/2`, so a repeated id shows "not found". A row action takes
+  the first row on the page with that `:id`, so it could act on the wrong
+  row.
 
-  Nothing here reads `:id`, and every AshQuick view does. A list row's DOM ids
-  are built from it, the row-action events push it back over the socket to name
-  the record clicked, and a details route is `/<path>/:id`. So the extension
-  carries a second guarantee alongside the label: every resource that has it has
-  an `:id` attribute that addresses one row, held by `AshQuick.Identity.Verifier`
-  at compile time. It is a separate guarantee in both directions — a resource can
-  have an `:id` and no resolvable label, or a good label and no `:id`, and each
-  fails on its own.
+  `:id` does not have to be a uuid. A join resource with a composite key
+  either gains an `:id` or does not use the extension.
 
-  Addressing one row is uniqueness, so the verifier holds that too: `:id` is
-  either the primary key or carries an identity of its own. A details query
-  reads `id == ^id` through `Ash.read_one/2` and a row action finds the first
-  matching `:id` on the page, so a repeated one renders not-found in the first
-  place and acts on an arbitrary row in the second.
+  An embedded resource should not use the extension. It is a field of
+  another record, with no route and no row actions. One that does use it
+  must define an `:id` of its own.
 
-  What the guarantee does *not* say is that `:id` is the primary key, or that it
-  is a uuid. A surrogate key is simply the ordinary way to get one — a resource
-  keyed on something else qualifies by declaring `identity :unique_id, [:id]` —
-  and a composite-keyed join resource is the realistic way to be without: it
-  either gains one or does not carry the extension.
+  ## Activation and versioning
 
-  Embedded resources are included in that, and the answer for them is to not
-  carry the extension. An embedded value is a field of another record rather
-  than a row a QuickView lists — it has no route, no row actions and no
-  identity to address — and `AshQuick.LiveView.Components.FieldValue` already
-  excludes it from the label path. One carrying the extension is almost
-  certainly a mistake, and the verifier refusing it unless it defines an `:id`
-  of its own is the shape that mistake surfaces in.
-
-  ## Capabilities
-
-  `activation/1` and `versioning/1` answer what a resource declared. Neither
-  sniffs for a column: `:active` and `:version` are both names another extension
-  may own for its own reasons, so a declaration is the only thing either one
-  reads.
-
-  What hangs off each answer differs. Activation is read at render time —
-  `inactive?/1` dims a row, and the QuickView asks before offering an
-  activate/deactivate action — so its readers here are on the hot path. The
-  optimistic lock is instead wired at compile time by
-  `AshQuick.Versioning.Transformer`, which hands the resolved attribute to the
-  change directly; `versioning?/1` and `versioning_attribute/1` are for code
-  outside AshQuick that has to ask.
+  `activation/1` and `versioning/1` return what the resource declared. They
+  never look for an `:active` or a `:version` attribute, because another
+  extension may define those names for its own use.
 
   ## Bookkeeping
 
-  `bookkeeping/1` answers which of `inserted_at`, `updated_at`, `inserted_by` and
-  `updated_by` a resource carries, and `timestamp_fields/1`, `actor_fields/1`
-  and `actor_attributes/1` are the list forms a caller iterates.
-  `inserted_at_field/1` and its three siblings read one key at a time, for a
-  caller whose two sides go missing independently — the details header renders
-  "created" and "last updated" as separate halves, and an append-only resource
-  has only the first.
+  `bookkeeping/1` says which of `inserted_at`, `updated_at`, `inserted_by`
+  and `updated_by` a resource has. `timestamp_fields/1`, `actor_fields/1`
+  and `actor_attributes/1` return them as lists, and `inserted_at_field/1`
+  and the three functions like it return one at a time.
 
-  Unlike the two above, these read as an *inventory* rather than a switch:
-  `AshQuick.Bookkeeping.Verifier` holds the declaration and the resource's real
-  fields to each other at compile time, so an answer here is a fact about the
-  resource and not a claim it made. That is what lets
-  `AshQuick.Config.versioning_ignored_attributes/1` be derived from it —
-  a resource whose declaration had drifted would bump its optimistic lock on
-  writes that used to be no-ops, and the verifier is what makes that
-  unreachable.
+  A resource whose declaration does not match its real fields does not
+  compile. So these results are facts about the resource, and
+  `AshQuick.Config.versioning_ignored_attributes/1` is built from them.
+  With a wrong declaration, a write that changes nothing would raise the
+  optimistic lock's version.
   """
 
   alias AshQuick.Bookkeeping.Declaration
@@ -131,14 +73,14 @@ defmodule AshQuick.Info do
   @doc """
   The field a record of `resource` is labelled by.
 
-  Always a field the resource defines — a resource that resolves to none does
-  not compile — so a caller building a query has one field to select or load
-  and rendering has one field to read.
+  It is always a field the resource defines, so a query has one field to
+  select or load.
 
-  Raises for a resource without the extension. That is a wiring mistake, not a
-  runtime condition: a QuickView refuses one at compile time, and the
-  relationship destinations a QuickView names are for the host to pin with a
-  test of its own.
+  Raises for a resource without the extension. A QuickView over such a
+  resource does not compile. But a QuickView does not check the resources
+  its relationships point at when it compiles. `mix ash_quick.check`
+  reports a resource without the extension, or cover those with a test of
+  your own.
   """
   def display_label(resource) do
     declared_label(resource) ||
@@ -154,24 +96,26 @@ defmodule AshQuick.Info do
   end
 
   @doc """
-  The label for `record`, or `nil` when its label field holds nothing
-  renderable.
+  The label of `record`, or `nil` when there is none to show.
 
-  A query has to have materialized the field — `AshQuick.LiveView.Utils.load_display_label/1`
-  is what the dropdown, details and print queries use for that.
+  The query must have selected or loaded the label field.
 
-  Rendering stays total where `display_label/1` is strict: anything with no
-  label to read — a `Money`, an embedded value, a resource without the
-  extension — is `nil` here, so a caller shows the id rather than raising
-  mid-render. `nil` is also what a label field holding `nil`, an
-  `Ash.NotLoaded` or an `Ash.ForbiddenField` gives back, which is why those
-  callers reach for the id through `Map.get/2`: the fallback fires on records
-  that were never guaranteed to carry one.
+  This function never raises. It returns `nil` for:
 
-  A label field that is `sensitive?` reads as a fixed mark, `"********"`,
-  never its value: every title, dropdown option, link and name AshQuick
-  shows comes from here, and there is no reader of the raw label for one of
-  them to reach for by mistake.
+    * anything that is not a record of a resource with the extension, such
+      as a `Money` or `nil`
+    * a label field that holds `nil`, an `Ash.NotLoaded` or an
+      `Ash.ForbiddenField`
+
+  A caller then shows something else, such as the record's id.
+
+  A `sensitive?` label field gives the fixed text `"********"`, never its
+  value. Every title, picker option, link and name AshQuick shows comes
+  from this function, and no other function reads the raw label. So no
+  page can show the value by mistake.
+
+      iex> AshQuick.Info.display_value(nil)
+      nil
   """
   def display_value(%resource{} = record) do
     case declared_label(resource) do
@@ -183,15 +127,19 @@ defmodule AshQuick.Info do
   def display_value(_record), do: nil
 
   @doc """
-  The field shown beside `resource`'s label to tell two records with the same
-  label apart, or `nil` when it declares none.
+  The field shown beside the label of `resource` to tell two records with
+  the same label apart, or `nil` when the resource declares none.
 
-  A details page loads it with its writers and with each record its fields
-  link. The Live Users register and the impersonation banner read it off the
-  actor the host's scope carries, so a calculated hint has to be loaded
-  there. A relationship dropdown loads it with its options and with the
-  records an update form has picked. A list loads the label alone, so a caller
-  rendering the hint there loads it itself.
+  Where it is loaded:
+
+    * A details page loads it with its writers and with each record its
+      fields link to.
+    * A relationship picker loads it with its options and with the records
+      an update form has picked.
+    * The Live Users page and the impersonation banner read it from the
+      actor in your scope. So load a calculated hint there yourself.
+    * A list loads only the label. Code that shows the hint in a list loads
+      it itself.
   """
   def display_hint(resource) do
     if Ash.Resource.Info.resource?(resource) do
@@ -200,11 +148,15 @@ defmodule AshQuick.Info do
   end
 
   @doc """
-  The hint for `record`, or `nil` — total in the way `display_value/1` is, so
-  a hint a field policy hides, a blank one, or one nobody loaded, is simply
-  absent, and
-  one whose field is `sensitive?` is the same fixed mark. See
-  `display_hint/1` for which records carry it loaded.
+  The hint of `record`, or `nil`.
+
+  Like `display_value/1`, it never raises. It is `nil` for a hint that a
+  field policy hides, that is blank, or that was not loaded. A `sensitive?`
+  hint field gives `"********"`. See `display_hint/1` for where the hint is
+  loaded.
+
+      iex> AshQuick.Info.display_hint_value(nil)
+      nil
   """
   def display_hint_value(%resource{} = record) do
     case display_hint(resource) do
@@ -233,10 +185,10 @@ defmodule AshQuick.Info do
     do: if(sensitive?(resource, field), do: mask(text), else: text)
 
   @doc """
-  The QuickView base path `resource` declared it is opened at, or `nil`.
+  The `display` path `resource` declared, or `nil`.
 
-  Only the declaration: `AshQuick.Nav.Info.details_path/2` is what
-  falls back to the router and asks the reader's access control.
+  This is the declaration only. `AshQuick.Nav.Info.details_path/2` also
+  looks in the router and asks the reader's access control.
   """
   def display_path(resource) do
     if Ash.Resource.Info.resource?(resource) do
@@ -245,21 +197,25 @@ defmodule AshQuick.Info do
   end
 
   @doc """
-  The update actions `resource` does not publish when they change nothing,
-  under `ash_quick do liveness do quiet [...] end end`.
+  The update actions `resource` lists under
+  `ash_quick do liveness do quiet [...] end end`. They are not published
+  when they change nothing.
 
-  Empty for a resource that declares none.
+  `[]` for a resource that lists none.
   """
   def quiet(resource) do
     Spark.Dsl.Extension.get_opt(resource, [:ash_quick, :liveness], :quiet, [])
   end
 
   @doc """
-  Whether `resource` declared `action_name` to open as a page of its own,
-  under `ash_quick do forms do full_page [...] end end`, rather than in the
-  action modal.
+  Whether `resource` lists `action_name` under
+  `ash_quick do forms do full_page [...] end end`, so that it opens as a
+  page of its own and not in the action modal.
 
-  `false` for a resource without the extension, which declares nothing.
+  `false` for anything that is not a resource.
+
+      iex> AshQuick.Info.full_page?(String, :create)
+      false
   """
   def full_page?(resource, action_name) do
     Ash.Resource.Info.resource?(resource) and
@@ -269,36 +225,31 @@ defmodule AshQuick.Info do
   @doc """
   The read action a search over `resource` runs through.
 
-  One action stands behind the list page, the export and every relationship
-  dropdown pointing at this resource, so all three ask here rather than
-  spelling `:index` themselves. A QuickView's `list: [default_action: ...]`
-  overrides it for that one page's list.
+  The list page, its export and every picker that points at this resource
+  use it. A QuickView's `list: [default_action: ...]` replaces it for that
+  page's list.
 
-  Raises for a resource without the extension — a wiring mistake rather than a
-  runtime condition, and the same one `display_label/1` refuses.
+  Raises for a resource without the extension, like `display_label/1`.
   """
   def lookup_action(resource), do: lookup_option(resource, &LookupDeclaration.action/1)
 
   @doc """
-  The argument `lookup_action/1` takes the user's search text as.
+  The argument of `lookup_action/1` that takes the search text.
 
-  Callers pass `nil` when there is nothing to search for, which is what an
-  action's preparation matches on to leave the query unfiltered.
+  Callers pass `nil` when there is nothing to search for.
   """
   def lookup_search_argument(resource),
     do: lookup_option(resource, &LookupDeclaration.search_argument/1)
 
   @doc """
   What `resource` declared under `ash_quick do activation do ... end end`, or
-  `nil` when it declared nothing.
+  `nil` when activation is off.
 
-  Returns the resolved `:attribute`, `:activate_action` and `:deactivate_action`
-  so a caller reads names rather than assuming them.
+  The result is a map with the names in use: `:attribute`,
+  `:activate_action` and `:deactivate_action`.
 
-  A resource can carry an `:active` column without carrying activation — an
-  extension that switches its own records on and off may define one for its
-  own purposes. Sniffing the column would filter those out of a dropdown, so every
-  behaviour AshQuick hangs on activation asks here instead.
+  A resource can have an `:active` attribute without activation, so always
+  ask here and do not look for the attribute.
   """
   def activation(resource) do
     if enabled?(resource) do
@@ -316,11 +267,13 @@ defmodule AshQuick.Info do
   def activation?(resource), do: not is_nil(activation(resource))
 
   @doc """
-  Whether `record` is currently deactivated — `false` for a resource that
-  declared no activation.
+  Whether `record` is deactivated. `false` for a record of a resource
+  without activation, and for anything that is not a struct.
 
-  A record whose attribute holds `nil` counts as inactive, matching the column's
-  nullability.
+  A record whose attribute holds `nil` counts as inactive.
+
+      iex> AshQuick.Info.inactive?(nil)
+      false
   """
   def inactive?(%resource{} = record) do
     case activation(resource) do
@@ -333,16 +286,14 @@ defmodule AshQuick.Info do
 
   @doc """
   What `resource` declared under `ash_quick do versioning do ... end end`, or
-  `nil` when it is off — or when the resource does not carry the extension at
-  all, since nothing declared it and no transformer ran.
+  `nil` when versioning is off or the resource does not have the extension.
 
-  Returns the resolved `:attribute` so a caller reads the name rather than
-  assuming `:version`.
+  The result is a map with the `:attribute` in use. Versioning is on by
+  default, so a resource with the extension that declares nothing still
+  gets `%{attribute: :version}`.
 
-  Unlike activation this is **on by default**, so the extension check is what
-  keeps a resource without it from reading as versioned: a bare
-  `Spark.Dsl.Extension.get_opt/4` would hand back the `true` default for any
-  module at all.
+      iex> AshQuick.Info.versioning(String)
+      nil
   """
   def versioning(resource) do
     if versioning_enabled?(resource) do
@@ -351,15 +302,16 @@ defmodule AshQuick.Info do
   end
 
   @doc """
-  Whether writes to `resource` are guarded by an optimistic lock.
+  Whether updates and destroys of `resource` use the optimistic lock.
   """
   def versioning?(resource), do: not is_nil(versioning(resource))
 
   @doc """
-  The attribute `resource` locks on, or `nil` when it carries no lock.
+  The attribute that holds the lock counter of `resource`, or `nil` when it
+  has no lock.
 
-  Where a caller reads the counter from — the name is the resource's to choose,
-  so nothing outside the declaration should spell `:version`.
+  The resource chooses the name, so read it here and do not assume
+  `:version`.
   """
   def versioning_attribute(resource) do
     case versioning(resource) do
@@ -370,17 +322,17 @@ defmodule AshQuick.Info do
 
   @doc """
   What `resource` declared under `ash_quick do bookkeeping do ... end end`, or
-  `nil` when it does not carry the extension.
+  `nil` when it does not have the extension.
 
-  A map of all four keys — `:inserted_at`, `:updated_at`, `:inserted_by`,
-  `:updated_by` — each holding the field's name or `nil` where the resource
-  declared it absent. Every key is always present, so a caller matches on the
-  value rather than on the shape.
+  The result is a map with all four keys: `:inserted_at`, `:updated_at`,
+  `:inserted_by` and `:updated_by`. Each holds the field's name, or `nil`
+  where the resource declared `false`.
 
-  All four default on, and `AshQuick.Bookkeeping.Verifier` refuses to compile a
-  resource whose declaration disagrees with its fields in either direction. So
-  this is not what a resource *says* it has — it is what it has, and everything
-  below can be derived from it without a second look at the resource.
+  A resource whose declaration does not match its fields does not compile,
+  so the map says what the resource really has.
+
+      iex> AshQuick.Info.bookkeeping(String)
+      nil
   """
   def bookkeeping(resource) do
     if declared?(resource) do
@@ -392,28 +344,30 @@ defmodule AshQuick.Info do
   end
 
   @doc """
-  The timestamp attributes `resource` carries, in declaration order — `[]` for a
-  resource carrying neither or without the extension.
+  The timestamp attributes of `resource`: `inserted_at` first, then
+  `updated_at`. `[]` for a resource with neither, or without the extension.
+
+      iex> AshQuick.Info.timestamp_fields(String)
+      []
   """
   def timestamp_fields(resource), do: fields(resource, Declaration.timestamps())
 
   @doc """
-  The actor **relationships** `resource` stamps, in declaration order.
+  The actor **relationships** of `resource`: `inserted_by` first, then
+  `updated_by`.
 
-  Relationship names, which is what `Ash.Changeset`'s `relationships` map is
-  keyed by. For the columns behind them, see `actor_attributes/1`.
+  These are relationship names. For the attributes behind them, see
+  `actor_attributes/1`.
   """
   def actor_fields(resource), do: fields(resource, Declaration.actors())
 
   @doc """
-  The source attributes behind `actor_fields/1` — the `:inserted_by_id` /
-  `:updated_by_id` end of each relationship.
+  The source attributes of the `actor_fields/1` relationships, such as
+  `:inserted_by_id` and `:updated_by_id`.
 
-  Read off the relationship rather than built from its name, so a `belongs_to`
-  declared `define_attribute? false` over a hand-written column resolves to that
-  column. A user resource that hand-writes its `updated_by_id` column and
-  declares the relationship over it is exactly that shape, and a
-  `:"\#{name}_id"` guess would work there only by coincidence.
+  They are read from the relationships, so a `belongs_to` with
+  `define_attribute? false` over a hand-written attribute gives that
+  attribute.
   """
   def actor_attributes(resource) do
     resource
@@ -424,12 +378,12 @@ defmodule AshQuick.Info do
   end
 
   @doc """
-  The attribute holding when a record was created, or `nil`.
+  The attribute that holds when a record was created, or `nil`.
   """
   def inserted_at_field(resource), do: bookkeeping_field(resource, :inserted_at)
 
   @doc """
-  The attribute holding when a record was last written, or `nil`.
+  The attribute that holds when a record was last written, or `nil`.
   """
   def updated_at_field(resource), do: bookkeeping_field(resource, :updated_at)
 

@@ -1,39 +1,44 @@
 defmodule AshQuick.Impersonation.Revocations do
   @moduledoc """
-  The impersonations that have been ended from outside their tab, remembered
+  Remembers the impersonations that were ended from outside their tab,
   until their tokens would have expired anyway.
 
-  An impersonation token is stateless: it is signed, and resolving it checks
-  the signature, who minted it and its age. Ending one from the console
-  (`AshQuick.BrowserSessionPresence.revoke/1`) therefore cannot rely on the tab
-  dropping its token, because a client that ignores the request keeps a token
-  that still resolves. This is what makes the end stick: the impersonation's id
-  is recorded here, and `AshQuick.Impersonation.Token.resolve/2` refuses any
-  token that names a recorded one.
+  An impersonation token is stateless. It is signed, and resolving it
+  checks the signature, who created it and its age. So ending one from the
+  console (`AshQuick.BrowserSessionPresence.revoke/1`) cannot depend on the
+  tab dropping its token: a client that ignores the request would keep a
+  token that still works. So the impersonation's id is recorded here, and
+  `AshQuick.Impersonation.Token.resolve/2` refuses a token that names a
+  recorded id.
 
-  An entry is kept only until the token naming it reaches
-  `AshQuick.Config.impersonation_max_age/0`, since past that the token is
-  refused for its age alone, so the table holds no more than the
-  impersonations ended within the last max age.
+  An entry is kept only until its token reaches
+  `AshQuick.Config.impersonation_max_age/0`. After that the token is
+  refused for its age alone. So the table holds only the impersonations
+  ended within the last max age.
 
-  ## Across a cluster
+  ## In a cluster
 
-  Every node keeps its own table, in ETS. A revocation is written to the local
-  table before `revoke/2` returns, so the node that ended it refuses the token
-  at once, and is broadcast on the PubSub server `AshQuick.BrowserSessionPresence`
-  rides, so every other node records it too. Whenever a node connects to
-  another, each hands the other what it holds, so a node that joins later, or
-  rejoins after a netsplit, learns what was revoked before it was there, and a
-  deploy that replaces nodes one at a time carries the table across.
+  Every node keeps its own table, in ETS.
 
-  What it does not survive is every node stopping at once, or on a single
-  node this process restarting: the table lives in memory. A revoked token
-  whose max age has not run out resolves again after that. Lower
-  `:impersonation_max_age` if that window matters.
+    * A revocation is written to the local table before `revoke/2` returns,
+      so the node that ended it refuses the token at once.
+    * It is broadcast on the PubSub server that
+      `AshQuick.BrowserSessionPresence` uses, so every other node records
+      it too.
+    * When a node connects to another, each sends the other what it holds.
+      So a node that joins later, or joins again after a netsplit, learns
+      what was revoked before. A deploy that replaces nodes one at a time
+      keeps the table.
 
-  It runs under `AshQuick` in the host's supervision tree. With `AshQuick` left
-  out of the tree nothing is revoked, because nothing can be: the console that
-  revokes reads the register that runs beside this.
+  The table is in memory. It is lost when every node stops at the same
+  time, or, on a single node, when this process restarts. After that, a
+  revoked token that has not reached its max age works again. Lower
+  `:impersonation_max_age` if that matters.
+
+  It runs under `AshQuick` in the host's supervision tree. Without
+  `AshQuick` in the tree nothing is revoked, and nothing can be: the
+  console that revokes reads the list of live sessions, which runs beside
+  this.
   """
 
   use GenServer
@@ -50,7 +55,7 @@ defmodule AshQuick.Impersonation.Revocations do
   @doc """
   Records that impersonation `id`, which started at `started_at`, has ended.
 
-  Kept until the token naming it would have expired, and copied to every node.
+  It is kept until its token would have expired, and copied to every node.
   """
   def revoke(id, %DateTime{} = started_at) when is_binary(id) do
     GenServer.call(__MODULE__, {:revoke, id, expires_at(started_at)})
@@ -59,8 +64,7 @@ defmodule AshQuick.Impersonation.Revocations do
   @doc """
   Whether impersonation `id` has been revoked.
 
-  `false` when this register is not running, which is also when nothing can
-  have been revoked.
+  `false` when this process is not running. Nothing can be revoked then.
   """
   def revoked?(id) when is_binary(id) do
     case :ets.lookup(@table, id) do

@@ -15,7 +15,8 @@ defmodule AshQuick.FormState.Field do
     * `:required?` — starts as Ash's answer (`allow_nil? false`).
     * `:hidden?` and `:disabled?` — see `AshQuick.FormState.hide/3` and
       `AshQuick.FormState.disable/3`.
-    * `:attrs` — extra HTML attributes for its input (see `AshQuick.FormState.put_attrs/3`).
+    * `:attrs` — extra HTML attributes for its input (see
+      `AshQuick.FormState.put_attrs/3`).
     * `:filters` — what narrows the records a `:belongs_to` or
       `:many_to_many` picker offers (see `AshQuick.FormState.filter/3`).
     * `:options` — the values a `:choice` field offers, or nil for all its

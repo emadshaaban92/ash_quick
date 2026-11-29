@@ -1,51 +1,45 @@
 defmodule AshQuick.BrowserSessionPresence do
   @moduledoc """
-  The live register of which browser tabs are signed in right now, and where
-  each one is.
+  The live list of the browser tabs that are signed in now, and the page
+  each one is on.
 
-  A browser session lives in the tab (see `AshQuick.BrowserSession`), so no row
-  anywhere says who is looking at what at this moment — the audit log only
-  records who once did something. This tracks it where it actually exists: on
-  the LiveView process behind the tab. A closed tab, a dropped connection or a
-  lost node takes its entry with it, so there is nothing to go stale and nothing
-  to clean up.
+  A browser session lives in the tab (see `AshQuick.BrowserSession`), and
+  no table records who is looking at what right now. So each session is
+  tracked on the LiveView process behind its tab. A closed tab, a dropped
+  connection or a lost node removes its entry, so nothing needs cleaning
+  up.
 
-  Entries are keyed by the person at the browser, grouping all of one person's
-  tabs under them, with whoever each tab is *acting as* in the metadata — which
-  is the same person, unless it is standing in for somebody.
+  Entries are keyed by the person at the browser, so all of one person's
+  tabs are grouped. The metadata of each tab says who it acts as. That is
+  the same person, unless the tab impersonates.
 
-  A tab outlives its LiveView process — a refresh or a reconnect starts a new
-  one — so the unit here is the tab, not the process. Every connection a tab
-  makes tracks under the id the browser minted for it, and `sessions/0` reports
-  the session once no matter how many of its processes are currently up. The
-  path is the freshest connection's, since that is the one still saying where
-  the tab has got to.
+  A tab lives longer than its LiveView process, because a refresh or a
+  reconnect starts a new one. So the unit here is the tab. Every connection
+  of a tab is tracked under the id its browser created, and `sessions/0`
+  lists the session once, however many of its processes are running. The
+  path comes from the newest connection.
 
-  `revoke/1` is what makes this a kill switch rather than a read-out: the only
-  way to cut an impersonation off from outside the tab, and one the tab cannot
-  decline. Only an impersonation —
-  it refuses an id that names an ordinary session, because ending somebody's
-  login is not an act this library performs.
+  `revoke/1` ends an impersonation from outside the tab, and the tab cannot
+  refuse. It only ends impersonations: it refuses an id that names an
+  ordinary session, because AshQuick does not end a login.
 
   ## Using it
 
-  A `Phoenix.Presence`, started by `AshQuick.Supervisor`: the host puts
-  `AshQuick` in its tree and this comes with it.
+  This is a `Phoenix.Presence`, started by `AshQuick.Supervisor`. The host
+  puts `AshQuick` in its supervision tree, and this starts with it.
 
-  It rides the PubSub server the configured `:endpoint` names in its own
-  configuration — the one the host's LiveViews already run on — so nothing is
-  configured for it. A host whose endpoint is configured under another
-  application's name than its own passes `pubsub_server:` to `AshQuick`
-  instead.
+  It uses the PubSub server that the configured `:endpoint` names in its
+  own configuration, which is the one the host's LiveViews already use. So
+  it needs no configuration. A host whose endpoint is configured under
+  another application's name passes `pubsub_server:` to `AshQuick`.
 
-  Leaving `AshQuick` out of the tree costs the register and nothing else. The
-  mount that registers tabs warns once per navigation and carries on serving
-  the page, so the app works without it; only the page that reads the
-  register fails, which is the page the host has not set up.
+  Without `AshQuick` in the tree, only this list is missing. The mount that
+  registers tabs logs a warning on each navigation and still serves the
+  page. Only the page that reads the list fails.
 
-  Nothing here is called by a host directly. `AshQuick.LiveView.Mount` is what
-  registers a tab, so a host that mounts that stage has a working register by
-  construction, and `AshQuick.LiveView.BrowserSessionsLive` is what reads it.
+  A host does not call the functions here. `AshQuick.LiveView.Mount`
+  registers each tab, and `AshQuick.LiveView.BrowserSessionsLive` reads the
+  list.
   """
 
   use Phoenix.Presence, otp_app: :ash_quick
@@ -99,16 +93,14 @@ defmodule AshQuick.BrowserSessionPresence do
   end
 
   @doc """
-  Registers this LiveView process as a connection of a signed-in tab, and records
-  the path it is on.
+  Registers this LiveView process as a connection of a signed-in tab, and
+  records the path it is on.
 
-  Takes the session `AshQuick.LiveView.Mount` built rather than the host's scope.
-  Everything below comes out of the connect params and the token, so a scope
-  could only carry the same values back in the host's own field names.
+  It takes the session `AshQuick.LiveView.Mount` built, not the host's
+  scope.
 
-  Called once per navigation. The first call registers the connection and every
-  one after it moves the path along, so the register says where a tab is rather
-  than only that it exists.
+  It is called once for each navigation. The first call registers the
+  connection, and each later call updates the path.
   """
   def track_session(%BrowserSession{real_actor: real_actor} = session, path) do
     track_or_update(identifier(real_actor), %{
@@ -184,10 +176,10 @@ defmodule AshQuick.BrowserSessionPresence do
   @doc """
   Every signed-in tab open across the cluster, most recent first.
 
-  One entry per session, with the processes currently holding it in `:pids` —
-  more than one only for the moment a reconnecting tab's old process takes to
-  go away. `:path` always starts with exactly one slash, so it names a page on
-  this site however the tab spelled it.
+  There is one entry for each session. `:pids` holds the processes of the
+  session. There is more than one only for the short time the old process
+  of a reconnecting tab takes to stop. `:path` always starts with exactly
+  one slash, so it always names a page on this site.
   """
   def sessions do
     @topic
@@ -234,17 +226,16 @@ defmodule AshQuick.BrowserSessionPresence do
   @doc """
   Ends the impersonation on session `id`.
 
-  The id is resolved against the tracked sessions rather than trusted, and the
-  session it names has to actually be impersonating — an ordinary tab is no
-  answer here, so a hand-pushed event cannot reach one. That is the boundary,
-  not the button: this library ends impersonations and never ends a login.
+  The id is looked up in the tracked sessions, and the session must be
+  impersonating. An id that names an ordinary session is refused, so an
+  event pushed by hand cannot end a login.
 
-  Ending it is the server's doing, not the tab's. The impersonation is recorded
-  in `AshQuick.Impersonation.Revocations` first, so its token stops resolving
-  on every node, and then every process replaying that token is told — the
-  session's own and any other tab holding a copy of it — which sends each tab
-  back to its page as its real actor. A client that ignores the
-  request to drop its token is refused at its next mount all the same.
+  The server ends the impersonation, not the tab. First the impersonation
+  is recorded in `AshQuick.Impersonation.Revocations`, so its token stops
+  working on every node. Then every process that uses the token is told:
+  the session's own, and any other tab that holds a copy. Each tab goes
+  back to its page as its real actor. A client that keeps its token is
+  refused at its next mount anyway.
   """
   def revoke(id) when is_binary(id) do
     sessions = sessions()

@@ -1,20 +1,17 @@
 defmodule AshQuick.LiveView.Components.ImpersonationBanner do
   @moduledoc """
-  Says out loud that this tab is somebody else, and offers the way back.
+  A banner that says this tab is acting as somebody else, with a control to
+  end it.
 
-  This is an interlock, not decoration. Impersonation is accountable because
-  `AshQuick.Impersonation.Verifier` refuses an actor resource whose
-  `:impersonate` is not audited — but an audit trail nobody can see while
-  they are acting is only half of that. Without this, a tab standing in for
-  another person is indistinguishable from an ordinary session, and every
-  write it makes is attributed to somebody who is not at the keyboard.
+  Without it, a tab that impersonates looks like an ordinary session, and
+  every write it makes is recorded under a person who is not at the
+  keyboard.
 
-  It renders nothing when there is nothing to say, so a host places it once
-  and forgets it. It carries its own end control for the same reason the
-  notice exists: whoever reads it has to be able to act on it without going
-  looking for a menu.
+  It renders nothing when the tab does not impersonate, so a host places it
+  once.
 
-  The layout `mix igniter.install ash_quick` generates puts it in the top bar:
+  The layout that `mix igniter.install ash_quick` generates puts it in the
+  top bar:
 
       <.impersonation_banner scope={@scope} class="text-error-content" />
   """

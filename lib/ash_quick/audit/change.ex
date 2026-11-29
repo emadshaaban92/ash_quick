@@ -1,239 +1,249 @@
 defmodule AshQuick.Audit.Change do
   @moduledoc """
-  Hands a batch of writes to the resource's `AshQuick.Audit.Store`.
+  The change that writes audit entries. It passes each batch of writes to
+  the resource's `AshQuick.Audit.Store`.
 
-  Attached to every create, update and destroy of a resource carrying the
-  AshQuick extension, since auditing is on unless a resource turns it off —
-  see `AshQuick.Audit.Transformer` for the two it is never attached to. A
-  resource that turns it off at resource level and wants only some of its
-  actions audited attaches it to those by hand.
+  Auditing is on unless a resource turns it off. So this change is added to
+  every create, update and destroy of a resource with the AshQuick
+  extension. Two kinds of resource never get it: the audit store itself,
+  and an embedded resource, whose writes are recorded as part of its
+  parent's. A resource that turns auditing off, and wants only some of its
+  actions audited, adds the change to those actions by hand.
 
-  Every audited write is recorded, including one with no actor — a background
-  job, a scheduled task, an integration. Its row has `actor_id: nil`, which says
-  that nobody was behind it rather than leaving no trace that it happened.
+  ## What is recorded
 
-  Such a write has to get as far as the audit first. A resource whose
-  bookkeeping stamps the actor (`inserted_by` and `updated_by`, on unless
-  declared `false` once `:actor_resource` is configured) refuses a create or
-  an update with no actor, so there the rows with `actor_id: nil` are destroys.
-  A write nobody is behind, on such a resource, needs an actor to stamp, or a
-  resource that stamps none.
+  Every audited write is recorded, including one with no actor, such as a
+  background job, a scheduled task or an integration. Its row has
+  `actor_id: nil`.
 
-  To say *what* made a write, name it under `action_source` in the action's
-  context — `context: %{action_source: "nightly_sync"}` — and it is kept in the
-  row's `context`. That is a convention rather than a requirement: nothing
-  refuses a write without one. It is worth setting on any write a person did not
-  make through a form, with an actor or without, because one key across a host
-  is one filter across its log.
+  A resource whose bookkeeping stamps the actor (`inserted_by` and
+  `updated_by`, which are on once `:actor_resource` is configured, unless
+  declared `false`) refuses a create or an update with no actor. So on such
+  a resource, the rows with `actor_id: nil` are destroys. A create or an
+  update that nobody is behind needs an actor to stamp there, or a resource
+  that stamps none.
+
+  To record what made a write, put a name under `action_source` in the
+  action's context, as in `context: %{action_source: "nightly_sync"}`. It
+  is kept in the row's `context`. Nothing requires it. It is useful on any
+  write a person did not make through a form, because one key across the
+  app gives one filter across the log.
 
   Nothing else in the context is kept unless the resource asks for it. A
-  context holds whatever any part of the pipeline put there, Ash's own keys and
-  whatever an action carries between its hooks, so a row keeps `action_source`
-  and the top-level keys listed in `record_context`, and drops every other key
-  whatever its value:
+  row keeps `action_source` and the top-level keys listed in
+  `record_context`, and drops every other key:
 
       audit do
         record_context [:import_batch]
       end
 
-  A listed key is kept only when its value is an atom or a string; a map, a
-  list or a struct under it is dropped, not flattened. `sensitive?` does not
-  apply to context, so a value that must stay out of the log stays out by not
-  being listed.
+  A listed key is kept only when its value is an atom or a string. A map, a
+  list or a struct under it is dropped. `sensitive?` does not apply to
+  context, so keep a value out of the log by not listing its key.
 
   There are two ways to keep a write out of the log: name its action in
-  `exclude_actions`, or turn auditing off for the resource. Passing no actor is
-  not one of them.
+  `exclude_actions`, or turn auditing off for the resource. Passing no
+  actor is not one of them.
 
-  An action named in `exclude_actions` records nothing — for one that
-  authorizes and emits but writes nothing, where a row per record would say a
-  change happened that did not. Excluding is per resource and per action, so
-  the next one is a deliberate addition rather than something a broad rule
-  swallows.
+  An action named in `exclude_actions` records nothing. Use it for an
+  action that authorizes and sends notifications but writes nothing, where
+  a row for each record would report a change that did not happen.
 
-  Nothing is filtered on how *much* a changeset changed, and in particular an
-  empty one is still recorded. An action that writes no attribute is not an
-  action that did nothing: an `:impersonate` action on a user resource can
-  accept no input and manually return its record unchanged, so the
-  authorization check and the entry naming who ran it are the whole point of
-  the action. A rule
-  keyed on an empty changeset would silence exactly those.
+  A write that changes nothing is still recorded. For example, an
+  `:impersonate` action on a user resource can accept no input and return
+  its record unchanged. The entry that names who ran it is the reason to
+  audit it.
 
   ## What changed
 
-  `attributes` and `arguments` record what the action was *given*. `changes`
-  records what the values *were*: a map keyed by attribute name, holding `from`
-  and `to` for a create or an update, and a `from` snapshot of the whole record
-  for a destroy. An attribute the write set to the value it already held is left
-  out, so the map is what changed rather than what was submitted — an edit form
-  posts every field.
+  `attributes` and `arguments` record what the action was given. `changes`
+  records the values before and after. It is a map keyed by attribute name.
+  For a create or an update, each entry holds `from` and `to`. For a
+  destroy, it holds `from` for the whole record. An attribute set to the
+  value it already had is left out, because an edit form posts every field.
 
-  The column is optional. A store without a `changes` attribute records rows
-  exactly as it always did, and an existing host opts in by adding the attribute
-  to its store and running `mix ash.codegen`:
+  The column is optional. A store without a `changes` attribute records
+  rows without it. To turn it on, add the attribute to the store and run
+  `mix ash.codegen`:
 
       attribute :changes, :map, allow_nil?: false, default: %{}, public?: true
 
-  `from` is read off the record the actor loaded — `changeset.data` — and never
-  from a fresh read: the entry is written inside the transaction of the write it
-  describes, and a read there is a read on every audited write forever. So on an
-  unversioned resource `from` is what that actor last saw, which another write
-  may already have replaced. On a versioned one the optimistic lock rules that
-  out, except for the attributes named in `versioning_ignored_attributes`, which
-  are by definition allowed to move underneath a held record.
+  `from` is read from the record the actor loaded (`changeset.data`), never
+  from a new read. The entry is written in the transaction of the write,
+  and a read there would run on every audited write. So:
 
-  A previous value that is not known is written as `from_unknown: true` and
-  never as `from: nil` — `nil` is a value a column can hold, and saying a field
-  had been blank is a different claim from not knowing what it held. There are
-  three ways to reach it: an attribute the read did not `select`, a record that
-  was never read at all, such as a hand-built `%Brand{id: id}`, and a bulk
-  update run as one query, which never reads its rows. A bulk destroy run as
-  one query reads none either, but the rows it deleted come back from the data
-  layer as they stood, and `from` is read off those.
+    * On an unversioned resource, `from` is what the actor last saw.
+      Another write may have replaced it since.
+    * On a versioned resource, the optimistic lock rules that out, except
+      for the attributes named in `versioning_ignored_attributes`.
+
+  A previous value that is not known is written as `from_unknown: true`,
+  never as `from: nil`, because `nil` is a value a column can hold. This
+  happens in three cases:
+
+    * an attribute the read did not `select`
+    * a record that was never read, such as a hand-built `%Brand{id: id}`
+    * a bulk update run as one query, which never reads its rows
+
+  A bulk destroy run as one query does not read its rows either. But the
+  data layer returns the rows it deleted, and `from` is read from those.
+
+  Only attributes appear in `changes`. A `has_many` or `many_to_many`
+  change is a write to the other resource. It is recorded in that
+  resource's own entries, and shows here in `arguments` as the input the
+  action was given. An embedded resource is an attribute. It is recorded
+  whole on both sides, with its sensitive fields redacted (see "Secrets"
+  below).
+
+  Values are dumped the way the store holds them. So a `Money` or a list of
+  embedded resources reads back as JSON, not as an inspected struct. In
+  `attributes` and `arguments`, an embedded value or any resource's record
+  is also reduced to its attributes, without Ash's own metadata fields.
 
   ## Atomic writes
 
   An update or destroy that keeps Ash's default `require_atomic? true` runs
-  atomically, and the entry is written for it all the same. Such an update
-  holds what it sets in `changeset.atomics` rather than in
-  `changeset.attributes`, as a value or as an expression only the data layer
-  evaluates. `to` is read off the record the write returned — the one place
-  the new value is known without a read. That holds on any path, so an
+  atomically, and its entry is still written. An atomic update holds what
+  it sets in `changeset.atomics`, not in `changeset.attributes`, as a value
+  or as an expression only the data layer evaluates. So `to` is read from
+  the record the write returned. This is true on every path, so an
   `atomic_update` on a non-atomic action is recorded too. A new value the
-  record does not hold, because a `select` left it out, is written as
-  `to_unknown: true`, the way an unknown previous value is.
+  returned record does not hold, because a `select` left it out, is written
+  as `to_unknown: true`.
 
-  The entry's `attributes` read the same whichever path the write took: an
-  accepted input and an update default such as `updated_at` are kept (and
-  redacted) as values, even where Ash turned them into an expression, and an
-  `atomic_update` a change asked for, such as `count + 1`, is not input on
-  either path.
+  The entry's `attributes` are the same on both paths. An accepted input,
+  and an update default such as `updated_at`, are kept as values (and
+  redacted), even where Ash turned them into an expression. An
+  `atomic_update` that a change asked for, such as `count + 1`, is not
+  input on either path.
 
-  On an unversioned resource `from` is still what the actor loaded, so two
-  `count + 1` writes at once can leave an entry reading `from: 0, to: 2`.
+  On an unversioned resource, `from` is still what the actor loaded. So two
+  `count + 1` writes at the same time can leave an entry with
+  `from: 0, to: 2`. On a versioned resource, the optimistic lock refuses a
+  write against a stale copy on this path too, so `from` is what the row
+  held.
 
-  On a versioned resource the optimistic lock refuses a write against a stale
-  copy on this path too, so `from` there is what the row held.
-
-  An attribute a change set by an expression keeps that expression in
-  `changes`, as text beside what it came to, which stays true even where
-  `from` is stale:
+  An attribute that a change set with an expression keeps the expression in
+  `changes`, as text, beside the value it came to:
 
       count: %{from: 0, to: 2, expr: "count + 1"}
 
-  Text, because nothing will evaluate a stored expression again and Ash has
-  no serializer for one: what an entry needs is the intent. It is Ash's own
-  rendering (its `Inspect` implementations), on one line and never cut short,
-  so it can change between Ash versions. Ash prints an operator's operands
-  without parentheses, so every operand that is itself an operator gets them:
-  `(count + 1) * 2` is not stored as `count + 1 * 2`.
+  About this text:
 
-  Values in the expression read as Elixir writes them: `Decimal.new("1.50")`,
-  `~U[2026-11-03 10:00:00Z]`.
-
-  By the time it is written Ash has put the action's arguments, the actor
-  and any `^atomic_ref(...)` into the expression as values, so
-  `count + ^arg(:by)` reads `count + 5` — see "Secrets" below for the ones
-  that must not. It is kept as the action's changes left it, before Ash wraps
-  it for the data layer in a required check and a check per constraint, and
-  without `Ash.Type.String`'s trim and empty check, so it reads as the change
-  wrote it. Only an expression a change asked for is kept: an accepted input,
-  an update default or a versioned resource's counter that Ash or the lock
-  turned into an expression is a value on the other path, and keeps none.
-
-  Only attributes appear. A `has_many` or `many_to_many` change is not one — it
-  is a write to the other resource, recorded in that resource's own entries, and
-  visible here in `arguments` as the input the action was given. An embedded
-  resource *is* an attribute, and is recorded whole on both sides, with its
-  sensitive fields redacted (see "Secrets" below).
-
-  Values are dumped the way the store would hold them, so a `Money` or an array
-  of embedded resources reads back as JSON rather than as an inspected struct.
-  In `attributes` and `arguments` an embedded value, or any resource's record,
-  is likewise its attributes only, without Ash's bookkeeping fields.
+    * It is how Ash prints the expression (its `Inspect` implementations),
+      on one line and never cut short. It can change between Ash versions.
+    * Ash prints the operands of an operator without parentheses. So each
+      operand that is itself an operator gets them: `(count + 1) * 2` is
+      not stored as `count + 1 * 2`.
+    * Values read as Elixir writes them: `Decimal.new("1.50")`,
+      `~U[2026-11-03 10:00:00Z]`.
+    * By the time it is written, Ash has put the action's arguments, the
+      actor and any `^atomic_ref(...)` into the expression as values. So
+      `count + ^arg(:by)` reads `count + 5`. See "Secrets" below for values
+      that must not show.
+    * It is kept as the action's changes wrote it: before Ash wraps it in a
+      required check and a check for each constraint, and without the trim
+      and empty check of `Ash.Type.String`.
+    * Only an expression a change asked for is kept. An accepted input, an
+      update default or a versioned resource's counter that Ash or the lock
+      turned into an expression has no `expr`.
 
   ## Secrets
 
-  A `sensitive?` attribute or argument is replaced with `"**redacted**"` in the
-  changeset's attributes, arguments and params before the batch leaves here.
-  Redacting before the row is built is what makes it a property of auditing
-  itself: the first resource with a password argument does not write plaintext
-  into a table that is never rotated and is readable by everyone with audit
-  access. It is the changeset that is redacted rather than the row, so anything
-  else handed the batch is handed the redacted one too.
+  A `sensitive?` attribute or argument is replaced with `"**redacted**"` in
+  the changeset's attributes, arguments and params before the batch is
+  passed to the store. The changeset is redacted, not the row, so anything
+  else that gets the batch gets the redacted one too. Without this, the
+  first resource with a password argument would write the plain password
+  into a table that is never rotated, and that everyone with audit access
+  can read.
 
-  What that covers is a value the write does not *store* — a password hashed
-  before the column, a token exchanged for something else. Those three fields
-  are the only copy of such a value, so redacting them is what makes it
-  unreachable whichever one the row is built from.
+  This covers a value the write does not store, such as a password that is
+  hashed before it reaches the column, or a token exchanged for something
+  else. Those three fields hold the only copy of such a value.
 
-  A value the write *does* store is a different matter. `changeset.data` and the
-  result record are handed over as they are: they are typed structs, and
-  `"**redacted**"` is not a `Money` or a `:utc_datetime` — which is why Ash
-  redacts a record when inspecting it and never in the data itself. The value
-  sits in the resource's own column regardless, so a store column copying whole
-  records is choosing to duplicate it rather than being handed it by surprise.
+  A value the write does store is different. `changeset.data` and the
+  result record are passed as they are. They are typed structs, and
+  `"**redacted**"` is not a `Money` or a `:utc_datetime`. The value is in
+  the resource's own column anyway. So a store column that copies whole
+  records chooses to keep a second copy of it.
 
-  `changes` is redacted the same way, on both sides: a sensitive attribute not
-  named in `record_sensitive` reads `%{from: "**redacted**", to: "**redacted**"}`
-  rather than either value, and its `expr` is `"**redacted**"` too. Whether it
-  changed at all is still asked of the real values, which is why the map is
-  worked out before the changeset is redacted — a secret rotated to what it
-  already held leaves no entry, and one that really changed is not hidden
-  behind two identical redactions.
+  `changes` is redacted the same way, on both sides. A sensitive attribute
+  not named in `record_sensitive` reads
+  `%{from: "**redacted**", to: "**redacted**"}`, and its `expr` is
+  `"**redacted**"` too. Whether it changed is worked out from the real
+  values, before the changeset is redacted. So a secret set to the value it
+  already had leaves no entry, and one that did change gets one.
 
-  An expression on any other attribute can still hold a secret, put in as a
-  value where the change pinned a sensitive argument or read a sensitive
-  attribute. Once the action is given a sensitive argument, every value in
-  its expressions reads `**redacted**` — `count + **redacted**` — because Ash
-  folds an all-value part such as `1 + ^arg(:bonus)` into one number that no
-  comparison with the secret would find. Otherwise a value equal to a
-  sensitive attribute's on either side is redacted, and so is a string that
-  contains one at least four characters long. A secret of that length still
-  showing in the text after that, somewhere the redaction does not reach such
-  as inside an `exists`, takes the whole expression with it. A shorter one is
-  only ever matched whole: inside other text it turns up by chance.
+  ### Secrets in expressions
 
-  What an expression came to is another matter. A redacted `expr` hides how
-  the value was built, not the value: `name <> "/" <> ^atomic_ref(:pin)`
-  records `expr: ~s[name <> ("/" <> **redacted**)]` and a `to` holding the pin,
-  because `name` is not sensitive and redaction is by attribute.
+  An expression on any other attribute can still hold a secret, where the
+  change pinned a sensitive argument or read a sensitive attribute:
 
-  A `sensitive?` field nested in a value is redacted the same way, at any depth:
-  one of an embedded resource, of each item of a list of them, of a union's
-  member, or of a map, struct, keyword list or tuple whose `fields` constraint
-  types it. It is redacted in `attributes`, `arguments`, `params` and `atomics`,
-  and in `changes`, where it reads `"**redacted**"` inside the dumped value, so
-  the rest of the embed still reads as the store holds it. Whether the attribute
-  changed is asked of the real values first, so an embed whose only change is a
-  nested secret still gets its entry, with `from` and `to` reading the same. A
-  nested secret counts for expressions as a whole one does: one inside an
-  argument redacts every value in them, and one inside an attribute is matched
-  like that attribute's. A union is read by its `storage`, and one whose member
-  cannot be told, such as raw input in `params`, is walked as every member it
-  could be, so a field sensitive in any of them is redacted.
+    * Once the action is given a sensitive argument, every value in its
+      expressions reads `**redacted**`, as in `count + **redacted**`. This
+      is because Ash folds a part made only of values, such as
+      `1 + ^arg(:bonus)`, into one number, and no comparison with the
+      secret would find it.
+    * Otherwise, a value equal to the value of a sensitive attribute, before
+      or after the write, is redacted. So is a string that contains one at
+      least four characters long.
+    * If a secret of that length still shows in the text after that, in a
+      place the redaction does not reach, such as inside an `exists`, the
+      whole expression is redacted.
+    * A shorter secret is only matched whole, because inside other text it
+      would match by chance.
 
-  An argument a `manage_relationship` change reads is walked by the type it
-  declares, like any other, and then as input to the related resource: its
-  `sensitive?` attributes, and the `sensitive?` arguments of any of its
-  actions, are redacted in each item — `arguments.lines` keeps each line but
-  not its secret. One level deep: the related resource's own managed arguments
-  are not followed.
+  A redacted `expr` hides how the value was built, not the value.
+  `name <> "/" <> ^atomic_ref(:pin)` records
+  `expr: ~s[name <> ("/" <> **redacted**)]` and a `to` that holds the pin,
+  because `name` is not sensitive, and redaction goes by attribute.
 
-  A union in `attributes` and `arguments` is stored as its value, which is
-  what its own JSON encoder writes, so an embed inside one is reduced to its
+  ### Nested secrets
+
+  A `sensitive?` field nested in a value is redacted the same way, at any
+  depth. This covers a field of an embedded resource, of each item of a
+  list of them, of a union's member, or of a map, struct, keyword list or
+  tuple whose `fields` constraint types it.
+
+  It is redacted in `attributes`, `arguments`, `params` and `atomics`. In
+  `changes` it reads `"**redacted**"` inside the dumped value, so the rest
+  of the embed still reads as the store holds it. Whether the attribute
+  changed is worked out from the real values first. So an embed whose only
+  change is a nested secret still gets its entry, with the same `from` and
+  `to`.
+
+  For expressions, a nested secret counts like a whole one. One inside an
+  argument redacts every value in the expressions, and one inside an
+  attribute is matched like that attribute's value.
+
+  A union is read by its `storage`. Where the member cannot be known, as
+  with raw input in `params`, the value is checked as every member it could
+  be, so a field that is sensitive in any of them is redacted. A union in
+  `attributes` and `arguments` is stored as its value, which is what its
+  own JSON encoder writes. So an embed inside one is reduced to its
   attributes like any other.
 
-  A value the host wants recorded despite the flag is named in
-  `record_sensitive`, which is per resource:
+  An argument that a `manage_relationship` change reads is redacted by the
+  type it declares, like any other. Then it is redacted as input to the
+  related resource: that resource's `sensitive?` attributes, and the
+  `sensitive?` arguments of any of its actions, are redacted in each item.
+  So `arguments.lines` keeps each line but not its secret. This goes one
+  level deep: the related resource's own managed arguments are not
+  followed.
+
+  ### Recording a sensitive value
+
+  To record a value even though it is `sensitive?`, name it in
+  `record_sensitive`, which is set for each resource:
 
       audit do
         record_sensitive [:masked_card_number]
       end
 
-  It names the resource's own attributes and arguments, so a nested field is
-  redacted whatever it lists: an embedded resource carries no AshQuick
-  extension to list its own.
+  It names the resource's own attributes and arguments. A nested field is
+  always redacted, because an embedded resource has no AshQuick extension
+  to list its own.
   """
 
   use Ash.Resource.Change

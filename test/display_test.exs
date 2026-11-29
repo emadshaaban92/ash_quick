@@ -7,6 +7,8 @@ defmodule AshQuick.DisplayTest do
   """
   use ExUnit.Case, async: true
 
+  doctest AshQuick.Info
+
   defp compile(display) do
     module = :"Elixir.DisplayProbe#{:erlang.unique_integer([:positive])}"
 

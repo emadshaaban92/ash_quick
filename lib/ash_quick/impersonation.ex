@@ -1,20 +1,18 @@
 defmodule AshQuick.Impersonation do
   @moduledoc """
-  What AshQuick knows about impersonation before it looks at any resource.
+  Which resource and action impersonation uses.
 
-  There is nothing to declare. An impersonation resolves a token back to an
-  actor, so the only resource it can ever name is the one an actor is resolved
-  from — the configured `:actor_resource`. That resource is therefore where
-  `AshQuick.Impersonation.Transformer` generates the action and where
-  `AshQuick.Impersonation.Verifier` holds the two requirements that make it
-  accountable, and a per-resource flag could only restate the answer or
-  contradict it.
+  A host declares nothing. An impersonation resolves a token to an actor,
+  so its resource is always the configured `:actor_resource`. AshQuick
+  generates the action on that resource. The resource does not compile
+  unless it audits its writes and has an authorizer, because the audit
+  entry of the action is the only record of an impersonation, and without
+  an authorizer every actor could impersonate anyone.
 
-  Everything here is the shared reader for that: `resource?/1` is the question
-  both the transformer and the verifier ask while a resource compiles,
-  `resource!/0` the one `AshQuick.Impersonation.Token` and
-  `AshQuick.LiveView.BrowserSessionsLive` ask on a request, and `action/0` the
-  name all four spell.
+  `resource?/1` is asked while a resource compiles. `resource!/0` is asked
+  on a request, by `AshQuick.Impersonation.Token` and
+  `AshQuick.LiveView.BrowserSessionsLive`. `action/0` is the name of the
+  action.
   """
 
   alias AshQuick.Config
@@ -22,21 +20,22 @@ defmodule AshQuick.Impersonation do
   @action :impersonate
 
   @doc """
-  The update action both ends of an impersonation authorize against.
+  The update action that starting and resolving an impersonation are
+  authorized against.
 
-  Fixed rather than configurable: it is generated add-if-absent, so a host that
-  means something else by `:impersonate` keeps its own action under that name
-  and impersonation authorizes against it.
+  The name cannot be configured. The action is generated only when the
+  resource has none with this name. A host that defines its own
+  `:impersonate` action keeps it, and impersonation is authorized against
+  that one.
   """
   def action, do: @action
 
   @doc """
   Whether `dsl_or_resource` is the resource impersonation is generated on.
 
-  Takes an in-flight DSL state or a compiled module, so the transformer and the
-  verifier ask it the same way. The comparison is between two atoms and loads
-  nothing, so a resource asking it while the actor resource is still compiling
-  — including the actor resource asking about itself — cannot deadlock.
+  Takes a DSL state or a compiled module. It compares two atoms and loads
+  no module, so it is safe to call while the actor resource is still
+  compiling.
   """
   def resource?(dsl_or_resource) do
     case Config.actor_resource() do
@@ -48,13 +47,9 @@ defmodule AshQuick.Impersonation do
   @doc """
   The resource an impersonation names a record of.
 
-  Raises unless it both is configured and carries the generated action, which
-  are the two ways a host can arrive here with nothing to authorize against.
-  The second is reachable through a gap in an otherwise complete wiring:
-  `AshQuick.Bookkeeping.Verifier` already refuses an actor resource without the
-  extension, but only for a host whose resources stamp an actor at all. Without
-  this the miss would surface as `Ash.can?/3` raising `NoSuchAction`, naming the
-  action rather than the resource that was supposed to carry it.
+  Raises an `ArgumentError` when `:actor_resource` is not configured, or
+  when that resource does not have the action. The second happens when the
+  actor resource does not use the AshQuick extension.
   """
   def resource! do
     resource = Config.actor_resource() || raise ArgumentError, unconfigured()

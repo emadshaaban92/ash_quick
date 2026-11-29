@@ -1,40 +1,44 @@
 defmodule AshQuick.ClientIp do
   @moduledoc """
-  The client's address, read from wherever `config :ash_quick, client_ip: ...`
-  says. See `AshQuick.Config.client_ip/0` for the three forms it takes.
+  The client's address, read from the source that
+  `config :ash_quick, client_ip: ...` names. See
+  `AshQuick.Config.client_ip/0` for the three forms of the setting.
 
-  There are two ways in, and they give the same answer for the same request:
+  There are two ways to read it. They give the same result for the same
+  request:
 
-    * `AshQuick.LiveView.Mount.connect_ip/1`, for a LiveView. The mount assigns
-      it, and `AshQuick.LiveView.Mount.ip/1` reads it back.
-    * `from_conn/1`, for a controller or a plug: whatever builds a scope from a
-      `Plug.Conn` rather than a socket.
+    * `AshQuick.LiveView.Mount.connect_ip/1`, for a LiveView. The mount
+      assigns it, and `AshQuick.LiveView.Mount.ip/1` reads it.
+    * `from_conn/1`, for a controller or a plug that builds a scope from a
+      `Plug.Conn`.
 
   A host that builds its controller scope from `conn.remote_ip` records a
-  different address from its LiveViews as soon as `:client_ip` names a header:
-  the proxy's on one, the client's on the other. `from_conn/1` exists so the
-  two agree.
+  different address from its LiveViews once `:client_ip` names a header:
+  the proxy's address in one, the client's in the other. Use `from_conn/1`
+  so the two agree.
 
-  `config_violations/1` is the check a host's test suite runs, because a
-  `:client_ip` that is wrong only raises once something connects.
+  Run `config_violations/1` in the host's tests. A wrong `:client_ip` only
+  raises when something connects.
   """
 
   alias AshQuick.Config
 
   @typedoc """
   What an address is read from: the two `:connect_info` keys
-  `AshQuick.LiveView.Mount` needs, shaped as `Phoenix.LiveView.get_connect_info/2`
-  returns them. Either is `nil` when the endpoint does not offer it.
+  `AshQuick.LiveView.Mount` needs, in the shape
+  `Phoenix.LiveView.get_connect_info/2` returns them. Each is `nil` when the
+  endpoint does not give it.
   """
   @type info :: %{peer_data: map() | nil, x_headers: [{String.t(), String.t()}] | nil}
 
   @doc """
-  The address `conn` came from, read the way a LiveView's connection is.
+  The address `conn` came from, read the same way as for a LiveView's
+  connection.
 
-  The peer is `Plug.Conn.get_peer_data/1`, not `conn.remote_ip`, and the headers
-  are the ones starting with `x-`, which are all a LiveView is given. A plug that
-  rewrites `conn.remote_ip` therefore does not change the answer: name the same
-  source in `:client_ip` instead, so the controllers and the LiveViews agree.
+  The peer is `Plug.Conn.get_peer_data/1`, not `conn.remote_ip`. The headers
+  are those that start with `x-`, because a LiveView gets only those. So a
+  plug that rewrites `conn.remote_ip` does not change the result. Name the
+  same source in `:client_ip`, so the controllers and the LiveViews agree.
 
   Raises as `resolve/1` does.
   """
@@ -44,31 +48,33 @@ defmodule AshQuick.ClientIp do
   end
 
   @doc """
-  The address `info` gives, according to the configured `:client_ip`.
+  The address from `info`, read as the configured `:client_ip` says.
 
-  `nil` when the source it names has no address to give.
+  It is `nil` when the source `:client_ip` names has no address.
 
-  Raises `ArgumentError` when `:client_ip` is not one of the forms it accepts,
-  or when a `{module, function, args}` returns something other than `nil` or an
-  IP address string.
+  Raises an `ArgumentError` when `:client_ip` is not one of the accepted
+  forms, or when a `{module, function, args}` returns something other than
+  `nil` or an IP address string.
   """
   @spec resolve(info()) :: String.t() | nil
   def resolve(info), do: resolve(Config.client_ip(), info)
 
   @doc """
-  The ways `source` falls short of a `:client_ip` that can be read, as a list of
-  sentences. Empty when there are none. Defaults to the configured one.
+  What is wrong with `source` as a `:client_ip` setting, as a list of
+  sentences. The list is empty when nothing is wrong. `source` defaults to
+  the configured value.
 
-  Nothing calls this on a host's behalf, and AshQuick has no application of its
-  own to call it at boot. A bad value only raises when something connects, so a
-  host catches it before a deploy by asserting this is empty in a test:
+  AshQuick never calls this, and it has no application of its own to call
+  it at boot. A bad value only raises when something connects. To find it
+  before a deploy, assert in a test that the list is empty:
 
       test "the client IP source can be read" do
         assert AshQuick.ClientIp.config_violations() == []
       end
 
-  Run that test with the configuration production uses. A value set in
-  `runtime.exs` for production only is not the one the test environment sees.
+  Run that test with the configuration production uses. The test
+  environment does not see a value that `runtime.exs` sets for production
+  only.
   """
   @spec config_violations(term()) :: [String.t()]
   def config_violations(source \\ Config.client_ip())

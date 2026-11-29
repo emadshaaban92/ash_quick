@@ -1,11 +1,10 @@
 defmodule AshQuick.Supervisor do
   @moduledoc """
-  Every process AshQuick runs, under one supervisor the host starts as
+  The supervisor of every process AshQuick runs. The host starts it as
   `AshQuick` (see `AshQuick.child_spec/1`).
 
-  The host's tree names the library once, after the PubSub server and before
-  the endpoint, and whatever AshQuick needs running comes and goes under it
-  without the host's tree changing:
+  Put it in the host's supervision tree once, after the PubSub server and
+  before the endpoint:
 
       children = [
         {Phoenix.PubSub, name: MyApp.PubSub},
@@ -13,29 +12,33 @@ defmodule AshQuick.Supervisor do
         MyAppWeb.Endpoint
       ]
 
-  After the PubSub server, because what runs here rides on it, and before the
-  endpoint, so that no page is served before the register of signed-in tabs
-  can count it.
+  It goes after the PubSub server because its processes use it. It goes
+  before the endpoint so that no page is served before the list of
+  signed-in tabs is running.
 
-  What runs here today is `AshQuick.BrowserSessionPresence`, the live register
-  of signed-in tabs. It rides the PubSub server the configured `:endpoint`
-  names in its own configuration, so nothing is configured for it. A host
-  whose endpoint is configured under another application's name than its own
-  passes `pubsub_server:`:
+  It runs three processes:
 
-      {AshQuick, pubsub_server: MyApp.PubSub}
+    * `AshQuick.BrowserSessionPresence`, the live list of signed-in tabs.
+      It uses the PubSub server that the configured `:endpoint` names in
+      its own configuration, so it needs no configuration. A host whose
+      endpoint is configured under another application's name passes
+      `pubsub_server:`:
 
-  Beside it runs `AshQuick.Impersonation.Revocations`, which remembers the
-  impersonations ended from the console so their tokens stop resolving, on the
-  same PubSub server, and `AshQuick.Storage.Sweeper`, which deletes exports past
-  `:export_retention`.
+          {AshQuick, pubsub_server: MyApp.PubSub}
 
-  It is not an OTP application of its own, started by `mod:` before the
-  host's: the host's PubSub server does not exist yet at that point.
+    * `AshQuick.Impersonation.Revocations`, which remembers the
+      impersonations ended from the console, so their tokens stop working.
+      It uses the same PubSub server.
+    * `AshQuick.Storage.Sweeper`, which deletes exports older than
+      `:export_retention`.
 
-  Leaving it out of the tree costs those three and nothing else. The mount
-  warns once per navigation and serves the page;
-  `AshQuick.LiveView.BrowserSessionsLive`, which reads the register, fails, and
+  AshQuick is not an OTP application of its own, started by `mod:` before
+  the host's, because the host's PubSub server does not exist yet at that
+  point.
+
+  Without it in the tree, only those three are missing. The mount logs a
+  warning on each navigation and still serves the page.
+  `AshQuick.LiveView.BrowserSessionsLive`, which reads the list, fails, and
   no export is ever deleted.
   """
 

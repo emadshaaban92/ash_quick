@@ -1,13 +1,14 @@
 defmodule AshQuick.FormState do
   @moduledoc """
-  What a QuickView form shows, and how: its fields, in the order they are
-  drawn, each with its label, help text and whether it is hidden, disabled or
+  What a QuickView form shows: its fields in the order they are drawn, each
+  with its label, its help text, and whether it is hidden, disabled or
   required.
 
-  AshQuick builds it from the form every time the form changes and hands it to
-  the QuickView's `adjust_form/2` callback, which returns it changed. The page
-  draws the form from what comes back. That is all the hook does: it shapes
-  what the person sees, and the rules a save must keep live in the resource.
+  AshQuick builds the state from the form each time the form changes, and
+  passes it to the QuickView's `adjust_form/2` callback. The callback
+  returns it changed, and the page draws the form from the result. The
+  callback only shapes what the person sees. The rules a save must keep
+  belong in the resource.
 
       defmodule MyAppWeb.OrderLive.Quick do
         use AshQuick.LiveView.QuickView, resource: MyApp.Sales.Order
@@ -28,95 +29,104 @@ defmodule AshQuick.FormState do
 
   ## Rebuilt every time
 
-  The state is built again from the form on every event and goes through the
-  hook every time. Nothing a hook did on one event is remembered on the next,
-  so the hook states the whole rule each time, from the values it reads with
-  `value/2`. A rule must never be skipped: a field a hook leaves out of one
-  pass is shown again on that event. This is what keeps it right after a
-  reconnect, when the form is built again from what the page still shows.
+  The state is built again from the form on every event, and the callback
+  runs every time. Nothing the callback did on one event is kept for the
+  next. So write the whole rule each time, from the values `value/2`
+  returns. Never skip a rule: a field the callback does not hide on one
+  event is shown again on that event. This is also what keeps the form
+  right after a reconnect, when the form is built again from what the page
+  still shows.
 
-  It is built when the form opens (`stage: :build`), on each change, an
-  upload, a sub-form added or removed and an attachment removed
-  (`:validate`), and when the form is saved (`:submit`). A save that fails
-  with errors on its fields builds it again under `:validate`.
+  The `stage` of the state says when it was built:
+
+    * `:build` — the form opens
+    * `:validate` — a change, an upload, a sub-form added or removed, or an
+      attachment removed. Also a save that failed with errors on its fields.
+    * `:submit` — the form is saved
 
   ## Narrow only
 
-  The fields are the ones the form would draw without a hook: the action's
-  inputs, less those a field policy hides on the record and those
-  `read_only_fields` keeps the actor from writing. The functions here can
-  hide, disable, require and relabel them. They cannot add a field, bring back
-  one Ash left out, or make a field Ash requires optional. Whatever a hook
-  returns, only these flags are taken from it.
+  The fields are the ones the form would draw without the callback: the
+  action's inputs, without those a field policy hides on the record and
+  those `read_only_fields` stops the actor from writing.
 
-  So which fields are in the state depends on the actor. A function named
-  with an input of the action that this actor's form leaves out does
-  nothing, and `value/2` answers nil for it, so one hook serves every role.
-  A name that is no input of the action at all raises an `ArgumentError`
-  listing the form's fields: it is a mistake in the hook.
+  The functions here can hide, disable, require and relabel these fields.
+  They cannot add a field, bring back one Ash left out, or make a field Ash
+  requires optional. Only these flags are taken from what the callback
+  returns.
+
+  So the fields in the state depend on the actor:
+
+    * A function called with an input of the action that this actor's form
+      leaves out does nothing, and `value/2` returns `nil` for it. So one
+      callback works for every role.
+    * A name that is not an input of the action at all raises an
+      `ArgumentError` that lists the form's fields. It is a mistake in the
+      callback.
 
   ## Rules live in the resource
 
-  The hook is presentation only. The server does not hold a post to it: what
-  the page posts goes to AshPhoenix and the action as it is. A field the hook
-  hides or disables is not drawn, so the page posts nothing for it, and an
-  update keeps the record's value: the server sees to that where AshPhoenix
-  or Ash would read the gap as a blank (see "Sub-forms" for the one gap left
-  on embed rows). A field `require/3` marks is drawn required, which the
-  browser holds a blank one to, but the save does not refuse it: only Ash
-  does, for a field it requires. A picker or a fixed set narrowed below
-  offers less, and the save takes whatever is posted. A template or widget
-  that draws an input for a hidden or disabled field saves what that input
-  posts. An error Ash files under a hidden or disabled field has no input to
-  show under, so it is flashed.
+  The callback changes only what is drawn. The server does not check a post
+  against it. What the page posts goes to AshPhoenix and the action as it
+  is.
 
-  The hook runs for QuickView forms only. Bulk forms, the API, code calling
-  the action and a hand-made post never meet it, so every rule a save must
-  keep belongs in the resource, next to the hook that draws it:
+    * A hidden or disabled field is not drawn, so the page posts nothing for
+      it, and an update keeps the record's value. The server makes sure of
+      that where AshPhoenix or Ash would read the missing field as a blank.
+      "Sub-forms" below names the one case left, on embed rows.
+    * A field marked with `require/3` is drawn as required, and the browser
+      asks for a value. The save does not refuse a blank one. Only Ash
+      does, for a field Ash requires.
+    * A narrowed picker or fixed set offers less, but the save takes
+      whatever is posted. See "Picker filters and options" below.
+    * A template or widget that draws an input for a hidden or disabled
+      field saves what that input posts.
+    * An error on a hidden or disabled field has no input to show under, so
+      it is shown as a flash.
+
+  The callback runs for QuickView forms only. Bulk forms, an API, code that
+  calls the action and a post made by hand never run it. So write every
+  rule a save must keep in the resource:
 
       validate present(:discount_reason),
         where: [attribute_equals(:kind, :discount)]
 
-  Hiding a field does not clear it: on an update it keeps the record's value.
-  So a value that must not outlive the kind that shows it is cleared by a
-  change, not refused by a validation, which a form that hides the field
-  could never get past:
+  Hiding a field does not clear it. On an update it keeps the record's
+  value. To clear a value when its field no longer applies, use a change. A
+  validation would refuse the save, and a form that hides the field could
+  never fix it:
 
       change set_attribute(:discount_reason, nil),
         where: [attribute_does_not_equal(:kind, :discount)]
 
-  A narrowed picker is held to its rule the same way, by a validation: see
-  "Picker filters and options" below.
-
   ## Guard on the action
 
-  The hook runs for every form the QuickView opens, a destroy's too, whose
-  form takes no inputs. A function named with a field the action does not
-  take raises, so a hook that names fields matches the actions that take
-  them, as above, and passes any other state through.
+  The callback runs for every form the QuickView opens, including a
+  destroy's form, which has no inputs. A function called with a field the
+  action does not take raises. So match on the actions that take the fields
+  you name, as in the example above, and pass any other state through.
 
   ## Keep it cheap
 
-  The hook runs on every change, and at the save. A read in it runs on every
-  keystroke that posts, so keep reads out of it, or cheap: there is no way to
-  skip one on an event, since every event states every rule again. A picker
-  narrowed by `filter/3` reads only when the person opens
-  it, or when what narrows it changes.
+  The callback runs on every change and at the save. A read in it runs on
+  every keystroke that posts, so avoid reads there, or keep them cheap. A
+  picker narrowed with `filter/3` reads only when the person opens it, or
+  when its filter changes.
 
   ## Drawing
 
-  `visible_fields/1` is what the form draws. A disabled field is drawn as its
-  value, read-only, the way the details page shows it. A widget
-  (`form: [widgets: ...]`) is given its field's entry as `@state_field`, and
-  a custom `action_*` template the whole state as `@ash_quick_form_state`, so
-  either can follow the flags.
+  The form draws `visible_fields/1`. A disabled field is drawn as its
+  value, read-only, as the details page shows it. A widget
+  (`form: [widgets: ...]`) gets its field's entry as `@state_field`. A
+  custom `action_*` template gets the whole state as
+  `@ash_quick_form_state`. Both can follow the flags.
 
   ## Picker filters and options
 
-  A picker of records (a `belongs_to`, or a list argument over a
-  many-to-many) can be narrowed with `filter/3`, an Ash filter on top of the
-  relationship's own `filter`s. A field picked from a fixed set (an
-  `Ash.Type.Enum`, or an atom with `one_of`) is narrowed with `options/3`:
+  `filter/3` narrows a picker of records (a `belongs_to`, or a list
+  argument over a many-to-many) with an Ash filter, on top of the
+  relationship's own filters. `options/3` narrows a field picked from a
+  fixed set (an `Ash.Type.Enum`, or an atom with `one_of`):
 
       import Ash.Expr
 
@@ -126,57 +136,64 @@ defmodule AshQuick.FormState do
       |> FormState.filter(:city, expr(country_id == ^country))
       |> FormState.options(:status, [:draft, :submitted])
 
-  A picker searches again only when its filter changes: as the rest of the
-  form changes, it is not read again.
+  A picker searches again only when its filter changes, not when the rest
+  of the form changes.
 
-  Both decide what the input offers, not what the save takes. When a change
-  narrows a picker past what it holds, the pick is kept, under its own
-  label: it is not cleared behind the person's back, and the save takes it.
-  A hook that wants it cleared clears it itself. A rule about which values
-  may be saved belongs in the resource, as a validation:
+  Both decide what the input offers, not what the save takes. If a change
+  narrows a picker so that it no longer offers the current pick, the pick
+  is kept, with its own label, and the save takes it. A callback that wants
+  it cleared must clear it. A rule about which values may be saved belongs
+  in the resource, as a validation:
 
       validate one_of(:status, [:draft, :submitted]),
         where: [attribute_equals(:kind, :quote)]
 
-  For a picker, that is a validation that reads the picked record. Ash does
-  not hold a written key to the relationship's own `filter`, nor to the
-  lookup action, an inactive record or what the actor may read: the picker
-  follows those, the save does not.
+  For a picker, that is a validation that reads the picked record. On a
+  save, Ash does not check a written key against the relationship's own
+  `filter`, the lookup action, whether the record is active, or what the
+  actor may read. The picker follows all of those. The save does not.
 
   ## Sub-forms
 
-  A field drawn as sub-forms (an embed, or a relationship the action manages)
-  holds a state of its own for each of its sub-forms, built from that
-  sub-form as the root's is from the root form: `state.forms` maps the
-  field's name to its rows' states, in the order they are drawn (a single
-  sub-form is a list of one). `update_each/3` states a rule once for every
+  A field drawn as sub-forms (an embed, or a relationship the action
+  manages) has a state for each of its sub-forms. `state.forms` maps the
+  field's name to the states of its rows, in the order they are drawn. A
+  single sub-form is a list of one. `update_each/3` applies a rule to every
   row, and a row reads its parent's values through `state.parent`:
 
       state
       |> FormState.update_each([:lines], fn line ->
+        device? = FormState.value(line, :kind) == :device
+        wholesale? = FormState.value(line.parent, :channel) == :wholesale
+
         line
-        |> FormState.hide(:serial, FormState.value(line, :kind) != :device)
-        |> FormState.require(:serial, FormState.value(line, :kind) == :device)
-        |> FormState.disable(:discount, FormState.value(line.parent, :channel) != :wholesale)
+        |> FormState.hide(:serial, not device?)
+        |> FormState.require(:serial, device?)
+        |> FormState.disable(:discount, not wholesale?)
       end)
 
-  A path names one field per level, `[:lines, :parts]` for the parts of every
-  line. Rows are built again from the sub-forms on every event, so a row
-  removed or added never leaves a rule on the wrong row: there is no index
-  to go stale.
+  A path names one field for each level: `[:lines, :parts]` is the parts of
+  every line. Rows are built again from the sub-forms on every event, so a
+  rule never stays on the wrong row after a row is added or removed.
 
-  A sub-form's flags are drawn as the root's are: a hidden or disabled field
-  is not drawn on that row, and a required one is drawn required. A stored
-  embed row is saved whole, from what its row posts, so the server posts
-  the row's stored value for each field it holds back that the post leaves
-  out: an update keeps it, as it keeps a root field's. A sub-form field held
-  back on the root, or on a related record's row, is left out of the save.
+  A sub-form's flags are drawn like the root's: a hidden or disabled field
+  is not drawn on that row, and a required one is drawn as required.
 
-  An embed with no primary key is matched to its stored rows by place. After
-  a reconnect that follows a removed stored row, the page draws the stored
-  rows again, so a held field on a row takes the value of the stored row at
-  its place. Where each row must keep its own, give the embedded resource a
-  public primary key (`uuid_primary_key :id, public?: true`).
+  What an update keeps for a hidden or disabled sub-form field:
+
+    * A stored embed row is saved whole, from what its row posts. For each
+      held field the post leaves out, the server posts the row's stored
+      value, so the update keeps it.
+    * A field drawn as sub-forms that is hidden or disabled on the root,
+      and a hidden or disabled field on a related record's row, are left
+      out of the save.
+
+  An embed with no primary key is matched to its stored rows by position.
+  After a reconnect that follows the removal of a stored row, the page
+  draws the stored rows again, so a held field on a row takes the value of
+  the stored row at that position. Where each row must keep its own value,
+  give the embedded resource a public primary key
+  (`uuid_primary_key :id, public?: true`).
   """
 
   alias Ash.Resource.Relationships.BelongsTo
@@ -207,10 +224,10 @@ defmodule AshQuick.FormState do
   enum, a `Decimal` for a decimal, the id for a `belongs_to`. A value that
   does not cast is the posted value as it came.
 
-  The page posts nothing for a field it draws hidden or disabled, so from
-  the next event such a field holds the record's value on an update and the
-  default on a create. An input of the action
-  that this actor's form leaves out answers nil.
+  The page posts nothing for a field it draws hidden or disabled. So from
+  the next event such a field holds the record's value on an update, and
+  the default on a create. An input of the action that this actor's form
+  leaves out returns `nil`.
   """
   @spec value(t(), atom()) :: term()
   def value(%__MODULE__{} = state, name) do
@@ -242,7 +259,7 @@ defmodule AshQuick.FormState do
 
   @doc """
   Marks the field `name` required when `condition` is true: the input is
-  drawn required. The save does not refuse a blank value; a validation in
+  drawn required. The save does not refuse a blank value. A validation in
   the resource does (see "Rules live in the resource" above).
 
   A field Ash already requires stays required either way.
@@ -297,10 +314,10 @@ defmodule AshQuick.FormState do
   It decides what the picker offers, not what the save takes: see "Picker
   filters and options" in the moduledoc.
 
-  The picker searches again whenever the filter differs from the one it
-  searched with, compared by value: a filter pinning a value that changes
-  on every run, such as `^DateTime.utc_now()`, searches again on every
-  change to the form. Pin a value that holds still, such as the date.
+  The picker searches again when the filter is not equal to the one it
+  searched with. So a filter that pins a value that changes on every run,
+  such as `^DateTime.utc_now()`, searches again on every change to the
+  form. Pin a value that stays the same, such as the date.
 
   A field that picks no records raises an `ArgumentError`, and so does one
   whose destination has no lookup action to read through.
@@ -355,15 +372,15 @@ defmodule AshQuick.FormState do
   @doc """
   Puts each sub-form state at `path` through `fun`, which returns it changed.
 
-  `path` names a field drawn as sub-forms, then one of its sub-form's, and so
-  on: `[:lines]` reaches every line, `[:lines, :parts]` every part of every
-  line. `fun` is given each state with `parent` set to the state it is a
-  sub-form of, as it stands when `update_each/3` is called, so it can read
+  `path` names a field drawn as sub-forms, then a field of those sub-forms,
+  and so on: `[:lines]` reaches every line, `[:lines, :parts]` every part of
+  every line. Each state `fun` gets has `parent` set to the state it is a
+  sub-form of, as it is when `update_each/3` is called. So `fun` can read
   the parent's values with `value/2`.
 
-  A field this actor's form leaves out does nothing. A name that is no input
-  of the action raises an `ArgumentError`, and so does one that is not drawn
-  as sub-forms.
+  A field this actor's form leaves out does nothing. A name that is not an
+  input of the action raises an `ArgumentError`, and so does one that is
+  not drawn as sub-forms.
   """
   @spec update_each(t(), [atom()], (t() -> t())) :: t()
   def update_each(%__MODULE__{} = state, [name | rest], fun) when is_function(fun, 1) do
@@ -405,8 +422,8 @@ defmodule AshQuick.FormState do
   The sub-form states at `path`, in the order they are drawn, as
   `update_each/3` reaches them: `[:lines]` gives every line, `[:lines,
   :parts]` every part of every line. A field this actor's form leaves out
-  gives none; a name that is no input of the action, or one not drawn as
-  sub-forms, raises as `update_each/3` does.
+  gives none. A name that is not an input of the action, or one not drawn
+  as sub-forms, raises as `update_each/3` does.
   """
   @spec sub_forms(t(), [atom()]) :: [t()]
   def sub_forms(%__MODULE__{} = state, [name | rest]) do

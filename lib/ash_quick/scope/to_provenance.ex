@@ -1,40 +1,37 @@
 defprotocol AshQuick.Scope.ToProvenance do
   @moduledoc """
-  Extracts actor provenance from a scope — strictly additive over
-  `Ash.Scope.ToOpts`.
+  Reads from a scope what `Ash.Scope.ToOpts` does not cover.
 
-  Ash's protocol answers actor, tenant, context, tracer and `authorize?`. This
-  one answers the five things AshQuick needs and Ash has no standard place for:
-  the real actor behind an impersonation, whether one is in progress, the
-  request's IP, the reader's timezone and the actor's locale.
+  Ash's protocol gives the actor, tenant, context, tracer and `authorize?`.
+  This one gives the five things AshQuick needs beyond those: the real
+  actor behind an impersonation, whether one is in progress, the request's
+  IP, the reader's timezone and the actor's locale.
 
-  It is deliberately a second protocol rather than a fork of Ash's. A scope
-  implements both, `AshQuick.Scope` reads both, and if Ash ever standardises
-  `real_actor` this protocol can delegate to it instead of competing with it.
+  It is a second protocol, not a copy of Ash's. A scope implements both,
+  and `AshQuick.Scope` reads both.
 
-  Do not write these implementations by hand — `use AshQuick.Scope` generates
-  this one and the `Ash.Scope.ToOpts` one together, and the whole point of the
-  macro is that a field it cannot derive fails the compile instead of returning
-  `nil` forever.
+  Do not write the implementations by hand. `use AshQuick.Scope` generates
+  this one and the `Ash.Scope.ToOpts` one together, and the module does not
+  compile when a field it names is missing.
 
-  Every getter returns `{:ok, value}` or `:error`. `:error` means the host
-  states nothing about that field, and `AshQuick.Scope` applies the documented
-  default — which is not the same as `{:ok, nil}`, an explicit "there is none".
+  Every function returns `{:ok, value}` or `:error`. `:error` means the
+  host says nothing about that field, and `AshQuick.Scope` uses the
+  default. `{:ok, nil}` is different: it says there is none.
   """
 
-  @doc "The human behind the actor. `:error` falls back to the actor itself."
+  @doc "The person behind the actor. On `:error`, the actor is used."
   def get_real_actor(scope)
 
-  @doc "Whether the actor and the real actor differ. `:error` derives it."
+  @doc "Whether the actor and the real actor differ. On `:error`, they are compared."
   def get_impersonating?(scope)
 
-  @doc "The IP the request came from. `:error` falls back to `nil`."
+  @doc "The IP the request came from. On `:error`, it is `nil`."
   def get_ip(scope)
 
-  @doc "The reader's timezone. `:error` falls back to `AshQuick.Config.timezone/0`."
+  @doc "The reader's timezone. On `:error`, `AshQuick.Config.timezone/0` is used."
   def get_timezone(scope)
 
-  @doc "The actor's locale. `:error` falls back to `AshQuick.Config.locale/0`."
+  @doc "The actor's locale. On `:error`, `AshQuick.Config.locale/0` is used."
   def get_locale(scope)
 end
 

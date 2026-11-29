@@ -1,11 +1,11 @@
 defmodule AshQuick.Impersonation.NoOp do
   @moduledoc """
-  The manual implementation behind the generated impersonation action.
+  The manual implementation of the generated impersonation action.
 
-  Starting an impersonation writes nothing: the impersonation itself lives in
-  the browser tab that asked for it. Running it through Ash anyway is what
-  enforces the resource's policy and records who impersonated whom in the audit
-  log, and a manual action gets both without touching the row.
+  Starting an impersonation writes nothing, because the impersonation lives
+  in the browser tab. The action still runs through Ash, so the resource's
+  policy is checked and the audit log records who impersonated whom. This
+  manual action returns the record unchanged.
   """
 
   use Ash.Resource.ManualUpdate

@@ -2,16 +2,15 @@ defmodule AshQuick.LiveView.Impersonation do
   @moduledoc """
   The commands that end a tab's impersonation, for a host's own markup.
 
-  Impersonation lives in the browser tab rather than on the actor's account, so
-  a tab ending its own is a client-side act: drop the token and reconnect. Both
-  commands below dispatch a DOM event that `attachAshQuick`
-  (`assets/js/browser_session.js`) is listening for. Ending somebody else's,
-  from the live sessions, is the server's, and does not rely on the client:
-  see `AshQuick.BrowserSessionPresence.revoke/1`.
+  An impersonation lives in the browser tab. So a tab ends its own on the
+  client: it drops the token and reconnects. Both commands here dispatch a
+  DOM event that `attachAshQuick` (`assets/js/browser_session.js`) listens
+  for. Ending somebody else's impersonation, from the live sessions page,
+  is done on the server and does not depend on the client: see
+  `AshQuick.BrowserSessionPresence.revoke/1`.
 
-  They exist so that no host has to spell an event name this library owns. A
-  misspelling renders a control that looks right and does nothing, and nothing
-  in a test suite would say so.
+  Use these commands so that a host never writes the event names itself. A
+  misspelled name gives a control that looks right and does nothing.
 
       <.link phx-click={AshQuick.LiveView.Impersonation.end_impersonation()}>
         End Impersonation
@@ -21,12 +20,13 @@ defmodule AshQuick.LiveView.Impersonation do
         Sign out
       </a>
 
-  `AshQuick.LiveView.Components.ImpersonationBanner` already carries an end
-  control, so a host that renders the banner needs these only for the ones it
-  puts elsewhere — a user menu, a mobile drawer, and every sign-out link.
+  `AshQuick.LiveView.Components.ImpersonationBanner` already has a control
+  that ends the impersonation. A host that renders the banner needs these
+  commands only for other controls: a user menu, a mobile drawer, and
+  every sign-out link.
 
-  The mount-time half of impersonation — resolving the token, registering the
-  tab and receiving a revocation — is `AshQuick.LiveView.Mount`.
+  `AshQuick.LiveView.Mount` does the mount side of impersonation: it
+  resolves the token, registers the tab and handles a revocation.
   """
 
   alias Phoenix.LiveView.JS
@@ -36,18 +36,19 @@ defmodule AshQuick.LiveView.Impersonation do
   @clear_event "ash_quick:clear-impersonation"
 
   @doc """
-  Drops the tab's token and reconnects, remounting it as its real actor.
+  Drops the tab's token and reconnects, so the tab mounts again as its real
+  actor.
 
-  The command behind an "End Impersonation" control.
+  Use it for an "End Impersonation" control.
   """
   def end_impersonation(js \\ %JS{}), do: JS.dispatch(js, @end_event)
 
   @doc """
   Drops the tab's token without reconnecting.
 
-  What a sign-out link needs: `sessionStorage` outlives the session cookie, so
-  a tab that signed out still holding its token would resume the impersonation
-  at the next login.
+  Use it on a sign-out link. `sessionStorage` lasts longer than the session
+  cookie, so a tab that signed out with its token would start the
+  impersonation again at the next login.
   """
   def clear_impersonation(js \\ %JS{}), do: JS.dispatch(js, @clear_event)
 end
