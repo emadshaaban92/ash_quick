@@ -63,7 +63,7 @@ defmodule ExampleWeb.HostConformanceTest do
     # test build's prints (`Example.Test.Printable`) compile because
     # `config/test.exs` names a renderer. `AshQuick.PrintVerifierTest` pins
     # that without one they would not.
-    assert AshQuick.Config.exports_enabled?()
+    assert AshQuick.Config.export_formats() == [:xlsx, :csv]
     refute Code.ensure_loaded?(ChromicPDF)
     assert AshQuick.Config.print_enabled?()
     assert AshQuick.Config.pdf_renderer() == Example.Test.PdfRendererDouble

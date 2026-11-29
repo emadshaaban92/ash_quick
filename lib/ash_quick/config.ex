@@ -699,13 +699,27 @@ defmodule AshQuick.Config do
   end
 
   @doc """
-  Returns `true` if Excel/CSV export dependencies are available.
+  The export formats the host's dependencies support, in the order the Export
+  menu lists them: `:xlsx` with `Exceed`, `:csv` with `NimbleCSV`.
 
-  Checks for `Exceed` (XLSX) and `NimbleCSV` (CSV) at runtime.
+  Both also need `Briefly`, the temporary file an export is written through,
+  so without it the list is empty.
   """
-  def exports_enabled? do
-    Code.ensure_loaded?(Exceed) and Code.ensure_loaded?(NimbleCSV)
+  def export_formats do
+    if Code.ensure_loaded?(Briefly) do
+      for {format, library} <- [xlsx: Exceed, csv: NimbleCSV],
+          Code.ensure_loaded?(library),
+          do: format
+    else
+      []
+    end
   end
+
+  @doc """
+  Returns `true` if the host can export in at least one format; see
+  `export_formats/0`.
+  """
+  def exports_enabled?, do: export_formats() != []
 
   @doc """
   Returns `true` if a print can be rendered: the host names its own

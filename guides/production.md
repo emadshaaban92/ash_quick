@@ -78,16 +78,17 @@ broken.
 
 | Dependency | What it enables |
 |---|---|
-| `exceed`, `nimble_csv`, `briefly` | Excel and CSV export |
+| `exceed`, `nimble_csv`, `briefly` | Excel export (`exceed`), CSV export (`nimble_csv`); either needs `briefly` |
 | `chromic_pdf`, `merge_pdf` | Printing (`AshQuick.Print`) |
 | `ex_aws`, `ex_aws_s3` | `AshQuick.Storage.S3`, the default object store, and `AshQuick.Storage.S3.Proxy` |
 | `ex_money` | Rendering `Money` values |
 | `localize` | Locale-aware date, time and money formatting |
 
-Export is feature-detected at runtime (`AshQuick.Config.exports_enabled?/0`),
-which looks for `exceed` and `nimble_csv`: without either, its control does
-not appear. An export also writes its file through `briefly`, so a host with
-the other two and not `briefly` sees the control and its export fails.
+Export is feature-detected at runtime (`AshQuick.Config.export_formats/0`),
+one format at a time: the Export menu offers Excel with `exceed` and CSV with
+`nimble_csv`, so a host that wants only CSV adds only `nimble_csv`. Both are
+written through a temporary file from `briefly`; without it, or without
+either format's library, the list has no Export control.
 
 Printing has no control of its own: an action that carries `AshQuick.Print`
 needs ChromicPDF, and a resource with the `AshQuick` extension does not

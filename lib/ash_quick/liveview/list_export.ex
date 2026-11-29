@@ -32,13 +32,27 @@ defmodule AshQuick.LiveView.ListExport do
       when not is_nil(loading),
       do: {:halt, socket}
 
-  # A format the modal does not offer is a forged event, left unanswered
+  # A format the menu does not offer, because the host lacks its library or
+  # because no format by that name exists, is a forged event, left unanswered
   # before anything runs: a span would carry whatever string it named.
-  def handle_list_events("export", %{"format" => format}, socket, _options)
-      when format not in ["csv", "xlsx"],
-      do: {:halt, socket}
-
   def handle_list_events("export", %{"format" => format}, socket, options) do
+    if format in Enum.map(AshQuick.Config.export_formats(), &Atom.to_string/1),
+      do: start_export(format, socket, options),
+      else: {:halt, socket}
+  end
+
+  def handle_list_events("close-export-modal", _, socket, _) do
+    socket =
+      socket
+      |> cancel_async(socket.assigns.export_data)
+      |> assign(export_data: nil, export_format: nil)
+
+    {:halt, socket}
+  end
+
+  def handle_list_events(_, _, socket, _options), do: {:cont, socket}
+
+  defp start_export(format, socket, options) do
     selection = export_selection(socket)
 
     # A column every row would export blank is left out, as it is on the page.
@@ -91,17 +105,6 @@ defmodule AshQuick.LiveView.ListExport do
 
     {:halt, socket}
   end
-
-  def handle_list_events("close-export-modal", _, socket, _) do
-    socket =
-      socket
-      |> cancel_async(socket.assigns.export_data)
-      |> assign(export_data: nil, export_format: nil)
-
-    {:halt, socket}
-  end
-
-  def handle_list_events(_, _, socket, _options), do: {:cont, socket}
 
   # The page's own query either way: a selection narrows what the page lists,
   # it does not step outside the base filter, the filters or the search.
