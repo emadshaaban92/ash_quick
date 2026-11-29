@@ -11,7 +11,7 @@ defmodule AshQuick.Storage.S3.Proxy do
     * Every URL it gives points at `AshQuick.Storage.S3.Proxy.Plug`, which
       reads the object from the bucket and streams it to the browser.
     * Browser uploads come over the LiveView socket, and the server writes
-      them to the bucket with `AshQuick.Storage.S3.put_file/3`.
+      them to the bucket with `put_file/3`.
 
   So the bucket can be on a private network, or can deny every request
   that is not signed with the app's credentials. It needs no bucket policy
@@ -171,8 +171,8 @@ defmodule AshQuick.Storage.S3.Proxy do
   def download_url(key, opts), do: Served.download_url(__MODULE__, key, opts)
 
   @doc """
-  Writes the file at `path` to `key` in the bucket, through
-  `AshQuick.Storage.S3.put_file/3`. A key the plug would refuse to serve (see
+  Writes the file at `path` to `key` in the bucket, through the
+  `AshQuick.Storage.S3` storage. A key the plug would refuse to serve (see
   "Keys" above) is refused here too, with `{:error, :invalid_key}`.
   """
   @impl true

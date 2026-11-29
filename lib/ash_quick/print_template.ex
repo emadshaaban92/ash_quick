@@ -182,7 +182,7 @@ defmodule AshQuick.PrintTemplate do
       numbers. MergePdf then joins the pages, without processing the fonts
       again.
   """
-  @callback render(records :: [Ash.Resource.record()]) ::
+  @callback render(records :: [Ash.Resource.Record.t()]) ::
               String.t()
               | %{source: term(), opts: keyword()}
               | [%{source: term(), opts: keyword()}]

@@ -83,7 +83,7 @@ defmodule AshQuick.LiveView.Components.FieldValue do
       values={List.wrap(@value)}
       states={@states}
     />
-    <.attachment_preview value={@value} states={@states} viewer={@viewer} />
+    <AshQuick.Components.attachment_preview value={@value} states={@states} viewer={@viewer} />
     """
   end
 
@@ -100,7 +100,12 @@ defmodule AshQuick.LiveView.Components.FieldValue do
       states={@states}
     />
     <div class="flex flex-wrap gap-2">
-      <.attachment_preview :for={value <- @value} value={value} states={@states} viewer={@viewer} />
+      <AshQuick.Components.attachment_preview
+        :for={value <- @value}
+        value={value}
+        states={@states}
+        viewer={@viewer}
+      />
     </div>
     """
   end
@@ -460,117 +465,5 @@ defmodule AshQuick.LiveView.Components.FieldValue do
     if Ash.Resource.Info.resource?(struct) and not Ash.Resource.Info.embedded?(struct) do
       AshQuick.Info.display_value(value) || Map.get(value, :id) || ""
     end
-  end
-
-  attr :value, :any, required: true
-  attr :states, :map, default: %{}
-
-  attr :viewer, :string,
-    default: nil,
-    doc: "the id of an `AshQuick.Components.attachment_viewer/1` a servable image opens"
-
-  def attachment_preview(%{value: nil} = assigns) do
-    ~H"""
-    <span></span>
-    """
-  end
-
-  # A servable video gets a player. Everything else falls through to
-  # `attachment_img/1`.
-  def attachment_preview(
-        %{value: %AshQuick.AshTypes.Attachment.Value{file_type: :video}} = assigns
-      ) do
-    assigns =
-      assign(
-        assigns,
-        :resolution,
-        AshQuick.Storage.url_for(assigns.value, states: assigns.states)
-      )
-
-    ~H"""
-    <video :if={match?({:ok, _}, @resolution)} class="max-w-36" controls preload="metadata">
-      <source src={elem(@resolution, 1)} />
-    </video>
-    <AshQuick.Components.attachment_img
-      :if={not match?({:ok, _}, @resolution)}
-      value={@value}
-      states={@states}
-      class="max-w-36 px-3 py-2"
-    />
-    """
-  end
-
-  # A servable document is a link, opened in a new tab. The object's headers
-  # decide whether the browser shows or downloads it.
-  def attachment_preview(
-        %{value: %AshQuick.AshTypes.Attachment.Value{file_type: :document}} = assigns
-      ) do
-    assigns =
-      assign(
-        assigns,
-        :resolution,
-        AshQuick.Storage.url_for(assigns.value, states: assigns.states)
-      )
-
-    ~H"""
-    <a
-      :if={match?({:ok, _}, @resolution)}
-      href={elem(@resolution, 1)}
-      target="_blank"
-      rel="noopener noreferrer"
-      class="link inline-flex items-center gap-1 text-sm"
-    >
-      <AshQuick.Components.icon name="hero-document" class="w-4 h-4" />
-      {AshQuick.AshTypes.Attachment.Value.display_name(@value)}
-    </a>
-    <AshQuick.Components.attachment_img
-      :if={not match?({:ok, _}, @resolution)}
-      value={@value}
-      states={@states}
-      class="max-w-36 px-3 py-2"
-    />
-    """
-  end
-
-  # Only a servable image opens the viewer. The thumbnail uses the URL resolved
-  # here.
-  def attachment_preview(
-        %{value: %AshQuick.AshTypes.Attachment.Value{file_type: :image}, viewer: viewer} =
-          assigns
-      )
-      when is_binary(viewer) do
-    assigns =
-      assign(
-        assigns,
-        :resolution,
-        AshQuick.Storage.url_for(assigns.value, states: assigns.states)
-      )
-
-    ~H"""
-    <button
-      :if={match?({:ok, _}, @resolution)}
-      type="button"
-      data-attachment-viewer={@viewer}
-      data-attachment-view={@value.key}
-      class="cursor-zoom-in transition hover:opacity-80"
-      aria-label={
-        gettext("View %{name}", name: AshQuick.AshTypes.Attachment.Value.display_name(@value))
-      }
-    >
-      <img src={elem(@resolution, 1)} alt="" class="max-w-36" />
-    </button>
-    <AshQuick.Components.attachment_img
-      :if={not match?({:ok, _}, @resolution)}
-      value={@value}
-      states={@states}
-      class="max-w-36"
-    />
-    """
-  end
-
-  def attachment_preview(%{value: %AshQuick.AshTypes.Attachment.Value{}} = assigns) do
-    ~H"""
-    <AshQuick.Components.attachment_img value={@value} states={@states} class="max-w-36" />
-    """
   end
 end
