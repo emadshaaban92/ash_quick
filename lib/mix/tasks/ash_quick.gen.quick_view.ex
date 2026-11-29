@@ -5,36 +5,35 @@ if Code.ensure_loaded?(Igniter) do
     @shortdoc "Generates a QuickView over a resource, routes it, and grants the route"
 
     @moduledoc """
-    Generates a QuickView over an existing resource.
+    Generates a QuickView for a resource that already exists.
 
     ```bash
     #{@example}
     ```
 
-    Writes three things, which is what it takes for the page to be reachable:
+    It writes the three things a page needs before anyone can reach it:
 
-      * `MyAppWeb.ProductLive.Quick`, with a starter field list taken from the
-        resource's public attributes — its own columns, without the ones
-        AshQuick generated. Trim it; the generator cannot know which three of
-        twenty columns a list is read for. The file goes where the QuickViews
-        the router already serves are, laid out the way theirs are and in a
-        directory of its own; with none routed yet, it goes where Igniter puts
-        the module's name.
-      * One `quick_view/3` line in the router, placed with the QuickViews that
-        are already there or in the live_session running
-        `AshQuick.LiveView.Mount`. A resource with no `:create` action is routed
-        `except: [:create]`, which is what keeps something the system creates
-        out of the "New" flow.
-      * The path, in the application's `AshQuick.AccessControl`, with
-        `--grant-to` added to the clause of each role named. Without it the
-        route exists and every navigation to it is refused. An access control
-        that keeps one `@routes` list for every scope gets the path there when
-        no role is named; the one `mix igniter.install ash_quick` generates
-        lists routes per role and grants nothing unless told which role.
+      * **The module**, `MyAppWeb.ProductLive.Quick`, with a first field list
+        made from the resource's public attributes, without the ones AshQuick
+        generated. Trim the list to the fields you want. The file goes next
+        to the QuickViews the router already serves, in a directory of its
+        own. With none routed yet, it goes where Igniter puts a module of
+        that name.
+      * **The route**: one `quick_view/3` line in the router, next to the
+        QuickViews already there, or in the live session that runs
+        `AshQuick.LiveView.Mount`. A resource with no `:create` action is
+        routed with `except: [:create]`.
+      * **The grant**: the path, in the application's
+        `AshQuick.AccessControl`, for each role `--grant-to` names. Without
+        a grant the route exists, but nobody is allowed to open it. An
+        access control with one `@routes` list for every scope gets the path
+        there when no role is named. The one that
+        `mix igniter.install ash_quick` generates lists routes per role, so
+        it grants nothing unless you name a role.
 
-    The sidebar needs nothing further: a QuickView is discovered from its route.
-    A tile in the apps grid is a `group` in the nav, which is a decision about
-    where the page belongs rather than one this task can make.
+    The sidebar needs nothing more, because a QuickView is found from its
+    route. A tile in the apps grid is a `group` in the nav, which you add
+    yourself.
 
     ## Options
 
@@ -42,20 +41,20 @@ if Code.ensure_loaded?(Igniter) do
         `plural_name`.
       * `--module` - The QuickView module. Defaults to
         `MyAppWeb.<Resource>Live.Quick`.
-      * `--file` - The file to write it to, when not the one the routed
-        QuickViews point to. A custom `action_<name>.html.heex` template applies
-        to every QuickView in its directory, so a directory another QuickView
-        already sits in is warned about.
-      * `--grant-to` - Roles to grant the path to, comma separated, for an
-        access control that lists its routes per role:
+      * `--file` - The file to write the module to, when the default place
+        does not fit. A custom `action_<name>.html.heex` template applies to
+        every QuickView in its directory, so the task warns about a
+        directory that already holds another QuickView.
+      * `--grant-to` - The roles to grant the path to, separated by commas,
+        for an access control that lists its routes per role:
 
             def routes_for_role(:admin), do: ~w(/users)
 
-        The path is added to the list of the clause matching `:admin`
-        literally, when that list is a literal list or `~w(...)`. The clauses
-        read are those of the function `routes_for/1` hands the role to, or of
-        `routes_for_role/1` when it calls none.
-        A role with no such clause is reported, and left for you to grant.
+        The path is added to the list of the clause that matches `:admin`,
+        when that list is a literal list or `~w(...)`. The task reads the
+        clauses of the function that `routes_for/1` passes the role to, or
+        of `routes_for_role/1` when it calls none. A role with no such
+        clause is reported, and you grant it yourself.
     """
 
     use Igniter.Mix.Task

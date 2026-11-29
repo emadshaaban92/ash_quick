@@ -1,330 +1,285 @@
 defmodule AshQuick.Storage do
   @moduledoc """
-  Resolves `AshQuick.AshTypes.Attachment.Value` records to fetchable URLs.
+  Stores uploaded files and exports, and builds the URLs that serve them.
 
-  Visibility is read from the value's `key` prefix — the same source of
-  truth the bucket policy enforces against (see "Bucket policy
-  contract" below). Callers don't pass constraints; the key already
-  says everything we need.
+  This module is also the behaviour a storage implements. Three ship with
+  AshQuick:
 
-    * `public/...`  → the storage module is asked for a `:public` URL. For
-                      `AshQuick.Storage.S3` that is a deterministic HTTPS URL
-                      pointing at the bucket, read anonymously through the
-                      bucket policy.
-    * any other prefix → it is asked for a `:private` URL: a short-lived,
-                      signed one (S3: a presigned `GET`).
+    * `AshQuick.Storage.S3` — the default. An S3-compatible bucket the
+      browser can reach, through ExAws.
+    * `AshQuick.Storage.S3.Proxy` — a bucket only the application can reach.
+      The application streams files to the browser through its own plug.
+    * `AshQuick.Storage.Local` — the server's disk, served through its own
+      plug. For an application on one node, or on a shared volume.
 
-  ## Bucket policy contract
-
-  AshQuick assumes a single S3-compatible bucket, reached through the
-  storage seam below. Visibility is determined by the key prefix and
-  enforced by a bucket policy on the host side. The host application is
-  responsible for:
-
-    * Provisioning the bucket as private at creation (deny-by-default).
-    * Applying a bucket policy that grants anonymous `GetObject` on the
-      `public/*` prefix and nothing else.
-    * Ensuring "Block Public Access" (or equivalent) does not prevent
-      that policy from taking effect.
-
-  The exact policy syntax is provider-specific. The contract this
-  module depends on is:
-
-    * Reads under `public/*` succeed without authentication.
-    * Reads under any other prefix fail without authentication;
-      signed URLs minted here succeed.
-
-  Bucket-policy-only access control is intentional: per-object ACLs are
-  not used. `AshQuick.Storage.S3` never sets an ACL, and the upload
-  pipeline picks the key prefix from the field's `:visibility`
-  constraint. The path is the single source of truth — `public/...`
-  is public, everything else is private. Per-object ACLs are deprecated
-  in modern S3 deployments; bucket policies are the recommended
-  boundary.
-
-  A two-bucket split (one fully public, one fully private) gives a
-  stronger isolation invariant; the single-bucket-with-prefix model is
-  the chosen tradeoff for now. Migrating later is contained: copy
-  `private/*` to a new bucket and swap the bucket name here based on
-  visibility — no other code touched.
-
-  ## Authorization
-
-  Signed URLs piggy-back on existing Ash policies. A user who can
-  `read` the parent resource gets signed URLs for its private
-  attachments at render/serialize time; one who can't never reaches
-  the rendering code. No new auth surface — the generated URL is a
-  short-lived per-render capability token, gated by the policy that
-  decided to render in the first place.
-
-  Signed URLs are bearer tokens for their TTL window: anyone holding
-  the URL (a user who has since lost access, or a recipient the URL
-  was forwarded to) can fetch the object until it expires. This is
-  the standard property of presigned URLs; we rely on the short TTL
-  to bound exposure. The `:expires_in` option lets callers tighten
-  the window further when warranted.
-
-  ## Not every object is servable
-
-  `url_for/2` also asks the host whether it is still holding the object,
-  so a caller that renders it cannot forget to check — hence the
-  `{:ok, url} | :processing | :rejected` return. A storage module without
-  the lifecycle callbacks below answers `:ready` for everything and the
-  only reachable clause is `{:ok, url}`.
-
-  This is a **rendering** gate, not the security boundary. The boundary
-  is the key: an object the host has not released is not at the key
-  this module signs, so an ungated fetch would 404. The state read is
-  what turns that into a placeholder rather than a broken image.
-
-  Reading state costs a lookup per key, so a caller rendering several
-  attachments passes `states_for/2` once via `:states` rather than
-  paying it per image.
-
-  ## The storage seam
-
-  Everything that needs a bucket, a host or credentials is a callback, worded
-  as what AshQuick wants done rather than as one store's operations:
-
-    * `c:url/2` — a URL a page can render an object from.
-    * `c:download_url/2` — a URL that downloads an object under a filename.
-    * `c:put_file/3` — store a file the server holds (an export, say).
-    * `c:upload_target/2` — where a browser sends a picked file. Optional:
-      a storage module without it receives uploads through the LiveView
-      socket, and AshQuick writes each one with `c:put_file/3`.
-
-  What stays here is the part that reads a key rather than a bucket — which
-  prefix is public, and whether the host is still holding the object.
-
-  The default implementation is `AshQuick.Storage.S3` (plain ExAws, bucket
-  from `AshQuick.Config.s3_bucket/0`). `AshQuick.Storage.Local` keeps objects
-  on the server's disk and serves them through a plug of its own, for an
-  application on one node or a shared volume. `AshQuick.Storage.S3.Proxy`
-  keeps them in a bucket only the application can reach, and streams them to
-  the browser through a plug of its own. A host that already owns an
-  object-store client points the seam at it and keeps one bucket across
-  both:
+  Or point it at a module of your own:
 
       config :ash_quick, storage: MyApp.Uploads.ObjectStore
 
+  ## The callbacks
+
+    * `c:url/2` — a URL a page can show a file from
+    * `c:download_url/2` — a URL that downloads a file under a file name
+    * `c:put_file/3` — stores a file the server holds, such as an export
+    * `c:upload_target/2` — optional. Where a browser sends a picked file.
+    * `c:delete_expired/3` — optional. Deletes old exports.
+    * `c:object_arriving/2`, `c:object_states/2` and `c:object_referenced/4`
+      — optional. See "Object lifecycle" below.
+
+  ## Public and private files
+
+  The key's prefix decides who can read a file:
+
+    * `public/...` — `url_for/2` asks the storage for a `:public` URL. With
+      `AshQuick.Storage.S3` that is a plain HTTPS URL to the bucket, which
+      anyone can read.
+    * any other prefix — it asks for a `:private` URL, which is signed and
+      stops working after a short time. With S3 that is a presigned `GET`.
+
+  The upload code picks the prefix from the field's `:visibility`
+  constraint.
+
+  ## The bucket policy
+
+  AshQuick expects one S3-compatible bucket. It sets no ACL on any object,
+  so the bucket's policy must make these two things true:
+
+    * A read under `public/*` works without authentication.
+    * A read under any other prefix fails without authentication, and works
+      with a signed URL.
+
+  So create the bucket as private, add a policy that grants anonymous
+  `GetObject` on `public/*` and nothing else, and make sure "Block Public
+  Access" (or its equivalent) does not block that policy. The policy syntax
+  depends on the provider.
+
+  ## Who gets a signed URL
+
+  A signed URL is made when a page shows the record. So the Ash policies
+  that let a user read the record also decide who gets the URL.
+
+  Anyone who holds a signed URL can fetch the file until the URL expires,
+  even a user who has since lost access. The short lifetime limits this.
+  Pass `:expires_in` to make it shorter.
+
   ## Browser uploads
 
-  A picked file goes one of two ways, chosen by whether the storage module
-  exports `c:upload_target/2`:
+  A picked file is uploaded in one of two ways:
 
-    * **External.** The browser writes the bytes straight to the store.
-      `c:upload_target/2` returns the name of a LiveView client uploader and
-      the metadata it needs; AshQuick ships one, `S3`, as colocated JS that
-      `withAshQuick` adds to the host's LiveSocket options:
+    * **External** — when the storage implements `c:upload_target/2`. The
+      browser writes the file straight to the store. The callback returns
+      the name of a LiveView client uploader and the metadata it needs.
+      AshQuick ships one uploader, `S3`, as colocated JS. `withAshQuick`
+      adds it to your LiveSocket options:
 
           new LiveSocket("/live", Socket, withAshQuick({...}))
 
-    * **Socket.** Without `c:upload_target/2` the bytes travel over the
-      LiveView socket to the server, and AshQuick hands the finished file to
-      `c:put_file/3` once the entry completes. Nothing needs registering in
-      the browser. `c:put_file/3` runs in the LiveView process, so the page
-      waits on the store while it writes. A file the store refuses is left
-      off the form, and the page flashes that it was not uploaded.
+    * **Socket** — when it does not. The file travels over the LiveView
+      socket to the server, and AshQuick passes it to `c:put_file/3` when
+      the upload completes. Nothing needs to be registered in the browser.
+      If the store refuses the file, it is left off the form and a flash
+      says it was not uploaded.
 
-  Socket mode is meant for a store that is local or fast to write to, such
-  as `AshQuick.Storage.Local`, or one the browser cannot reach, such as
-  `AshQuick.Storage.S3.Proxy`. A large file freezes the page for the whole
-  write, so a remote store the browser can reach should implement
-  `c:upload_target/2` and let the browser write the bytes itself.
+  `c:put_file/3` runs in the LiveView process, so the page waits while a
+  socket upload is written. Use socket uploads for a store that is fast to
+  write to, such as `AshQuick.Storage.Local`, or one the browser cannot
+  reach, such as `AshQuick.Storage.S3.Proxy`. A remote store the browser can
+  reach should implement `c:upload_target/2`.
 
   ## Object lifecycle
 
-  The same module is the host's hook into the life of an uploaded object.
-  AshQuick knows where an object belongs (the key, derived from the field's
-  `:visibility` constraint) and what the field expects of it (`:accepts`,
-  `:max_size_mb`). It does not know what the host wants to *do* with an
-  object before serving it — scan it, transcode it, or nothing at all. The
-  three optional callbacks `object_arriving/2`, `object_states/2` and
-  `object_referenced/4` are that seam, worded in terms of object lifecycle
-  rather than any one of those.
+  Three optional callbacks let your storage do something with an uploaded
+  file before it is served, such as a virus scan:
 
-  A storage module that leaves them out gets the passthrough: bytes go
-  straight to the key they were destined for and every object is servable.
-  `AshQuick.Storage.S3` implements none of them, so a host that wants none
-  of it configures nothing.
+    * `c:object_arriving/2` — a file is about to be written. It returns the
+      key to write the bytes to.
+    * `c:object_states/2` — which files can be served yet
+    * `c:object_referenced/4` — a saved record now points at these files
 
-  ### Why the host chooses the storage key
+  A storage without them writes each file straight to its key and serves
+  every file. `AshQuick.Storage.S3` implements none of them.
 
-  `object_arriving/2` is told the **serving** key — where the object has to
-  end up for `url_for/2` to resolve it — and answers with the key the bytes
-  should actually be written to. A host that holds objects somewhere else
-  first (a quarantine prefix, a staging bucket) says so here, and AshQuick
-  writes the bytes to whatever it is handed: `c:upload_target/2` is asked
-  for that key, and so is `c:put_file/3`. Nothing in AshQuick has to learn
-  the layout, and the record it saves keeps pointing at the serving key
-  throughout.
+  ### Holding a file somewhere else first
 
-  A host that intercepts the key is then responsible for getting the object
-  to the serving key; until it does, `object_states/2` is how it says so.
+  `c:object_arriving/2` gets the **serving key**: where the file must end up
+  for `url_for/2` to find it. It returns the key the bytes are written to.
+  A storage that holds files somewhere else first, such as a quarantine
+  prefix, returns that key. AshQuick writes the bytes there, and the saved
+  record still points at the serving key.
 
-  ### Who is asking
+  Your storage must then move the file to the serving key. Until it does,
+  `c:object_states/2` reports the file as `:processing`.
 
-  Every lifecycle callback is handed the request's `:scope` in its opts, so a
-  host can do its work as the person behind it — read through their policies,
-  stamp them on what it records — rather than as nobody or a platform bot.
-  The scope is whatever the surface was mounted with; outside a request (a
-  seed, a job) it is `nil`, and the host decides what that means.
+  ### Files that cannot be served yet
 
-  `object_states/1` and `object_referenced/3`, the arities from before the
-  scope was passed, are still called for a storage module that exports them
-  and not the newer one.
+  `url_for/2` returns `{:ok, url}`, `:processing` or `:rejected`, so a page
+  can show a placeholder instead of a broken image. This is for display
+  only. The protection is the key itself: a held file is not at the key the
+  URL points to.
+
+  Reading the state costs one lookup. A page that shows several attachments
+  calls `states_for/2` once and passes the result as `:states`.
+
+  ### The scope
+
+  Each lifecycle callback gets the request's `:scope` in its opts, so your
+  storage can act as the person behind the request. It is `nil` outside a
+  request, such as in a seed or a job.
+
+  A storage that exports only the older `object_states/1` or
+  `object_referenced/3`, which take no opts, is still called.
   """
 
   alias AshQuick.AshTypes.Attachment.Value
 
   @default_ttl_seconds 3600
 
-  @typedoc "An object-storage key."
+  @typedoc "The key of a stored file."
   @type key :: String.t()
 
   @typedoc """
-  How servable an object is.
+  Whether a file can be served.
 
-    * `:ready` — every required processing step finished; serve it.
-    * `:processing` — not yet; the object is not at its serving key.
-    * `:rejected` — the host refused it; it will never be servable.
+    * `:ready` — it can be served.
+    * `:processing` — not yet. The file is not at its serving key.
+    * `:rejected` — the storage refused it. It will never be served.
   """
   @type state :: :ready | :processing | :rejected
 
   @typedoc """
-  A URL, or why there isn't one — see `t:state/0`.
+  A URL, or the reason there is none. See `t:state/0`.
   """
   @type resolution :: {:ok, String.t()} | :processing | :rejected
 
   @typedoc """
   Where a browser sends a picked file: the name of a LiveView client uploader
-  registered on the host's `LiveSocket`, and the metadata that uploader reads
-  (`entry.meta` in the browser). AshQuick adds `:key` and `:serving_key` to it.
+  registered on your `LiveSocket`, and the metadata that uploader reads
+  (`entry.meta` in the browser). AshQuick adds `:key` and `:serving_key` to
+  the metadata.
   """
   @type upload_target :: {:external, uploader :: String.t(), meta :: map()}
 
   @doc """
-  A URL a page renders `key` from.
+  A URL a page can show `key` from.
 
   Options:
 
     * `:visibility` — `:public` for a `public/*` key, `:private` for any
-      other. A `:public` URL may be permanent and unauthenticated; a
-      `:private` one has to stop working after `:expires_in`.
-    * `:expires_in` — TTL in seconds for a `:private` URL. Defaults to
-      `#{@default_ttl_seconds}` (1 hour).
+      other. A `:public` URL may be permanent and need no authentication. A
+      `:private` URL must stop working after `:expires_in`.
+    * `:expires_in` — how long a `:private` URL works, in seconds. Defaults
+      to `#{@default_ttl_seconds}` (1 hour).
   """
   @callback url(key(), opts :: keyword()) :: String.t()
 
   @doc """
-  A URL that downloads `key` as a file named `:filename`, rather than showing
-  it in the browser. Exports are handed out through it.
+  A URL that downloads `key` as a file named `:filename`, instead of showing
+  it in the browser. Exports use it.
 
   Options:
 
     * `:filename` — the name the browser saves the file under. Required.
-    * `:expires_in` — TTL in seconds. Defaults to `#{@default_ttl_seconds}`.
+    * `:expires_in` — how long the URL works, in seconds. Defaults to
+      `#{@default_ttl_seconds}`.
   """
   @callback download_url(key(), opts :: keyword()) :: String.t()
 
   @doc """
-  Stores the local file at `path` under `key`. Used for an object the server
-  holds: a generated export, or a browser upload that arrived over the socket
+  Stores the local file at `path` under `key`. It is used for a file the
+  server holds: an export, or a browser upload that came over the socket
   (see "Browser uploads" above).
 
   Options:
 
-    * `:content_type` — the object's media type, when known.
+    * `:content_type` — the file's media type, when known.
   """
   @callback put_file(key(), path :: Path.t(), opts :: keyword()) :: :ok | {:error, term()}
 
   @doc """
-  Where the browser writes a picked file destined for `key`. See "Browser
-  uploads" above.
+  Where the browser writes a picked file for `key`. See "Browser uploads"
+  above.
 
-  Called once per picked file, after `c:object_arriving/2`, with the key that
-  answered. The target has to bind what AshQuick was told about the file, so
-  a browser cannot store something else under the key:
+  It is called once for each picked file, after `c:object_arriving/2`, with
+  the key that callback returned. The target must hold the browser to these
+  options, so that it cannot store something else under the key:
 
-    * `:content_type` — the type the file's extension stands for, one the
-      field accepts; never the type the browser declared. The store must
-      refuse a body sent as any other type. `AshQuick.Storage.S3` signs it
-      as a header, which makes a `PUT` with another `Content-Type` fail
-      signature validation.
-    * `:content_length` — the size the browser declared, in bytes.
-      `max_file_size` on `allow_upload/3` only bounds what the browser
-      offers, so this is the server-side size cap: the store must refuse a
-      body of any other length. `AshQuick.Storage.S3` signs it as a header,
-      which makes a differently sized `PUT` fail signature validation.
-    * `:expires_in` — how long the target may be used, in seconds.
+    * `:content_type` — the type the file's extension stands for, which is
+      one the field accepts. It is never the type the browser declared. The
+      store must refuse a body sent as any other type.
+    * `:content_length` — the size the browser declared, in bytes. The store
+      must refuse a body of any other length. This is the size limit the
+      server enforces: `max_file_size` on `allow_upload/3` limits only what
+      the browser offers.
+    * `:expires_in` — how long the target can be used, in seconds.
 
-  Optional; left out, uploads come over the LiveView socket and are stored
+  `AshQuick.Storage.S3` signs the type and the length as headers, so a `PUT`
+  with another type or size fails signature validation.
+
+  Optional. Without it, uploads come over the LiveView socket and are stored
   with `c:put_file/3`.
   """
   @callback upload_target(key(), opts :: keyword()) :: upload_target()
 
   @doc """
-  An object is arriving at `serving_key`. Returns the key to write the bytes to.
+  A file is about to be written for `serving_key`. Returns the key to write
+  the bytes to.
 
-  Called once per object, before the bytes are written: when the file is picked
-  for an external browser upload, and immediately before `c:put_file/3` for an
-  upload that came over the socket. This is the
-  host's chance to record the object, and to say where it wants the bytes. A
-  host that would rather not work on an object until something references it can
-  wait for `c:object_referenced/4` — a picked file is not a saved one.
+  It is called once for each file, before the bytes are written: when the
+  file is picked for an external upload, and just before `c:put_file/3` for
+  a socket upload. Use it to record the file and to choose where the bytes
+  go. A picked file is not yet a saved one. To wait until a record points at
+  the file, use `c:object_referenced/4`.
 
-  `opts` carries what the surface knows, all optional:
+  `opts` holds what is known about the file. Every key is optional:
 
-    * `:accepts` — the field's allowed media classes (`[:image, :video, :document]`)
-    * `:max_bytes` — the field's size cap, in bytes
-    * `:content_type` — the type the file's extension stands for, one the
-      field accepts (not the type the client declared)
-    * `:byte_size` — as the client declared it
-    * `:filename` — the original filename
-    * `:source` — which surface this is, e.g. `:upload_form`
-    * `:resource` — the resource module the field belongs to
-    * `:resource_id` — its id, when the record already exists
-    * `:scope` — the host's request scope, for attribution
+    * `:accepts` — the kinds of file the field allows
+      (`[:image, :video, :document]`)
+    * `:max_bytes` — the field's size limit, in bytes
+    * `:content_type` — the type the file's extension stands for, which is
+      one the field accepts (not the type the client declared)
+    * `:byte_size` — the size the client declared
+    * `:filename` — the original file name
+    * `:source` — where the upload comes from, such as `:upload_form`
+    * `:resource` — the resource the field belongs to
+    * `:resource_id` — the record's id, when the record already exists
+    * `:scope` — the request's scope
 
-  Optional; left out, the bytes go to `serving_key`.
+  Optional. Without it, the bytes go to `serving_key`.
   """
   @callback object_arriving(serving_key :: key(), opts :: keyword()) ::
               {:ok, key()} | {:error, term()}
 
   @doc """
-  States for `keys`, in one read.
+  The states of `keys`, in one read.
 
-  Only keys the host holds state for need appear. A key that is absent from the
-  answer is treated as `:ready` — an object the host never took custody of is
-  one it has no reason to withhold.
+  The result needs only the keys that are not `:ready`. A key that is not in
+  the result counts as `:ready`.
 
-  This is on the render path, once per attachment field, so it reads for
-  whoever is looking at the page. `opts`:
+  It is called when a page is drawn, once for each attachment field. `opts`:
 
-    * `:scope` — the host's request scope, `nil` outside a request
+    * `:scope` — the request's scope, or `nil` outside a request
 
-  Optional; left out, every object is `:ready`. A module exporting only the
-  older `object_states/1` is called with `keys` alone.
+  Optional. Without it, every file is `:ready`. A module that exports only
+  the older `object_states/1` is called with `keys` alone.
   """
   @callback object_states(keys :: [key()], opts :: keyword()) :: %{optional(key()) => state()}
 
-  @doc "The arity before `opts` was passed. Prefer `c:object_states/2`."
+  @doc "The older form, without `opts`. Prefer `c:object_states/2`."
   @callback object_states(keys :: [key()]) :: %{optional(key()) => state()}
 
   @doc """
-  A saved record now references `keys`.
+  A saved record now points at `keys`.
 
-  Called after a record carrying attachments is created or updated, so the host
-  can tell an object that was attached to something from one whose form was
-  abandoned. With `auto_upload: true` the bytes are in storage from the moment a
-  file is picked, so this is the only signal that anything came back for them.
+  It is called after a record with attachments is created or updated. A file
+  is stored as soon as it is picked, so this call is how a storage tells a
+  file that was saved with a record from one whose form was abandoned.
 
-  It runs inside the save, so it acts for whoever saved. `opts`:
+  It runs inside the save. `opts`:
 
     * `:scope` — the scope the form was submitted with
 
-  Optional; left out, the reference is `:ok` and nothing is recorded. A module
-  exporting only the older `object_referenced/3` is called without `opts`.
+  Optional. A module that exports only the older `object_referenced/3` is
+  called without `opts`.
   """
   @callback object_referenced(
               keys :: [key()],
@@ -333,18 +288,18 @@ defmodule AshQuick.Storage do
               opts :: keyword()
             ) :: :ok | {:error, term()}
 
-  @doc "The arity before `opts` was passed. Prefer `c:object_referenced/4`."
+  @doc "The older form, without `opts`. Prefer `c:object_referenced/4`."
   @callback object_referenced(keys :: [key()], resource :: module(), resource_id :: term()) ::
               :ok | {:error, term()}
 
   @doc """
-  Deletes every object under `prefix` last written more than `max_age` seconds
-  ago, and answers how many went.
+  Deletes every file under `prefix` that was last written more than
+  `max_age` seconds ago. Returns how many it deleted.
 
-  Optional. `AshQuick.Storage.Sweeper` calls it with `"exports"` to clear
-  exports past `AshQuick.Config.export_retention/0`; a storage without it
-  keeps its exports until the host removes them, which for a bucket is a
-  lifecycle rule on the `exports/` prefix.
+  Optional. `AshQuick.Storage.Sweeper` calls it with `"exports"` to delete
+  exports older than `AshQuick.Config.export_retention/0`. A storage without
+  it keeps its exports until you remove them. For a bucket, add a lifecycle
+  rule on the `exports/` prefix.
   """
   @callback delete_expired(prefix :: key(), max_age :: pos_integer(), opts :: keyword()) ::
               {:ok, non_neg_integer()} | {:error, term()}
@@ -358,22 +313,19 @@ defmodule AshQuick.Storage do
                       object_referenced: 3
 
   @doc """
-  Returns `{:ok, url}` for the given attachment value, or `:processing` /
-  `:rejected` when the host is not serving that object.
+  Returns `{:ok, url}` for an attachment value, or `:processing` or
+  `:rejected` when the file cannot be served.
 
   Options:
 
-    * `:states` — a `%{key => state}` map from `states_for/2`, treated as
-      authoritative: a key absent from it is `:ready`. Pass this when
-      rendering more than one attachment; without it each call costs its
-      own lookup.
-    * `:scope` — the request scope the lookup is made for, when `:states`
-      is not given. See `c:object_states/2`.
-    * `:variant` — which rendition to serve. Only `:original` (the
-      default) exists today; anything else raises. The argument is here
-      so a host that later derives renditions has somewhere to ask for
-      one without every call site changing shape.
-    * `:expires_in` — TTL in seconds for a private URL. Defaults to
+    * `:states` — a `%{key => state}` map from `states_for/2`. A key that is
+      not in it is `:ready`. Pass it when you show more than one attachment.
+      Without it, each call makes its own lookup.
+    * `:scope` — the request's scope, used for the lookup when `:states` is
+      not given. See `c:object_states/2`.
+    * `:variant` — which version of the file to serve. Only `:original`, the
+      default, exists. Anything else raises.
+    * `:expires_in` — how long a private URL works, in seconds. Defaults to
       `#{@default_ttl_seconds}` (1 hour). See `c:url/2`.
   """
   @spec url_for(Value.t(), keyword()) :: resolution()
@@ -389,13 +341,13 @@ defmodule AshQuick.Storage do
   end
 
   @doc """
-  States for a batch of attachment values (or bare keys), in one read.
+  The states of several attachment values, or plain keys, in one read.
 
-  Keys the host holds no state for are absent from the result, which
-  `url_for/2` reads as `:ready`.
+  A key that is not in the result is `:ready`, which is how `url_for/2`
+  reads it. Pass the page's scope as `scope:`. See `c:object_states/2`.
 
-  Pass `scope:` — the page's request scope — so the host reads for whoever is
-  looking. See `c:object_states/2`.
+      iex> AshQuick.Storage.states_for([])
+      %{}
   """
   @spec states_for([Value.t() | String.t()], keyword()) :: %{optional(key()) => state()}
   def states_for(values, opts \\ []) do
@@ -413,11 +365,11 @@ defmodule AshQuick.Storage do
   Every attachment key `record` holds, including the ones inside embedded
   resources.
 
-  The record holding the key inside its attachment value is the authoritative
-  direction — record → key — so this is what a caller with a record in hand and
-  a question about its objects walks. Only attributes are walked: an attachment
-  always lives inside the record, never behind a relationship, so there is
-  nothing to load and no cycle to guard against.
+  Only attributes are read, so nothing is loaded. Anything that is not a
+  record of an Ash resource gives `[]`.
+
+      iex> AshQuick.Storage.attachment_keys(nil)
+      []
   """
   @spec attachment_keys(struct() | nil) :: [String.t()]
   def attachment_keys(%resource{} = record) do
@@ -479,8 +431,8 @@ defmodule AshQuick.Storage do
   defp visibility(_key), do: :private
 
   @doc """
-  How the configured storage module takes browser uploads: `:external` when it
-  exports `c:upload_target/2`, `:socket` when it does not.
+  How the configured storage takes browser uploads: `:external` when it
+  implements `c:upload_target/2`, and `:socket` when it does not.
   """
   @spec upload_mode() :: :external | :socket
   def upload_mode do
@@ -496,8 +448,10 @@ defmodule AshQuick.Storage do
   def upload_target(key, opts \\ []) when is_binary(key), do: impl().upload_target(key, opts)
 
   @doc """
-  A download URL for an arbitrary key — a server-generated object such as an
-  export, which has no `Value` to hand to `url_for/2`. See `c:download_url/2`.
+  A download URL for any key. Use it for a file the server made, such as an
+  export, which has no attachment value to give to `url_for/2`.
+
+  Raises without a `:filename`. See `c:download_url/2`.
   """
   @spec download_url(key(), keyword()) :: String.t()
   def download_url(key, opts) when is_binary(key) do
@@ -517,11 +471,11 @@ defmodule AshQuick.Storage do
   @exports_prefix "exports"
 
   @doc """
-  Deletes the exports older than `AshQuick.Config.export_retention/0`, and
-  answers how many went.
+  Deletes the exports older than `AshQuick.Config.export_retention/0`.
+  Returns how many it deleted.
 
-  Answers `{:ok, 0}` and touches nothing when retention is `nil` or the
-  configured storage does not implement `c:delete_expired/3`.
+  Returns `{:ok, 0}` and deletes nothing when the retention is `nil`, or
+  when the configured storage does not implement `c:delete_expired/3`.
   """
   @spec sweep_exports(keyword()) :: {:ok, non_neg_integer()} | {:error, term()}
   def sweep_exports(opts \\ []) do
@@ -535,16 +489,25 @@ defmodule AshQuick.Storage do
     end
   end
 
-  @doc "See `c:object_arriving/2`. The passthrough answer is `serving_key` itself."
+  @doc """
+  See `c:object_arriving/2`. Returns `{:ok, serving_key}` when the storage
+  does not implement it.
+  """
   def object_arriving(serving_key, opts \\ []),
     do: lifecycle(:object_arriving, [serving_key, opts], {:ok, serving_key})
 
-  @doc "See `c:object_states/2`. The passthrough answer withholds nothing."
+  @doc """
+  See `c:object_states/2`. Returns `%{}` when the storage does not implement
+  it.
+  """
   def object_states(keys, opts \\ [])
   def object_states([], _opts), do: %{}
   def object_states(keys, opts), do: lifecycle(:object_states, [keys], opts, %{})
 
-  @doc "See `c:object_referenced/4`. The passthrough answer is `:ok`."
+  @doc """
+  See `c:object_referenced/4`. Returns `:ok` when the storage does not
+  implement it.
+  """
   def object_referenced(keys, resource, resource_id, opts \\ [])
   def object_referenced([], _resource, _resource_id, _opts), do: :ok
 
@@ -603,17 +566,19 @@ defmodule AshQuick.Storage do
 
   defmodule S3 do
     @moduledoc """
-    The default `AshQuick.Storage` implementation: plain ExAws against
-    `AshQuick.Config.s3_bucket/0` and `AshQuick.Config.s3_host/0`.
+    The default `AshQuick.Storage`: ExAws with the bucket from
+    `AshQuick.Config.s3_bucket/0` and the host from
+    `AshQuick.Config.s3_host/0`.
 
-    Browser uploads are external: `upload_target/2` hands the browser a
-    presigned `PUT` for the `S3` client uploader AshQuick ships (see "Browser
-    uploads" in `AshQuick.Storage`).
+    The browser uploads straight to the bucket. `upload_target/2` gives it a
+    presigned `PUT` for the `S3` client uploader that AshQuick ships (see
+    "Browser uploads" in `AshQuick.Storage`).
 
-    That `PUT` is cross-origin, so the browser sends a CORS preflight first,
-    and the bucket's CORS rules must allow `PUT` from the application's
-    origin, and the `Content-Type` header the uploader sets (the one the URL
-    was signed for). Without them uploads fail before any byte is sent. On S3:
+    ## CORS
+
+    That `PUT` goes to another origin, so the bucket's CORS rules must allow
+    `PUT` from your application's origin, with the `Content-Type` header.
+    Without them, uploads fail before any byte is sent. On S3:
 
         [
           {
@@ -625,31 +590,35 @@ defmodule AshQuick.Storage do
 
     An S3-compatible store has the same setting under its own name.
 
-    All of this needs a bucket the reader's browser can reach. For a bucket
-    only the application can reach, use `AshQuick.Storage.S3.Proxy`, which
-    serves objects through the application instead.
+    The browser must be able to reach the bucket. For a bucket only the
+    application can reach, use `AshQuick.Storage.S3.Proxy`.
 
-    Every callback also takes `:bucket` and `:host` in its opts, over the
-    configured ones. They are for a host whose own object-store seam owns the
-    bucket: it points `:storage` at itself and delegates here with its own
-    bucket, so signing and key encoding are stated once rather than restated
-    per host:
+    ## Options on every callback
 
-        def url(key, opts), do: AshQuick.Storage.S3.url(key, [bucket: "mine"] ++ opts)
+      * `:bucket` and `:host` — used in place of the configured ones. A
+        storage module of your own can set `:storage` to itself and call
+        this module with its own bucket:
 
-    Every callback also takes `:ex_aws`, overrides for the ExAws `:s3`
-    configuration, as `ExAws.request/2` takes them: the request `put_file/3`
-    makes, and the endpoint and credentials the other callbacks sign for.
+            def url(key, opts) do
+              AshQuick.Storage.S3.url(key, [bucket: "mine"] ++ opts)
+            end
+
+      * `:ex_aws` — overrides for the ExAws `:s3` configuration, as
+        `ExAws.request/2` takes them. They apply to the request
+        `put_file/3` makes, and to the endpoint and credentials the other
+        callbacks sign for.
 
     ## S3-compatible stores
 
-    URLs name the bucket in the host (`https://bucket.host/key`), as AWS
-    prefers. A store that only answers path-style URLs
-    (`https://host/bucket/key`), such as MinIO without `MINIO_DOMAIN`, says so
-    with `virtual_host: false`. ExAws's own requests (`put_file/3`, and the
-    reads of `AshQuick.Storage.S3.Proxy`) are the other way round: path-style
-    unless the key is `true`, so with it unset they and the URLs use opposite
-    styles, which AWS answers either way.
+    URLs put the bucket in the host name (`https://bucket.host/key`), as
+    AWS prefers. For a store that only answers path-style URLs
+    (`https://host/bucket/key`), such as MinIO without `MINIO_DOMAIN`, set
+    `virtual_host: false`.
+
+    ExAws's own requests (`put_file/3`, and the reads of
+    `AshQuick.Storage.S3.Proxy`) are path-style unless `virtual_host` is
+    `true`. So when it is not set, they and the URLs use different styles.
+    AWS accepts both.
 
         config :ex_aws, :s3,
           scheme: "https://",
@@ -657,8 +626,8 @@ defmodule AshQuick.Storage do
           port: 9000,
           virtual_host: false
 
-    Public URLs are built against the same endpoint, unless `:s3_host` (or a
-    `:host` opt) names another host to serve them from over `https`.
+    Public URLs use the same endpoint, unless `:s3_host` (or a `:host` opt)
+    names another host, which is then used over `https`.
     """
     @behaviour AshQuick.Storage
 
@@ -705,16 +674,13 @@ defmodule AshQuick.Storage do
     @doc """
     A presigned `PUT` for the `S3` client uploader.
 
-    `:content_type` and `:content_length` are signed as **headers**, so they
-    appear in `X-Amz-SignedHeaders` and their values are part of the
-    canonical request. A `PUT` that sends another `Content-Type`, or a body of
-    another length, fails signature validation, which is what makes the
-    stored type and the size cap server-side ones. Signed as query parameters
-    instead they would bind nothing: S3 ignores query parameters it does not
-    recognise, and stores whatever `Content-Type` header the request carries.
+    `:content_type` and `:content_length` are signed as headers. A `PUT`
+    that sends another `Content-Type`, or a body of another length, fails
+    signature validation. That is how the server enforces the stored type
+    and the size limit.
 
-    The meta carries the `:content_type` too, so the uploader sends the header
-    the URL was signed for.
+    The metadata includes the `:content_type`, so the uploader sends the
+    header the URL was signed for.
     """
     @impl true
     def upload_target(key, opts) do
@@ -733,8 +699,8 @@ defmodule AshQuick.Storage do
     end
 
     @doc """
-    The anonymous-read URL for `key`. No signing: the bucket policy is what
-    makes the read succeed. Opts: `:bucket`, `:host`, `:ex_aws`.
+    The public URL of `key`. It is not signed. The bucket policy is what
+    allows the read. Opts: `:bucket`, `:host`, `:ex_aws`.
     """
     def public_url(key, opts \\ []) do
       config = ex_aws_config(opts)
@@ -754,8 +720,8 @@ defmodule AshQuick.Storage do
     end
 
     @doc """
-    A presigned `GET` for `key`. Opts: `:bucket`, `:expires_in`, `:ex_aws`,
-    and `:query_params`, extra signed query params such as
+    A presigned `GET` for `key`. Opts: `:bucket`, `:expires_in`, `:ex_aws`
+    and `:query_params`, which are extra signed query params such as
     `response-content-disposition`.
     """
     def presigned_get_url(key, opts \\ []) do

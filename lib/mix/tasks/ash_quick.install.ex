@@ -5,95 +5,103 @@ if Code.ensure_loaded?(Igniter) do
     @shortdoc "Configures AshQuick and generates the audit store, the nav, the access control and the shell"
 
     @moduledoc """
-    Wires AshQuick into a Phoenix application.
+    Sets up AshQuick in a Phoenix application.
 
     ```bash
     #{@example}
     ```
 
-    Everything here is what the Installation guide asks an adopter to do by
-    hand, and it is a task rather than a checklist because two of the steps
-    fail silently when they are skipped: configuration in `runtime.exs` leaves
-    every page dead rather than erroring, and a resource with no audit store
-    compiles clean and then refuses every write.
+    It does the steps of the [Installation guide](installation.md) for you.
 
-    What it does:
+    ## Configuration
 
-      * Writes `config :ash_quick` into `config/config.exs` — never
-        `runtime.exs`, because `:endpoint` and `:actor_resource` are
-        `Application.compile_env/2` reads.
+      * Writes `config :ash_quick` into `config/config.exs`. It must not go
+        in `runtime.exs`, because `:endpoint` and `:actor_resource` are read
+        at compile time.
       * Writes `config :tower, reporters: [Tower.EphemeralReporter]` into
-        `config/config.exs`, as a placeholder to replace: the errors a page
-        could not explain are reported through Tower, and that reporter keeps
-        them in memory only. Left alone when the project already sets Tower's
-        `:reporters`.
-      * Generates the audit store, its domain and its migration. Generated into
-        the application rather than shipped as a library resource, because
-        projects add columns to it.
-      * Generates a starter `AccessControl` and a `Nav`, the two modules the
-        sidebar and the apps grid are rendered from.
-      * Imports `AshQuick.LiveView.Router` into the router, since a QuickView
-        reached through a plain `live/3` has no base path and says so at request
-        time.
-      * Generates the shell the QuickViews are served in, when no live session
-        in the router serves QuickViews with `AshQuick.LiveView.Mount` yet: a
-        scope module
-        (`MyApp.Scope`, over `AshQuick.Scope`), the live session's stages
-        (`MyAppWeb.QuickSession`: build the scope, send a signed-out reader to
-        sign in), a layout (`MyAppWeb.QuickLayouts`: top bar, apps grid,
-        sidebar, impersonation banner, flash), and a live session `:ash_quick`
-        in the router's `scope "/"` that runs the mount first and
-        `AshQuick.LiveView.RouteGate` last. It is an
-        `ash_authentication_live_session` when the router uses
-        AshAuthentication, which puts the signed-in user on the socket ahead
-        of the mount, and an actor resource other than `User` gets its assign
-        named in `config :ash_quick, actor_assign:`; any other router is told
-        to put a stage that does first.
-        A project that already has a scope over `AshQuick.Scope`, or a module
-        at `MyApp.Scope`, is told how to write the session instead, since the
-        stages would have to call its own constructor.
-      * Adds `AshQuick.LiveView.RouteGate` last to a live session that runs
-        the mount, routes QuickViews and has no gate, unless `config
-        :ash_quick, check: [gates: ...]` names a gate of the project's own. A
-        session that runs the mount and routes no QuickView, such as a sign-in
-        page's, is left ungated, since a gate would refuse its signed-out
-        visitors. One whose `on_mount` cannot be read (a module attribute, a
-        variable, a call) is named in a warning, and no shell is generated
-        beside it.
+        `config/config.exs`, unless the project already sets Tower's
+        `:reporters`. Replace it: AshQuick reports the errors a page could
+        not explain through Tower, and that reporter keeps them in memory
+        only.
       * Adds `:ash_quick` to `import_deps` and to Spark's `section_order`.
-      * Adds `AshQuick` to the application's supervision tree, after the
-        PubSub server, or puts it in place of `AshQuick.BrowserSessionPresence`
-        where an earlier setup listed that, and points the Tailwind build at
-        the library's own classes.
-      * Adds the `phx-submit-loading` Tailwind variant when `app.css` lacks it,
-        which the action modal's spinner and lock hang on.
-      * Warns when `app.css` loads no daisyUI plugin (nor a Tailwind 3
-        `tailwind.config.js` requires it): every component is written in
-        daisyUI 5 classes, and without it every page renders unstyled.
-      * Passes the LiveSocket's options in `app.js` through `withAshQuick`
+
+    ## Generated modules
+
+      * The audit store, its domain and its migration. They are generated
+        into your application so that you can add columns.
+      * A first `AccessControl` and a `Nav`. The sidebar and the apps grid
+        are drawn from these two.
+
+    Both refuse everyone until you change them:
+
+      * The store's policies forbid every create and read that does not come
+        from AshQuick, which writes with `authorize?: false`. So nobody can
+        read the audit log until the `:read` policy says who.
+      * The access control reads no role from a scope. It grants no route
+        until its `role/1` returns a role and that role's clause lists the
+        route.
+
+    ## The router and the shell
+
+      * Imports `AshQuick.LiveView.Router` into the router.
+      * Generates the shell that QuickViews are served in, when no live
+        session serves QuickViews with `AshQuick.LiveView.Mount` yet:
+        * a scope module, `MyApp.Scope`, over `AshQuick.Scope`
+        * the live session's stages, `MyAppWeb.QuickSession`, which build
+          the scope and send a signed-out reader to sign in
+        * a layout, `MyAppWeb.QuickLayouts`, with the top bar, the apps
+          grid, the sidebar, the impersonation banner and the flash
+        * a live session `:ash_quick` in the router's `scope "/"`, which
+          runs the mount first and `AshQuick.LiveView.RouteGate` last
+
+        With AshAuthentication in the router, the session is an
+        `ash_authentication_live_session`, which puts the signed-in user on
+        the socket before the mount. An actor resource other than `User`
+        gets its assign named in `config :ash_quick, actor_assign:`. For any
+        other router, the task tells you to put a stage that sets the user
+        first.
+
+        A project that already has a scope over `AshQuick.Scope`, or a
+        module at `MyApp.Scope`, gets instructions for the session instead.
+      * Adds `AshQuick.LiveView.RouteGate` as the last stage of a live
+        session that runs the mount, routes QuickViews and has no gate,
+        unless `config :ash_quick, check: [gates: ...]` names a gate of your
+        own. A session that runs the mount but routes no QuickView, such as
+        the one for a sign-in page, gets no gate. A session whose `on_mount`
+        the task cannot read (a module attribute, a variable, a call) is
+        named in a warning, and no shell is generated next to it.
+
+    ## The application and its assets
+
+      * Adds `AshQuick` to the supervision tree, after the PubSub server. If
+        an earlier setup listed `AshQuick.BrowserSessionPresence` there,
+        `AshQuick` replaces it.
+      * Points the Tailwind build at the library's own classes.
+      * Adds the `phx-submit-loading` Tailwind variant when `app.css` does
+        not have it. The action modal's spinner and lock use it.
+      * Warns when `app.css` loads no daisyUI plugin, and no Tailwind 3
+        `tailwind.config.js` requires it. Every component uses daisyUI 5
+        classes, and pages show unstyled without it.
+      * In `app.js`, passes the LiveSocket's options through `withAshQuick`
         (the library's hooks, its `S3` client uploader and the tab's session
         params) and attaches the socket with `attachAshQuick` (its listeners
         for impersonation, the page's locale and printed PDFs).
 
-    The audit store and the access control both refuse until told otherwise.
-    The store's policies forbid every create and read that does not come from
-    AshQuick, which writes with `authorize?: false`, so nobody reads the trail
-    until its `:read` policy says who. The access control reads no role off a
-    scope, so it grants no route until its `role/1` does and that role's
-    clause lists the route.
+    ## Not done for you
 
-    Writing the templates the host translates Ash's error messages and
-    AshQuick in (`mix ash.gen.gettext`, `mix ash_quick.gen.gettext`), which
-    write into `priv/gettext`, is stated in a notice rather than done.
+    The task does not write the Gettext templates. A notice tells you to
+    run `mix ash.gen.gettext` and `mix ash_quick.gen.gettext`, which write
+    into `priv/gettext`.
 
     ## Options
 
-      * `--actor-resource` - The resource a record's `inserted_by` / `updated_by`
-        point at, and that an audit entry names. Detected when the application
-        has exactly one `User`-shaped resource.
+      * `--actor-resource` - The resource that a record's `inserted_by` and
+        `updated_by` point at, and that an audit row names. It is detected
+        when the application has exactly one resource that looks like a
+        `User`.
       * `--audit-resource` - Where to generate the audit store. Defaults to
-        `MyApp.AuditLogs.AuditLog`; its domain is taken from the name.
-      * `--timezone` - The timezone dates and timestamps are displayed in.
+        `MyApp.AuditLogs.AuditLog`. Its domain is taken from the name.
+      * `--timezone` - The time zone dates and timestamps are shown in.
         Defaults to `Etc/UTC`.
     """
 

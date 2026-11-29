@@ -47,9 +47,9 @@ defmodule AshQuick.Audit.Preparation do
 
   Nothing is deduplicated: a record opened twice is recorded twice. Whether
   to keep fewer rows is the host's decision. A QuickView details page whose
-  `details: [default_action: ...]` is a listed action reads its record when the
-  page first renders, again when it connects, and again whenever a change
-  elsewhere makes it read the record afresh, so one visit is several rows.
+  `details: [default_action: ...]` is a listed action reads its record once
+  when it connects, and again whenever a change elsewhere makes it read the
+  record afresh, so one visit can be several rows.
 
   ## Failure
 

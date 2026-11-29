@@ -5,22 +5,21 @@ if Code.ensure_loaded?(Igniter) do
     @shortdoc "Adds the AshQuick extension to an existing resource, and reports the columns it adds"
 
     @moduledoc """
-    Adds the AshQuick extension to a resource that already exists, and says what
-    that costs.
+    Adds the AshQuick extension to a resource that already exists, and lists
+    the columns that adds.
 
     ```bash
     #{@example}
     ```
 
-    `extensions: [AshQuick]` is the whole opt-in, and it **adds columns** — so it
-    means a migration. This task names them before you run one, reads them off
-    the resource as it stands so add-if-absent is accounted for, and queues
-    `mix ash.codegen`.
+    `extensions: [AshQuick]` **adds columns**, so it needs a migration. This
+    task lists the columns the resource does not have yet, and queues
+    `mix ash.codegen`. Read the migration before you run it.
 
-    It also says what the resource still owes AshQuick: a display label, which
-    it refuses to compile without, since a uuid would only look like an answer.
+    It also warns when the resource has no display label, because the
+    resource does not compile without one.
 
-    The extension is added by `mix ash.extend`, which this task composes.
+    The extension itself is added by `mix ash.extend`.
     """
 
     use Igniter.Mix.Task
