@@ -2,14 +2,14 @@ defmodule AshQuick.LiveView.Router do
   @moduledoc """
   Declares the routes a QuickView serves.
 
-  A QuickView answers up to four paths that differ only in what the URL
-  carries, so the router states the base path once:
+  A QuickView serves up to four paths under one base path. So the router
+  gives the base path once:
 
       import AshQuick.LiveView.Router
 
       quick_view "/products", MyAppWeb.ProductLive.Quick
 
-  expands to
+  This expands to:
 
       live "/products",             MyAppWeb.ProductLive.Quick, nil
       live "/products/create",      MyAppWeb.ProductLive.Quick, :create
@@ -18,38 +18,38 @@ defmodule AshQuick.LiveView.Router do
 
   ## Choosing which routes to serve
 
-  `:only` and `:except` select from the four shapes above — `:index`,
-  `:create`, `:show` and `:action`. They do not name resource actions: a
-  single `/:id/:action` route serves every action the resource has, so the
-  router never has to be revisited when one is added.
+  `:only` and `:except` choose from the four routes above: `:index`,
+  `:create`, `:show` and `:action`. They do not name resource actions. One
+  `/:id/:action` route serves every action of the resource, so the router
+  does not change when an action is added.
 
       quick_view "/audit_logs", MyAppWeb.AuditLogLive.Quick, only: [:index, :show]
       quick_view "/items", MyAppWeb.ItemLive.Quick, except: [:create]
 
-  Omitting `:create` is how a resource that exists only through the system —
-  an audit log, a materialised item — is kept out of the "New" flow: the list
-  page reads the routes back through `served_shapes/2` and renders no New
-  button for a base path with no `/create` route, whatever the create policy
-  says. Passing both `:only` and `:except` is an error.
+  Leave out `:create` for a resource that only the system creates, such as
+  an audit log. The list page reads the routes with `served_shapes/2`, and
+  draws no New button for a base path with no `/create` route, whatever the
+  create policy says. Passing both `:only` and `:except` is an error.
 
-  A query cannot reach past them. `?action=` names a second list or a second
-  create on the id-less URLs, `/products?action=newest_first` or
-  `/products/create?action=quick_add`, and the page it names needs its own
-  route: a create needs `:create`, a list `:index`, or the URL is not found.
-  The id, and under an id the action, are read from the path alone, so
-  `?id=` and `/products/1?action=update` name nothing.
+  A query string cannot get around them. `?action=` names another list or
+  another create on the URLs without an id, as in
+  `/products?action=newest_first` or `/products/create?action=quick_add`.
+  The page it names needs its own route: a create needs `:create`, and a
+  list needs `:index`. Otherwise the URL is not found. The id, and the
+  action under an id, are read from the path only. So `?id=` and
+  `/products/1?action=update` have no effect.
 
-  ## Why the macro is the only supported way to route a QuickView
+  ## Always route a QuickView with this macro
 
-  Each generated route carries its base path as route metadata, and that is
-  where the QuickView reads it from at request time. The path is therefore
-  stated once, in the router, and cannot drift from the module. A QuickView
-  reached through a hand-written `live/3` has no base path to find and says
-  so rather than rendering a page whose every link is broken.
+  Each generated route has its base path in its route metadata, and the
+  QuickView reads it from there on a request. So the path is written once,
+  in the router, and cannot differ from the module. A QuickView reached
+  through a hand-written `live/3` has no base path, and raises an error. It
+  does not draw a page with broken links.
 
-  What it carries is the path the route is *served* at, so a `quick_view`
-  inside `scope "/admin"` answers `/admin/products` and builds its links from
-  `/admin/products` too.
+  The metadata holds the path the route is served at. So a `quick_view`
+  inside `scope "/admin"` serves `/admin/products`, and builds its links
+  from `/admin/products` too.
   """
 
   # The order is the match order: `/create` must come before `/:id`.
@@ -110,16 +110,16 @@ defmodule AshQuick.LiveView.Router do
   end
 
   @doc """
-  Which of the four shapes `base_path` is actually served at on `router`.
+  Which of the four routes `router` serves for `base_path`.
 
-  The read side of `:only` and `:except`. A QuickView renders controls that lead
-  to routes it may not have been given — the New button is the one that matters,
-  because it is gated on the create policy and nothing else — so the page asks
-  what it is allowed to offer rather than assuming all four.
+  A QuickView draws controls that lead to routes, and `:only` or `:except`
+  may have left some routes out. The New button matters most, because only
+  the create policy decides whether it shows. So the page asks which routes
+  exist, and does not assume all four.
 
-  Matched on the literal route paths rather than through
-  `Phoenix.Router.route_info/4`, which would resolve `<base>/create` against the
-  `/:id` route and report a create route that is not there.
+  The literal route paths are matched. `Phoenix.Router.route_info/4` is not
+  used, because it would match `<base>/create` against the `/:id` route,
+  and report a create route that does not exist.
   """
   @spec served_shapes(module(), String.t()) :: MapSet.t(atom())
   def served_shapes(router, base_path) do

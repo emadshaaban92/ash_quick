@@ -1,35 +1,43 @@
 defmodule AshQuick.Print do
   @moduledoc """
-  Makes an action print: run from a QuickView — a row or bulk action, the
-  details page, or an action form — what it wrote is rendered through a print
-  template and sent to the browser.
+  A change that makes an action print. When the action runs from a
+  QuickView (a row action, a bulk action, the details page or an action
+  form), the records it wrote are rendered with a print template, and the
+  PDF is sent to the browser.
 
       update :print do
         change {AshQuick.Print, template: MyApp.LetterTemplate, delivery: :print}
       end
 
-  The render happens after the action has committed, so the action's
-  transaction holds its locks only for its own writes. A render that fails
-  leaves what the action recorded in place and says so; printing it again is
-  the action's to offer. A bulk run renders the records it marked in one call
-  to the template, in the order they were selected; behind a `where:`, the
-  change marks only the records that pass it, and only those print.
+  The PDF is rendered after the action has committed. So the action's
+  transaction holds its locks only for its own writes. When the render
+  fails, what the action wrote stays, and the page shows an error. AshQuick
+  has no way to print again. The host gives one if it wants, for example an
+  action that only prints, like the `accept []` example in
+  `AshQuick.PrintTemplate`.
 
-  The change marks the records the action returns (`:ash_quick_print` in their
-  metadata); only a QuickView reads the mark, so an action called from
-  anywhere else (a seed, another action) simply runs.
+  A bulk run renders its records in one call to the template, in the order
+  they were selected. With a `where:` on the change, only the records that
+  pass it are printed.
 
-  It goes on a create or an update action: those return the record to print.
-  On a resource carrying the `AshQuick` extension, a print that could not work
-  does not compile: one on a destroy action, one with options it refuses, or
-  one in an application with neither ChromicPDF nor a `:pdf_renderer` of its
-  own (see `AshQuick.PdfRenderer`).
+  The change marks the records the action returns (`:ash_quick_print` in
+  their metadata). Only a QuickView reads the mark. An action called from
+  anywhere else, such as a seed or another action, just runs.
+
+  Use it on a create or an update action, because those return the record
+  to print. On a resource with the `AshQuick` extension, a print that could
+  not work does not compile:
+
+    * a print on a destroy action
+    * a print with options the change does not accept
+    * a print in an app with neither ChromicPDF nor its own `:pdf_renderer`
+      (see `AshQuick.PdfRenderer`)
 
   Options:
 
-    * `:template` — a module implementing `AshQuick.PrintTemplate`.
-    * `:delivery` — `:download` (the default) saves the PDF; `:print` opens the
-      browser's print dialog on it, with no file to keep.
+    * `:template` — a module that implements `AshQuick.PrintTemplate`.
+    * `:delivery` — `:download` (the default) saves the PDF. `:print` opens
+      the browser's print dialog for it, and keeps no file.
   """
   use Ash.Resource.Change
 

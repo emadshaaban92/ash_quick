@@ -1,11 +1,11 @@
 defmodule AshQuick.LiveView.QuickField do
   @moduledoc """
-  A field on a QuickView page: what a `:fields` entry under `:list` or
-  `:details` is normalized to before it is rendered.
+  A field on a QuickView page. A `:fields` entry under `:list` or `:details`
+  is turned into this struct before it is drawn.
 
-  Its struct is internal. What a host reaches for here is `data_field/1`, the
-  name the details page gives each of its rows, and `resolve_value/2`, the
-  value a widget is handed.
+  The struct is internal. A host uses two functions here: `data_field/1`,
+  the name the details page gives each of its rows, and `resolve_value/2`,
+  the value a widget gets.
   """
   alias AshQuick.Labels
 
@@ -112,14 +112,12 @@ defmodule AshQuick.LiveView.QuickField do
   defp named_records(_resource, _path, _chain), do: []
 
   @doc """
-  The value a widget is handed for `path` on `record`.
+  The value a widget gets for `path` on `record`.
 
-  A relationship path walks through a related record that may not be there: an
-  empty nullable `belongs_to` reads as `nil`, and so does everything past it.
-  The `nil` clause comes first because `nil` is itself an atom, so the
-  `is_atom/1` clause would otherwise take it and `Map.get/2` on `nil` raises.
-  A related record a policy hides is passed on as it is, for the same reason a
-  missing one reads as `nil`: there is nothing past it to read.
+  A relationship path goes through a related record that may be missing. An
+  empty `belongs_to` gives `nil`, and so does everything after it. A
+  related record that a policy hides is returned as it is, because nothing
+  after it can be read.
   """
   def resolve_value(nil, _path), do: nil
   def resolve_value(%Ash.ForbiddenField{} = forbidden, _path), do: forbidden
@@ -133,12 +131,12 @@ defmodule AshQuick.LiveView.QuickField do
   defp normalize_path([{_relationship, _nested}] = path), do: path
 
   @doc """
-  The name of a field's path, as the details page puts it on the field's row in
-  a `data-field` attribute.
+  The name of a field's path. The details page puts it on the field's row,
+  in a `data-field` attribute.
 
-  Takes a field as written under `:fields`, label and options included, and
-  reads it as the details page does. A relationship path joins every segment
-  with `.`:
+  It takes a field as it is written under `:fields`, with its label and
+  options, and reads it as the details page does. The segments of a
+  relationship path are joined with `.`:
 
       iex> AshQuick.LiveView.QuickField.data_field(:licence_holder_name)
       "licence_holder_name"
@@ -152,12 +150,12 @@ defmodule AshQuick.LiveView.QuickField do
       iex> AshQuick.LiveView.QuickField.data_field({:code, label: "Reference"})
       "code"
 
-  The name comes from the path alone, so it does not move when a label is
-  reworded or translated. It is not unique on a page — one field can be listed
-  twice — which is why it is an attribute and not an `id`.
+  The name comes only from the path, so it does not change when a label is
+  reworded or translated. It is not unique on a page, because one field can
+  be listed twice. So it is an attribute and not an `id`.
 
-  A custom details template that draws its own rows can put the same attribute
-  on them, so a test reads both pages the same way:
+  A custom details template that draws its own rows can put the same
+  attribute on them. Then a test reads both pages the same way:
 
       <div data-field={AshQuick.LiveView.QuickField.data_field(:licence_holder_name)}>
   """

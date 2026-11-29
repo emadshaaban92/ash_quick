@@ -1,16 +1,15 @@
 defmodule AshQuick.PrintTemplate do
   @moduledoc """
-  Behaviour for PDF print templates.
+  The behaviour of a PDF print template.
 
-  Each module implementing this behaviour represents a single print template
-  for a given Ash resource. The module provides everything needed to load
-  the right data and render it as a PDF via ChromicPDF.
+  A module that implements it is one print template for an Ash resource. It
+  says what to load, and renders the records as a PDF through ChromicPDF.
 
   ## Example
 
-  The simplest approach is to return an HTML string. ChromicPDF will render
-  it directly with `preferCSSPageSize: true`, so use `@page` CSS to control
-  the page size. Use `break-after: page` for multi-page documents.
+  The simplest way is to return an HTML string. ChromicPDF renders it with
+  `preferCSSPageSize: true`, so set the page size with `@page` CSS. Use
+  `break-after: page` for a document with several pages.
 
       defmodule MyApp.PDF.ItemLabelTemplate do
         @behaviour AshQuick.PrintTemplate
@@ -51,8 +50,9 @@ defmodule AshQuick.PrintTemplate do
         end
       end
 
-  For templates that need Chrome-level headers/footers or other ChromicPDF
-  options, return a `%{source: source, opts: opts}` map or a list of them:
+  For a template that needs Chrome's own headers and footers, or other
+  ChromicPDF options, return a `%{source: source, opts: opts}` map, or a
+  list of them:
 
       defmodule MyApp.PDF.PickupListTemplate do
         @behaviour AshQuick.PrintTemplate
@@ -87,47 +87,63 @@ defmodule AshQuick.PrintTemplate do
 
   ## Record data is untrusted
 
-  The HTML a template returns is rendered by a Chrome running on the server,
-  so markup in a record is markup Chrome acts on. A name of
-  `<img src="http://10.0.0.5/admin">` makes the server request an internal
-  address, and `<iframe src="file:///etc/passwd">` puts a file from the
-  server's disk into the PDF the user downloads. Escaping is the protection:
-  pass every value a record carries through `escape/1` as the examples do,
-  in headers and footers too. Its `to_string/1` lets it take a `Decimal`, a
-  `Money`, a date or `nil` as well as a string. A template written as a HEEx
-  function component escapes for you; turn what it renders into a string with
+  A Chrome that runs on the server renders the HTML a template returns. So
+  Chrome acts on any markup in a record:
+
+    * A name of `<img src="http://10.0.0.5/admin">` makes the server
+      request an internal address.
+    * `<iframe src="file:///etc/passwd">` puts a file from the server's
+      disk into the PDF the user downloads.
+
+  Escaping is the protection. Pass every value from a record through
+  `escape/1`, as the examples do, in headers and footers too. Its
+  `to_string/1` lets it take a `Decimal`, a `Money`, a date or `nil` as
+  well as a string. A template written as a HEEx function component escapes
+  for you. Turn what it renders into a string with
   `Phoenix.HTML.Safe.to_iodata/1` and `IO.iodata_to_binary/1`.
 
-  Escaping does not make a URL from a record safe. Chrome fetches whatever a
-  `src`, a `<link>` `href` or a CSS `url()` names, escaped or not, from
-  loopback, private addresses and `file://` alike. Never put a URL a record
-  holds into one of them. To show an image a record points at, read its bytes
-  on the server (from `AshQuick.Storage`, say) and inline them as a `data:`
-  URI. If a URL from a record must go in, accept it only when it starts with
-  `data:image/`, and only as a quoted `<img>` `src` attribute
-  (`src="..."`), where escaping holds. Keep it out of CSS: HTML escaping
-  does not protect a CSS `url()`, so a quote or a parenthesis in the value
-  closes the URL and starts another.
-  As an `<iframe>` or `<object>` source, `data:image/svg+xml` loads as a
-  document whose own references Chrome fetches.
+  ### URLs from a record
 
-  ChromicPDF's own options narrow what Chrome does, but they are not a
-  substitute for escaping:
+  Escaping does not make a URL from a record safe. Chrome fetches whatever
+  a `src`, a `<link>` `href` or a CSS `url()` names, escaped or not. That
+  includes loopback, private addresses and `file://`.
+
+    * Never put a URL from a record into one of them.
+    * To show an image a record points at, read its bytes on the server
+      (from `AshQuick.Storage`, for example) and inline them as a `data:`
+      URI.
+    * If a URL from a record must go in, accept it only when it starts
+      with `data:image/`, and only as a quoted `<img>` `src` attribute
+      (`src="..."`), where escaping works.
+    * Keep it out of CSS. HTML escaping does not protect a CSS `url()`: a
+      quote or a parenthesis in the value closes the URL and starts
+      another.
+    * Do not use it as an `<iframe>` or `<object>` source. There,
+      `data:image/svg+xml` loads as a document, and Chrome fetches what
+      that document refers to.
+
+  ### ChromicPDF options
+
+  ChromicPDF's own options limit what Chrome does. They do not replace
+  escaping:
 
       children = [
         {ChromicPDF, offline: true, disable_scripts: true}
       ]
 
-  `disable_scripts: true` stops scripts in the page, for templates that use
-  none. `offline: true` blocks frame navigations over http, such as an
-  `<iframe>` to an internal address; images, stylesheets and `file://` still
-  load. Inline images and fonts as `data:` URIs either way. To keep Chrome
-  from reaching anything at all, run it where the network and disk hold
-  nothing it should read, as ChromicPDF's "Security considerations" suggest.
+  `disable_scripts: true` stops scripts in the page. Use it when no
+  template needs scripts. `offline: true` blocks frame navigations over
+  http, such as an `<iframe>` to an internal address. Images, stylesheets
+  and `file://` still load. So inline images and fonts as `data:` URIs in
+  both cases. To keep Chrome from reaching anything at all, run it where
+  the network and the disk hold nothing it should read, as ChromicPDF's
+  "Security considerations" suggest.
 
-  An action prints through it with `AshQuick.Print`, and its button is the
-  action's own. A print that only reads writes nothing, and `accept []` keeps
-  its form from offering the fields the action never writes:
+  ## Printing from an action
+
+  An action prints through a template with `AshQuick.Print`. The action's
+  own button starts it. A print that only reads writes nothing, and
+  `accept []` keeps its form from showing fields the action never writes:
 
       update :print_pickup_list do
         accept []
@@ -138,30 +154,33 @@ defmodule AshQuick.PrintTemplate do
   """
 
   @doc """
-  A human-readable label for this template (e.g. "Pickup List"), used in the
-  file name.
+  The label of this template, such as "Pickup List". It is used in the file
+  name.
   """
   @callback label() :: String.t()
 
   @doc """
-  The load options needed to render this template.
-  These are passed to `Ash.Query.load/2` when fetching records.
+  What the template needs loaded. It is passed to `Ash.Query.load/2` when
+  the records are read.
   """
   @callback load_opts() :: keyword()
 
   @doc """
-  Renders a PDF for the records an action wrote, loaded with `load_opts/0`, in
-  the order they were selected.
+  Renders the records an action wrote. They are loaded with `load_opts/0`,
+  and come in the order they were selected.
 
-  Must return one of:
-    - An HTML string — rendered directly by ChromicPDF with `preferCSSPageSize: true`.
-      Use `@page` CSS for page size and `break-after: page` for multi-page documents.
-      This is the simplest and recommended approach.
-    - A `%{source: source, opts: opts}` map — passed to `ChromicPDF.print_to_pdf/2`.
-      Use when you need Chrome-level headers/footers or other print options.
-    - A list of `%{source: source, opts: opts}` maps — each is rendered individually
-      by ChromicPDF (preserving native headers/footers/page numbers), then merged
-      using MergePdf which does page-level concatenation without re-processing fonts.
+  It must return one of:
+
+    * An HTML string. ChromicPDF renders it with `preferCSSPageSize: true`.
+      Use `@page` CSS for the page size, and `break-after: page` for
+      several pages. This is the simplest way, and the recommended one.
+    * A `%{source: source, opts: opts}` map. It is passed to
+      `ChromicPDF.print_to_pdf/2`. Use it when you need Chrome's own
+      headers and footers, or other print options.
+    * A list of `%{source: source, opts: opts}` maps. ChromicPDF renders
+      each one by itself, which keeps its headers, footers and page
+      numbers. MergePdf then joins the pages, without processing the fonts
+      again.
   """
   @callback render(records :: [Ash.Resource.record()]) ::
               String.t()

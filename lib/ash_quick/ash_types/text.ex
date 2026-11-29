@@ -1,16 +1,14 @@
 defmodule AshQuick.AshTypes.Text do
   @moduledoc """
-  An Ash type for long-form text content.
+  An Ash type for long text.
 
-  A subtype of `:string` with no additional constraints. The type distinction
-  is used by AshQuick views to render appropriate UI:
+  It is a `:string` with no extra constraints. AshQuick's pages use the type
+  to draw it differently:
 
-  ## Behavior in AshQuick views
-
-    * **Forms:** Renders a `<textarea>` spanning the full form width,
-      instead of a single-line text input.
-    * **List/Details views:** Renders with `text-wrap` and `overflow-x-auto`
-      styles for readable display of long content.
+    * **Forms** draw a `<textarea>` as wide as the form, not a one-line
+      text input.
+    * **List and details pages** draw it with `text-wrap` and
+      `overflow-x-auto`, so long text is readable.
 
   ## Usage
 

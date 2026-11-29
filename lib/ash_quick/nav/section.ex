@@ -1,11 +1,11 @@
 defmodule AshQuick.Nav.Section do
   @moduledoc """
-  A group and the entries under it that the viewer can reach, as the sidebar
-  and the grid consume it.
+  A group, and the entries under it that the viewer may open. The sidebar
+  and the grid draw sections.
 
-  `:group` is `nil` for the one section holding entries that belong to no
-  group — the sidebar renders it without a heading, and the grid skips it,
-  since a tile is a group.
+  `:group` is `nil` for the one section that holds the entries in no group.
+  The sidebar draws it without a heading. The grid skips it, because a tile
+  is a group.
   """
 
   defstruct [:group, :entries]

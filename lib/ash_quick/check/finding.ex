@@ -1,23 +1,24 @@
 defmodule AshQuick.Check.Finding do
   @moduledoc """
-  One divergence `mix ash_quick.check` found.
+  One problem that `mix ash_quick.check` found.
 
-  `check` names which check found it and `subject` what it is about — a
-  resource module, or the path that breaks. Those two are the finding's
-  identity: `subject` is what a host exempts a known and accepted divergence by,
-  under `check`.
+  `check` names the check that found it. `subject` is what it is about: a
+  resource module, or the path that is broken. Together they identify the
+  finding. A host exempts a known and accepted finding by its `subject`,
+  under its `check`.
 
-  `message` is the whole of what a reader gets, so it says what will fail and
-  how to fix it rather than restating the check's name.
+  `message` is all a reader gets. So it says what will fail and how to fix
+  it, and does not repeat the check's name.
 
-  `severity` is what `--strict` acts on:
+  `severity` is what `--strict` looks at:
 
-    * `:defect` — something is broken. A control leads to a route that is not
-      there, a page raises on the first link it builds, a resource's updates
-      arrive on another one's topic. This fails the build.
-    * `:advisory` — nothing is broken; the application has not finished adopting
-      something. Reported every run and never counted, because a number you
-      watch go down must not be a number that blocks a deploy.
+    * `:defect` — something is broken. For example, a control leads to a
+      route that does not exist, a page raises on the first link it builds,
+      or a resource's updates arrive on another resource's topic. This
+      fails the build.
+    * `:advisory` — nothing is broken, but the app has not finished
+      adopting something. It is reported on every run and never fails the
+      build.
   """
 
   @type severity :: :defect | :advisory

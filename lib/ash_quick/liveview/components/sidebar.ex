@@ -1,30 +1,29 @@
 defmodule AshQuick.LiveView.Components.Sidebar do
   @moduledoc """
-  The nav registry rendered as a sidebar: one heading per group the viewer
-  can reach, the entries under it, and the page they are on marked.
+  The nav drawn as a sidebar: a heading for each group the viewer may open,
+  the entries under it, and a mark on the entry of the current page.
 
-  It knows nothing about resources or domains — a path is a path, so a scan
-  page and a dashboard sit beside a QuickView, and a group spans as many
-  domains as it likes. `AshQuick.LiveView.Components.NavGrid` renders the
-  same sections as tiles.
+  It knows nothing about resources or domains. An entry is a path, so a
+  scan page and a dashboard sit beside a QuickView, and a group can span
+  several domains. `AshQuick.LiveView.Components.NavGrid` draws the same
+  sections as tiles.
 
-  A group of one path is a tile in the grid and nothing in a sidebar: the
-  heading says what its single link already says. It is dropped on what the
-  group *declares*, never on what survives filtering — a role who can reach
-  one page of Settings still needs to be told it is Settings, and a sidebar
-  whose shape moves with the viewer is harder to learn, not easier.
+  A group that declares one path gets a tile in the grid but no heading in
+  the sidebar, because the heading would repeat its only link. This depends
+  on what the group declares, not on what is left after filtering. A viewer
+  who may open one page of Settings still sees the Settings heading, so the
+  sidebar has the same shape for every viewer.
 
-  It is rendered by the host's layout, not by a view, because every page a
-  user can reach needs the same nav — a scan screen is not less navigable
-  than a list. It therefore asks only for the path being served, and marks
-  the entry that path falls under by the prefix rule the whole registry
-  matches on, so `/products/123` marks Products without knowing what a
-  QuickView is.
+  The host's layout draws it, not a view, because every page needs the same
+  nav. So it needs only the current path. It marks the entry that path is
+  under, by the same prefix rule the nav uses everywhere: `/products/123`
+  marks Products.
 
-  The layout `mix igniter.install ash_quick` generates draws it beside every
-  page but one that sets `sidebar: false`, and offsets the page by its width
-  from the `lg` breakpoint up, where it stays open; below that a toggle opens
-  it as a drawer. It sits below a fixed top bar as tall as that layout's.
+  The layout that `mix igniter.install ash_quick` generates draws it beside
+  every page, except a page that sets `sidebar: false`. From the `lg`
+  breakpoint up, the sidebar stays open and the page is moved over by its
+  width. Below that, a toggle opens it as a drawer. It sits below a fixed
+  top bar of the height that layout uses.
 
       <.sidebar scope={@scope} current_path={@current_path} params={assigns[:params]} />
       <div class="h-full lg:ms-64">{@inner_content}</div>

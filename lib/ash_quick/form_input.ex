@@ -1,12 +1,12 @@
 defmodule AshQuick.FormInput do
   @moduledoc """
-  An input a form draws for every field of one Ash type, named in
-  `config :ash_quick, form_inputs:`.
+  The behaviour of an input that forms draw for every field of one Ash
+  type. The inputs are named in `config :ash_quick, form_inputs:`.
 
-  A QuickView's `form: [widgets: ...]` names an input per field, on one page.
-  This names one per type, for every form AshQuick draws: the create, update
-  and bulk forms, and the sub-forms of embedded and related records, which a
-  page's widgets never reach.
+  A QuickView's `form: [widgets: ...]` sets the input of one field on one
+  page. This sets the input of a type on every form AshQuick draws: the
+  create, update and bulk forms, and the sub-forms of embedded and related
+  records, which a page's widgets do not reach.
 
       config :ash_quick,
         form_inputs: %{
@@ -14,55 +14,70 @@ defmodule AshQuick.FormInput do
           AshMoney.Types.Money => false
         }
 
-  A key is an Ash type: a module, or a short name such as `:money` that Ash
-  resolves to one. A field matches it when its type is that type, or an
-  `Ash.Type.NewType` of it, however many deep: the field's own type is tried
-  first, then each type under it, and the first one the map names wins. So a
-  `MyApp.Types.Price` built on `AshMoney.Types.Money` gets the money input
-  unless the map names `MyApp.Types.Price` itself. A list matches only a key
-  that is a list, `{:array, MyApp.Types.Phone}`. A key naming no Ash type is
-  refused with an `ArgumentError`, as a QuickView compiles or a form draws.
+  A key is an Ash type: a module, or a short name such as `:money` that
+  Ash resolves to a module. A field matches a key when its type is that
+  type, or an `Ash.Type.NewType` built on it, at any depth. The field's own
+  type is tried first, then each type under it, and the first one in the
+  map wins. So a `MyApp.Types.Price` built on `AshMoney.Types.Money` gets
+  the money input, unless the map names `MyApp.Types.Price` itself.
 
-  A value is a module implementing this behaviour, or `false`, which turns off
-  AshQuick's own input for the type so the field gets the plain text input.
-  AshQuick's own, which the map replaces or turns off type by type:
+  A list matches only a key that is a list, such as
+  `{:array, MyApp.Types.Phone}`. A key that names no Ash type raises an
+  `ArgumentError`, when a QuickView compiles or when a form is drawn.
+
+  A value is a module that implements this behaviour, or `false`. `false`
+  turns off AshQuick's own input for the type, so the field gets the plain
+  text input. AshQuick has one input of its own, which the map can replace
+  or turn off:
 
     * `AshMoney.Types.Money` — `AshQuick.FormInput.Money`, an amount box and
       a currency select.
 
   ## Which input a field gets
 
-  A page's `form: [widgets: ...]` entry for the field, then a `sensitive?`
-  field's password input, which never shows the stored value, then this map,
-  then AshQuick's other inputs (a record picker, a select over a fixed set of
-  values, an upload, a date picker, the plain text input).
+  The first of these that applies:
+
+    1. the page's `form: [widgets: ...]` entry for the field
+    2. the password input of a `sensitive?` field, which never shows the
+       stored value
+    3. this map
+    4. AshQuick's other inputs (a record picker, a select over a fixed set
+       of values, an upload, a date picker, the plain text input)
 
   ## The component
 
-  `c:render/1` is a function component. It receives what AshQuick's own inputs
-  do: `@field` (the Ash attribute or argument), `@phx_field` (the
-  `Phoenix.HTML.FormField`), `@form` (the `AshPhoenix.Form`), `@resource`,
-  `@scope`, `@uploads`, `@label` and `@help` (the field's label and help
-  text, as the form's `AshQuick.FormState` holds them), `@required` (whether
-  the field is marked required) and `@attrs` (extra HTML attributes for its
-  input, from `AshQuick.FormState.put_attrs/3`). It draws the field's label,
-  help and errors itself; `<.input help={@help} />` from
-  `AshQuick.Components` draws all three. The form's grid has four columns;
-  `sm:col-span-2` is half.
-  The callback is `render/1` rather than `input/1` so that the module can
-  import `AshQuick.Components.input/1` to draw with.
+  `c:render/1` is a function component. It gets the same assigns as
+  AshQuick's own inputs:
 
-  It posts what the type casts, and Ash receives it as posted: an input
-  posting a nested map (`form[phone][number]`) posts it to Ash as a map. The
-  one exception is a field holding a `Money`, or any NewType of it: whatever
-  input draws it, a posted `amount` has its digits read as a number's are
-  (Arabic-Indic and Persian digits as 0-9, a decimal comma as a point).
+    * `@field` — the Ash attribute or argument
+    * `@phx_field` — the `Phoenix.HTML.FormField`
+    * `@form` — the `AshPhoenix.Form`
+    * `@resource`, `@scope` and `@uploads`
+    * `@label` and `@help` — the field's label and help text, as the
+      form's `AshQuick.FormState` holds them
+    * `@required` — whether the field is marked required
+    * `@attrs` — extra HTML attributes for its input, from
+      `AshQuick.FormState.put_attrs/3`
 
-  The map is read each time a form draws. A QuickView also reads it when it
-  compiles, to know which lists its forms can save, so set it in
-  `config.exs`. Changing it does not recompile the QuickViews: after adding
-  or removing a list's entry, run `mix compile --force` for the check to see
-  it.
+  The component draws the field's label, help and errors itself.
+  `<.input help={@help} />` from `AshQuick.Components` draws all three. The
+  form's grid has four columns, so `sm:col-span-2` is half.
+
+  The callback is named `render/1`, not `input/1`, so that the module can
+  import `AshQuick.Components.input/1` and draw with it.
+
+  The component posts what the type casts, and Ash gets it as posted. An
+  input that posts a nested map (`form[phone][number]`) posts a map to Ash.
+  There is one exception: a field that holds a `Money`, or any NewType of
+  it. Whatever input draws it, the digits of a posted `amount` are read as
+  for a number: Arabic-Indic and Persian digits as 0-9, and a decimal comma
+  as a point.
+
+  The map is read each time a form is drawn. A QuickView also reads it when
+  it compiles, to know which lists its forms can save. So set it in
+  `config.exs`. A change to it does not recompile the QuickViews. After you
+  add or remove the entry of a list, run `mix compile --force` so the check
+  sees it.
   """
 
   @doc "Draws the field's input, label, help and errors."

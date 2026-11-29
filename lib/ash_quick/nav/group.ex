@@ -1,16 +1,14 @@
 defmodule AshQuick.Nav.Group do
   @moduledoc """
-  A named set of paths, rendered as a sidebar heading and as one grid tile.
+  A named set of paths, drawn as a sidebar heading and as one grid tile.
 
-  A group holds path *references*, not entries: the same path may appear in
-  more than one group, which is how a path that reads two ways (a price is
-  catalog and it is finance) is filed under both without being declared twice.
-  The paths it names need not be declared as entries at all — a path the
-  router serves a QuickView at is an entry whether or not anything says so.
+  A group holds paths, not entries. So the same path can be in more than
+  one group: a price list can be under both Catalog and Finance without
+  being declared twice. A path in a group does not have to be declared as
+  an entry. A path the router serves a QuickView at is already an entry.
 
-  Order is meaningful. The grid links a tile to the first path in the list
-  that the viewer can actually reach, so the most representative path of a
-  group belongs first.
+  The order matters. The grid links a tile to the first path in the list
+  that the viewer may open, so put the main path of a group first.
   """
 
   defstruct [:label, :paths, :icon, __spark_metadata__: nil]

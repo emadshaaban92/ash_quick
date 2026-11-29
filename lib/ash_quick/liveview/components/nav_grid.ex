@@ -1,15 +1,16 @@
 defmodule AshQuick.LiveView.Components.NavGrid do
   @moduledoc """
-  The nav registry rendered as a grid of tiles: one per group the viewer can
-  reach, linking to the first path in it they are allowed to navigate to.
+  The nav drawn as a grid of tiles: one tile for each group the viewer may
+  open. A tile links to the first path in its group that the viewer may
+  open.
 
-  A group with nothing reachable in it has no tile at all, so the grid is a
-  picture of what this user can do rather than of what the application has.
+  A group in which the viewer may open nothing has no tile. So the grid
+  shows what this user can do, not everything the app has.
 
-  Placed by the host, wherever its apps menu or home page is: the layout
-  `mix igniter.install ash_quick` generates puts it in a dropdown of the top
-  bar. It sizes itself off its own box, so it fits a dropdown, a drawer and a
-  full page alike.
+  The host places it where its apps menu or home page is. The layout that
+  `mix igniter.install ash_quick` generates puts it in a dropdown of the
+  top bar. It sizes itself from its own box, so it fits a dropdown, a
+  drawer or a full page.
 
       <.nav_grid scope={@scope} />
   """

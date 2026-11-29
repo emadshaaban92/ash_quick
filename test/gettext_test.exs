@@ -7,6 +7,8 @@ defmodule AshQuick.GettextTest do
   """
   use ExUnit.Case, async: false
 
+  doctest AshQuick.Locale
+
   @host AshQuick.Test.Gettext
 
   setup do

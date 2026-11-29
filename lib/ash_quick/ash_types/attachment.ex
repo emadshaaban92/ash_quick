@@ -1,29 +1,28 @@
 defmodule AshQuick.AshTypes.Attachment do
   @moduledoc """
-  An Ash type for uploaded files (images, videos and documents), stored as an
-  object-storage `key` plus media-class metadata.
+  An Ash type for an uploaded file (an image, a video or a document). It is
+  stored as a storage `key` with its media class and other metadata.
 
-  Per-field policy is expressed as Ash type constraints and read by the
-  AshQuick upload pipeline:
+  The rules for a field are Ash type constraints, which AshQuick's upload
+  code reads:
 
-    * `:visibility` (`:public` | `:private`, required) — selects the key
-      prefix (`public/...` or `private/...`) which the bucket policy uses
-      to grant or deny anonymous access. See `AshQuick.Storage` for the
-      bucket policy contract the host application is expected to
-      provide.
-    * `:accepts` (list of `:image`, `:video` and/or `:document`, required) —
-      allowed media classes for this field. `:document` is PDF.
-    * `:max_size_mb` (positive integer, default 50) — hard per-file size
-      cap.
+    * `:visibility` (`:public` or `:private`, required) — sets the key
+      prefix (`public/...` or `private/...`). The bucket policy uses the
+      prefix to allow or deny anonymous access. See `AshQuick.Storage` for
+      the bucket policy the host app must provide.
+    * `:accepts` (a list of `:image`, `:video` and `:document`, required) —
+      the media classes this field allows. `:document` is PDF.
+    * `:max_size_mb` (a positive integer, default 50) — the size limit of
+      one file.
 
-  The runtime value is `AshQuick.AshTypes.Attachment.Value`. Fields can
-  hold a single attachment or `{:array, :attachment}` for multiple.
+  The value at runtime is an `AshQuick.AshTypes.Attachment.Value`. A field
+  holds one attachment, or several with `{:array, :attachment}`.
 
-  ## Wrapping in an embed for per-record metadata
+  ## Wrapping it in an embed for more data
 
-  The value struct carries only storage-relevant fields. For per-record
-  display metadata (alt text, featured flag, captions, ...), wrap this
-  type in an embedded resource and put the metadata there:
+  The value struct holds only what storage needs. To keep more for each
+  attachment (alt text, a featured flag, a caption), wrap this type in an
+  embedded resource and put the extra attributes there:
 
       defmodule MyApp.ProductImage do
         use Ash.Resource, data_layer: :embedded
@@ -39,33 +38,31 @@ defmodule AshQuick.AshTypes.Attachment do
         end
       end
 
-  `AshQuick.LiveView.FormUploads` handles two wiring shapes:
+  A form handles both shapes:
 
-    1. A field typed `:attachment` directly (or `{:array, :attachment}`)
-       — constraints are read from the field itself
-       (e.g. `ReturnRequest.attachments`).
-    2. A field typed as an embedded resource (or array of embeds) that
-       has an `:attachment` attribute — the upload is wired through the
-       embed's nested form, reading constraints from the wrapped
-       attribute (e.g. `Product.images`, `Category.image`).
+    1. A field whose type is `:attachment` (or `{:array, :attachment}`).
+       The constraints are read from the field itself.
+    2. A field whose type is an embedded resource (or a list of them) that
+       has an `:attachment` attribute. The upload goes through the embed's
+       sub-form, and the constraints are read from the wrapped attribute.
 
-  The convention: when a resource has nothing per-attachment beyond
-  storage, use `:attachment` directly; when it needs richer metadata,
-  wrap it in an embed.
+  Use `:attachment` directly when the resource keeps nothing more for each
+  attachment. Wrap it in an embed when it does.
 
   ## Notes
 
-    * `:accepts` is a media class, not a format. The extensions a class
-      offers are listed in `AshQuick.LiveView.AttachmentUpload`, and `:image`
-      deliberately excludes HEIC: browsers don't render it uniformly
-      and AshQuick does not transcode.
-    * Gating here is extension-based: a picked file's name must end in one
-      of the field's extensions, checked on the server before the upload is
-      signed or stored, and the object is stored as the type that extension
-      stands for, whatever type the browser declared. A rename defeats it.
-      Content validation belongs to the host, behind `AshQuick.Storage`'s
-      lifecycle callbacks — AshQuick hands it the bytes' destined key and
-      serves only what it calls `:ready`.
+    * `:accepts` is a media class, not a format.
+      `AshQuick.LiveView.AttachmentUpload` lists the extensions of each
+      class. `:image` leaves out HEIC on purpose: not every browser shows
+      it, and AshQuick does not convert files.
+    * The check is by extension. The name of a picked file must end in one
+      of the field's extensions. The server checks this before the upload
+      is signed or stored. The object is stored with the type the
+      extension stands for, whatever type the browser declared. Renaming a
+      file gets past this check. Checking the content is the host's job,
+      in the lifecycle callbacks of `AshQuick.Storage`: AshQuick gives the
+      host the key the bytes will be stored at, and serves only what the
+      host calls `:ready`.
   """
 
   use Ash.Type

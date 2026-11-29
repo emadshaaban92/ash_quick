@@ -1,8 +1,8 @@
 defmodule AshQuick.LiveView.DownloadUtils do
   @moduledoc """
-  Delivers a file an action produced itself, the way a print delivers its PDF:
-  pushed over the LiveView socket to the tab that ran the action, which saves
-  it. Nothing is stored and no link is handed out.
+  Delivers a file that an action made, as a print delivers its PDF. The
+  file is pushed over the LiveView socket to the tab that ran the action,
+  and the tab saves it. Nothing is stored, and no link is created.
 
   The action marks the record it returns with `:ash_quick_download` in its
   metadata, from a change or the action's own code:
@@ -20,27 +20,29 @@ defmodule AshQuick.LiveView.DownloadUtils do
     * `:content_type` — the file's media type, a non-empty string.
 
   An action that makes the file in one hook and marks the record in another
-  can carry it between them through the changeset context
-  (`Ash.Changeset.set_context(changeset, %{copy: bytes})`): the audit row keeps
-  only the context keys the resource lists in `record_context`, so the file
-  never reaches the log.
+  can pass the file between them in the changeset context
+  (`Ash.Changeset.set_context(changeset, %{copy: bytes})`). The audit row
+  keeps only the context keys the resource lists in `record_context`, so
+  the file never reaches the log.
 
-  AshQuick never sets the mark. Only a QuickView reads it: run from a row or
-  bulk action, the details page or an action form, a marked record's file is
-  pushed after the action has committed. An action called from anywhere else
-  (a seed, another action, a controller) just returns the record.
+  AshQuick never sets the mark. Only a QuickView reads it. When the action
+  runs from a row action, a bulk action, the details page or an action
+  form, the file of a marked record is pushed after the action has
+  committed. An action called from anywhere else (a seed, another action, a
+  controller) just returns the record.
 
-  A bulk run delivers one file per marked record, in the order the records
-  came back. A mark that is not a map holding all three keys, a binary
-  `:data` and non-empty string `:filename` and `:content_type`, is logged and
-  flashed as recorded but not delivered; the other records' files still go.
+  A bulk run delivers one file for each marked record, in the order the
+  records came back. A mark must be a map with all three keys: a binary
+  `:data`, and non-empty strings for `:filename` and `:content_type`. For
+  any other mark, an error is logged, and a flash says the record was
+  saved but its file was not delivered. The files of the other records are
+  still sent.
 
-  The file travels base64-encoded in one `"ash_quick:download"` event, so the
-  whole of it is held in the LiveView process and crosses the socket at once.
-  Keep such files to a size that is sensible to send that way. The event
-  carries `data` (base64), `filename` and `content_type`, and
-  `attachAshQuick`'s listener (`assets/js/download.js`) saves it as a blob of
-  that type.
+  The file is sent base64-encoded in one `"ash_quick:download"` event. So
+  the whole file is held in the LiveView process and crosses the socket in
+  one piece. Keep such files small enough for that. The event has `data`
+  (base64), `filename` and `content_type`. The listener of `attachAshQuick`
+  (`assets/js/download.js`) saves it as a blob of that type.
   """
 
   require Logger
@@ -48,10 +50,10 @@ defmodule AshQuick.LiveView.DownloadUtils do
   use Gettext, backend: AshQuick.Gettext
 
   @doc """
-  Pushes the file each record of `result` carries — what an action returned:
-  `{:ok, record}`, an `Ash.BulkResult` or what `AshPhoenix.Form.submit/2`
-  returns. Anything else, and records with no mark, leave the socket as it
-  was.
+  Pushes the file of each marked record in `result`. `result` is what an
+  action returned: `{:ok, record}`, an `Ash.BulkResult`, or the result of
+  `AshPhoenix.Form.submit/2`. For anything else, and for records with no
+  mark, the socket is returned unchanged.
   """
   def deliver(socket, result) do
     {delivered, malformed} =

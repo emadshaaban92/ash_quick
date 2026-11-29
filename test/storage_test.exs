@@ -6,6 +6,7 @@ defmodule AshQuick.StorageTest do
   alias AshQuick.Test.Uploads.ObjectStore
 
   doctest AshQuick.Storage
+  doctest AshQuick.LiveView.AttachmentUpload
 
   describe "the storage seam" do
     # `:storage` is `AshQuick.Test.Uploads.ObjectStore`, which names its own

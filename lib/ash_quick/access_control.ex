@@ -1,10 +1,9 @@
 defmodule AshQuick.AccessControl do
   @moduledoc """
-  Behaviour for deciding which routes a given scope can navigate to.
+  The behaviour that says which routes a scope may open.
 
-  AshQuick itself has no concept of an application's roles or routing
-  rules. Host applications implement this behaviour and name the module on
-  their nav, which is what it filters:
+  AshQuick knows nothing about an app's roles or routing rules. The host
+  implements this behaviour and names the module on its nav:
 
       defmodule MyAppWeb.Nav do
         use AshQuick.Nav,
@@ -12,48 +11,51 @@ defmodule AshQuick.AccessControl do
           access_control: MyAppWeb.AccessControl
       end
 
-  AshQuick asks it in two places. The sidebar and the apps grid list only the
-  paths the scope may navigate to, and `AshQuick.LiveView.RouteGate`, in the
-  live session's `on_mount`, refuses a navigation to any other. Without the
-  gate the list hides links and refuses nothing. A nav that names no access
-  control lists every entry, and the gate refuses to mount without one.
+  AshQuick asks it in two places:
+
+    * The sidebar and the apps grid list only the paths the scope may
+      open.
+    * `AshQuick.LiveView.RouteGate`, in the live session's `on_mount`,
+      refuses a navigation to any other path.
+
+  Without the gate, the list hides links and refuses nothing. A nav that
+  names no access control lists every entry, and the gate refuses to mount
+  without one.
 
   ## Why a behaviour and not `Ash.can?`
 
-  The sidebar previously called `Ash.can?({resource, :read}, scope)` to
-  decide visibility. Filter policies don't reject an action — they
-  attach a filter to the query and let it run, so `Ash.can?` answers
-  `true` (the action is allowed; whether any rows come back is only
-  known after the query executes). The sidebar therefore showed
-  resources the user effectively had no access to. Routing-level
-  visibility is a separate concern from row-level filtering and
-  belongs in the host app.
+  `Ash.can?({resource, :read}, scope)` cannot decide what the sidebar
+  shows. A filter policy does not refuse an action. It adds a filter to the
+  query and lets it run, so `Ash.can?` returns `true`, and only the query
+  shows whether any rows come back. A sidebar built on it would show
+  resources the user has no access to. Which pages a user may open is a
+  separate question from which rows they may read, and the host app
+  answers it.
   """
 
   @doc """
-  Returns the list of route paths the given scope is allowed to navigate
-  to, each a leading-slash string such as `"/products"`.
+  Returns the route paths the scope may open. Each is a string that starts
+  with a slash, such as `"/products"`.
 
   A route covers itself and every path under it: `"/products"` covers
   `"/products"` and `"/products/123"`, but not `"/products_archive"`
-  (`AshQuick.Nav.Info.allowed?/2`). The scope is `nil` for a visitor nobody
-  signed in as, and should get no route.
+  (`AshQuick.Nav.Info.allowed?/2`). The scope is `nil` for a visitor who is
+  not signed in, and should get no routes.
   """
   @callback routes_for(scope :: any()) :: [String.t()]
 
   @doc """
-  Every path any scope at all could be granted — the union of every list
-  `routes_for/1` can return.
+  Every path that any scope could be granted: all the paths `routes_for/1`
+  can return, for every scope.
 
-  Optional, and read by nothing at request time. `mix ash_quick.check` is its
-  only caller: the four reconciliations it runs between the router, the nav and
-  this module are all statements about *some role*, and there is no way to
-  enumerate roles from here. A module that does not export it simply has those
-  checks reported as not run, rather than passing for want of anything to
-  compare against.
+  It is optional, and nothing reads it during a request. Only
+  `mix ash_quick.check` calls it. Its checks between the router, the nav
+  and this module ask about every role, and AshQuick has no other way to
+  list the roles. For a module without this function, those checks are
+  reported as not run. They do not pass.
 
-  Derive it from wherever the roles are declared rather than restating the
-  paths, or the list goes stale exactly when a role is added:
+  Build the list from the place the roles are declared. A list of paths
+  written by hand goes out of date when a role is added:
 
       def all_routes do
         MyApp.Accounts.User

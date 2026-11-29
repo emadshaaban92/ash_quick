@@ -2,11 +2,11 @@ defmodule AshQuick.Storage.Local do
   @moduledoc """
   An `AshQuick.Storage` that keeps objects on the server's own disk.
 
-  It suits an application that runs on one node, or on several that share a
-  volume, and that backs that directory up itself. Nothing leaves the
-  application's origin: browser uploads come over the LiveView socket, and
-  objects are read back through `AshQuick.Storage.Local.Plug`, so there is no
-  bucket policy, no CORS and nothing to add to a Content Security Policy.
+  Use it for an app that runs on one node, or on several nodes that share a
+  volume, and that backs the directory up itself. Everything stays on the
+  app's origin: browser uploads come over the LiveView socket, and objects
+  are served by `AshQuick.Storage.Local.Plug`. So there is no bucket
+  policy, no CORS, and nothing to add to a Content Security Policy.
 
   ## Setting it up
 
@@ -16,34 +16,36 @@ defmodule AshQuick.Storage.Local do
         root: "/var/lib/my_app/uploads",
         endpoint: MyAppWeb.Endpoint
 
-  and, in the router, outside any pipeline:
+  In the router, outside any pipeline:
 
       forward "/ash_quick/files", AshQuick.Storage.Local.Plug
 
-  Options, read when they are used, so `config/runtime.exs` can set them:
+  The options are read when they are used, so `config/runtime.exs` can set
+  them:
 
-    * `:root` — the directory objects are written under. Required. A key's
-      `/`-separated segments become directories below it.
+    * `:root` — the directory objects are written under. Required. The
+      segments of a key, split at `/`, become directories below it.
     * `:endpoint` — the Phoenix endpoint whose `secret_key_base` signs the
-      links handed out for private objects. Required unless
-      `:secret_key_base` is given.
-    * `:secret_key_base` — the key to sign with instead of an endpoint's.
-    * `:at` — the path the plug is forwarded at, which every URL is built
-      from. Defaults to `"/ash_quick/files"`. Inside a router `scope`, it is
-      the full path the scope puts the forward at. `mix ash_quick.check`
-      reports a router that does not forward it.
+      links to private objects. Required unless `:secret_key_base` is
+      given.
+    * `:secret_key_base` — the key to sign with, in place of an endpoint's.
+    * `:at` — the path the plug is forwarded at. Every URL is built from
+      it. Defaults to `"/ash_quick/files"`. Inside a router `scope`, give
+      the full path, with the scope's prefix. `mix ash_quick.check` reports
+      a router that does not forward it.
 
-  Set them in configuration: links are built from it, and the plug and
-  `mix ash_quick.check` read it too, so a `:root` or a secret given only on
-  the router's forward leaves every link pointing at a file the plug cannot
-  find or a token it cannot verify. Each callback and the plug do take them in
-  their opts as well, over the configured ones.
+  Set them in configuration. Links are built from the configuration, and
+  the plug and `mix ash_quick.check` read it too. A `:root` or a secret
+  given only on the router's forward would give links to a file the plug
+  cannot find, or with a token it cannot verify. Each callback and the plug
+  also take the options in their opts, and those win over the configured
+  ones.
 
   ## Adding to it
 
-  A host that wants the lifecycle callbacks (`c:AshQuick.Storage.object_arriving/2`
-  and the rest) on disk storage writes a module of its own and points
-  `:storage` at that:
+  A host that wants the lifecycle callbacks
+  (`c:AshQuick.Storage.object_arriving/2` and the rest) on disk storage
+  writes its own module, and sets `:storage` to it:
 
       defmodule MyApp.Uploads.Store do
         use AshQuick.Storage.Local
@@ -52,47 +54,53 @@ defmodule AshQuick.Storage.Local do
         def object_arriving(serving_key, opts), do: ...
       end
 
-  `use` delegates `url/2`, `download_url/2` and `put_file/3` here, each of
-  them overridable, and marks the module as backed by this one, so
-  `mix ash_quick.check` still holds the router to the forward.
+  `use` delegates `url/2`, `download_url/2`, `put_file/3` and
+  `delete_expired/3` to this module. Each can be overridden. It also marks
+  the module as built on this one, so `mix ash_quick.check` still checks the
+  router's forward.
 
   ## What a URL grants
 
-  A `public/*` object is served to anyone who asks for its path, as a bucket
-  policy would serve it. Every other object needs the token on its link: a
-  `Phoenix.Token` naming the key, signed with the endpoint's secret and good
-  for `:expires_in` seconds. Like a presigned URL, the link is a bearer
-  capability until it expires, handed out only to a page that was allowed to
-  render the object. A link with no token, a tampered or expired one, or one
-  minted for another key answers `404`.
+  A `public/*` object is served to anyone who asks for its path, as a
+  bucket policy would serve it. Every other object needs the token on its
+  link. The token is a `Phoenix.Token` that names the key. It is signed
+  with the endpoint's secret and valid for `:expires_in` seconds.
 
-  A download link's token also carries the filename, so the browser saves the
-  object under it rather than showing it.
+  Like a presigned URL, the link works for anyone who has it, until it
+  expires. It is given only to a page that was allowed to render the
+  object. A link with no token, with a changed or expired token, or with a
+  token made for another key gets a `404`.
+
+  The token of a download link also holds the filename, so the browser
+  saves the object under that name and does not show it.
 
   ## Serving uploads from the application's origin
 
-  An uploaded file is served from the same origin as the pages, so a file a
-  browser would run (HTML, SVG, XML) must not be shown as one. Every response
-  carries `x-content-type-options: nosniff` and a sandboxing
-  `content-security-policy`, and only images (other than SVG), audio, video,
-  PDFs and plain text are shown inline. Anything else is sent as an
-  attachment. The media type is read off the key's extension.
+  An uploaded file is served from the same origin as the pages. So a file
+  that a browser would run (HTML, SVG, XML) must not be shown as a page.
+  Every response has `x-content-type-options: nosniff` and a
+  `content-security-policy` that sandboxes it. Only images (not SVG),
+  audio, video, PDFs and plain text are shown inline. Everything else is
+  sent as an attachment. The media type comes from the key's extension.
 
   ## Keys
 
-  A key is written below `:root` exactly as it is named. One that could reach
-  outside it is refused, by `put_file/3` and by the plug alike: an absolute
-  key, an empty segment, `.` or `..`, a backslash or a NUL byte. So is a key
-  with a `:`, which `Plug.Static` will not serve; refusing it on write keeps
-  `put_file/3` from storing what could never be read back.
+  A key is written below `:root` exactly as it is. A key that could reach
+  outside `:root` is refused, by `put_file/3` and by the plug: an absolute
+  key, an empty segment, `.` or `..`, a backslash or a NUL byte. A key with
+  a `:` is refused too, because `Plug.Static` does not serve it. Refusing it
+  on write means `put_file/3` never stores a file that could not be read
+  back.
 
   ## What is deleted
 
-  Exports are: `AshQuick.Storage.Sweeper`, which runs under `AshQuick` in the
-  host's supervision tree, removes every file under `exports/` older than
-  `:export_retention` (a day by default) through `delete_expired/3`.
+  Only exports are deleted. `AshQuick.Storage.Sweeper` runs under
+  `AshQuick` in the host's supervision tree. It calls `delete_expired/3` to
+  remove every file under `exports/` that is older than `:export_retention`
+  (a day by default).
 
-  Nothing else is. An attachment a record no longer holds stays at its key.
+  Nothing else is deleted. An attachment that no record holds any more
+  stays at its key.
   """
   @behaviour AshQuick.Storage
 
@@ -124,8 +132,8 @@ defmodule AshQuick.Storage.Local do
   end
 
   @doc """
-  Whether `storage` keeps its objects through this module: it is this module,
-  or it was written with `use AshQuick.Storage.Local`.
+  Whether `storage` stores its objects through this module: it is this
+  module, or it was written with `use AshQuick.Storage.Local`.
   """
   @spec backs?(module()) :: boolean()
   def backs?(__MODULE__), do: true
@@ -144,9 +152,10 @@ defmodule AshQuick.Storage.Local do
   @doc """
   Writes the file at `path` to `key` below `:root`.
 
-  The bytes go to a temporary file beside the destination first and are moved
-  into place, so a reader never sees half an object. The media type is read
-  off the key when the object is served, so `:content_type` is not stored.
+  The bytes are first written to a temporary file beside the destination,
+  and then moved into place. So a reader never sees half an object. The
+  media type comes from the key when the object is served, so
+  `:content_type` is not stored.
   """
   # The destination comes from `file_path/2`, which refuses a key that leaves
   # `:root`. `path` is a file AshQuick itself holds.
@@ -170,11 +179,11 @@ defmodule AshQuick.Storage.Local do
   end
 
   @doc """
-  Deletes every file below `prefix` last written more than `max_age` seconds
-  ago, and answers how many went. Directories are left in place.
+  Deletes every file below `prefix` that was last written more than
+  `max_age` seconds ago, and returns `{:ok, count}` with how many it
+  deleted. Directories are kept.
 
-  A `prefix` nothing was ever written under is not an error: there is nothing
-  to delete.
+  A `prefix` that nothing was ever written under is not an error.
   """
   @impl true
   def delete_expired(prefix, max_age, opts)
@@ -215,8 +224,8 @@ defmodule AshQuick.Storage.Local do
   end
 
   @doc """
-  The file `key` is stored at, or `{:error, :invalid_key}` for a key that could
-  reach outside `:root`. See "Keys" above.
+  The path of the file `key` is stored at, or `{:error, :invalid_key}` for a
+  key that could reach outside `:root`. See "Keys" above.
   """
   @spec file_path(AshQuick.Storage.key(), keyword()) :: {:ok, Path.t()} | {:error, :invalid_key}
   def file_path(key, opts \\ []) do
@@ -258,16 +267,17 @@ defmodule AshQuick.Storage.Local do
     @moduledoc """
     Serves the objects `AshQuick.Storage.Local` stores.
 
-    Forward to it at the storage's `:at` path, outside any pipeline: what
-    opens an object is the link's token, not the session, and a pipeline that
-    checks the `accept` header or a CSRF token gets in an image's way.
+    Forward to it at the storage's `:at` path, outside any pipeline. The
+    link's token opens an object, not the session. A pipeline that checks
+    the `accept` header or a CSRF token would block an image.
 
         forward "/ash_quick/files", AshQuick.Storage.Local.Plug
 
-    Answers `GET` and `HEAD`. Range requests, `etag`s and `304`s come from
-    `Plug.Static`, which sends the file once the link has been checked.
-    Options given to the forward are read over the configured ones, but the
-    links are built from configuration alone, so set `:root` and the signing
+    It answers `GET` and `HEAD`. `Plug.Static` sends the file once the link
+    has been checked, and handles range requests, `etag`s and `304`s.
+
+    Options given to the forward win over the configured ones. But links
+    are built from the configuration only, so set `:root` and the signing
     secret there (see "Setting it up" in `AshQuick.Storage.Local`).
     """
     @behaviour Elixir.Plug

@@ -1,15 +1,17 @@
 defmodule AshQuick.LiveView.PrintUtils do
   @moduledoc """
-  Prints what an action wrote, when the action carries `AshQuick.Print`:
-  renders it with the configured `AshQuick.PdfRenderer` (ChromicPDF unless
-  the host names another) and pushes the PDF to the browser. Runs after the
-  action has committed, so a render that fails leaves the action's writes in
-  place and flashes that the PDF could not be produced.
+  Prints what an action wrote, when the action has the `AshQuick.Print`
+  change. It renders the records with the configured `AshQuick.PdfRenderer`
+  (ChromicPDF, unless the host names another) and pushes the PDF to the
+  browser.
 
-  The PDF travels over the LiveView socket as an `"ash_quick:pdf"` event, which
-  `attachAshQuick`'s listener (`assets/js/print.js`) saves or prints. Nothing
-  is stored and no link is handed out: only the tab that ran the action gets
-  it.
+  It runs after the action has committed. So when the render fails, what
+  the action wrote stays, and a flash says the PDF could not be produced.
+
+  The PDF is sent over the LiveView socket as an `"ash_quick:pdf"` event.
+  The listener of `attachAshQuick` (`assets/js/print.js`) saves or prints
+  it. Nothing is stored and no link is created: only the tab that ran the
+  action gets the PDF.
   """
 
   require Logger
@@ -17,9 +19,10 @@ defmodule AshQuick.LiveView.PrintUtils do
   use Gettext, backend: AshQuick.Gettext
 
   @doc """
-  Prints `result` — what an action returned: `{:ok, record}`, an
-  `Ash.BulkResult` or what `AshPhoenix.Form.submit/2` returns — when its
-  records carry a print. Anything else leaves the socket as it was.
+  Prints `result` when its records are marked for print. `result` is what
+  an action returned: `{:ok, record}`, an `Ash.BulkResult`, or the result
+  of `AshPhoenix.Form.submit/2`. For anything else, the socket is returned
+  unchanged.
   """
   def print(socket, result) do
     case printed(result) do

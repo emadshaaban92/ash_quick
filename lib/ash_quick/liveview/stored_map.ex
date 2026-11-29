@@ -1,31 +1,32 @@
 defmodule AshQuick.LiveView.StoredMap do
   @moduledoc """
-  A field that holds a map whose shape is only known at runtime: an
-  `Ash.Type.Map` (a `:map` attribute, `jsonb` on Postgres), an
-  `Ash.Type.NewType` over one, or a list of either. An audit row's `changes`
-  is one: each row's keys are the attributes its write touched.
+  Helpers to show a field that holds a map whose shape is only known at
+  runtime. Such a field is an `Ash.Type.Map` (a `:map` attribute, `jsonb`
+  on Postgres), an `Ash.Type.NewType` over one, or a list of either. The
+  `changes` of an audit row is an example: the keys of each row are the
+  attributes its write changed.
 
-  The list and details pages and the exports read such a value here, so it
-  reads the same wherever it shows:
+  The list page, the details page and the exports all read such a value
+  here, so it looks the same everywhere:
 
-    * `summary/1` is what a list cell shows: a map's first keys with their
-      values in short form, a list as its count.
-    * `tree/2` is what a details page shows: every key and value, nested
-      maps and lists as branches, cut off after a number of entries so a
-      huge value does not hang the page.
-    * `json/2` is the value as JSON, pretty for a details page's Raw JSON
-      and compact for an export cell. A value nested deeper than the tree
-      draws (`deeper?/2`) shows compact on the details page too: indented
-      JSON repeats its indentation on every line, so its size grows with the
-      square of the depth.
+    * `summary/1` is what a list cell shows: the first keys of a map with
+      their values in short form, or the count of a list.
+    * `tree/2` is what a details page shows: every key and value, with
+      nested maps and lists as branches. It stops after a number of
+      entries, so a huge value does not hang the page.
+    * `json/2` is the value as JSON: indented for the Raw JSON of a details
+      page, and compact for an export cell. A value nested deeper than the
+      tree draws (`deeper?/2`) is compact on the details page too. Indented
+      JSON repeats its indentation on every line, so its size grows with
+      the square of the depth.
 
-  Keys read in sorted order, so a value reads the same however it was
-  stored. Writing such a value is the host's own business: no form is
-  offered for one.
+  Keys are read in sorted order, so a value looks the same however it was
+  stored. AshQuick draws no form for such a value. Writing it is up to the
+  host.
 
-  Kept out of `AshQuick.Components` on purpose: that module is imported whole
-  into every QuickView, where a public function would collide with any host
-  helper of the same name.
+  These functions are not in `AshQuick.Components`, because every QuickView
+  imports that module, and a public function there could clash with a host
+  function of the same name.
   """
 
   alias Ash.Type.NewType
@@ -125,13 +126,16 @@ defmodule AshQuick.LiveView.StoredMap do
   defp size(value), do: {:scalar, cut_value(value)}
 
   @doc """
-  `value`'s entries as `t:tree_node/0`s, and how many top-level entries were
-  left out. Nodes are counted depth first, each key or item one, and none is
-  built past `:limit` (default 500): a branch reached after that holds no
-  children, and says how many it left out. Nor is one built deeper than
-  `:depth` (default #{@tree_depth}) branches: a chain of nested maps would otherwise
-  spend the whole limit on one path, and a page nested that deep is more than
-  a browser will draw.
+  The entries of `value` as `t:tree_node/0`s, and how many top-level
+  entries were left out.
+
+  Nodes are counted depth first, one for each key or item. No node is built
+  after `:limit` (default 500). A branch reached after that has no
+  children, and says how many it left out.
+
+  No node is built deeper than `:depth` branches (default #{@tree_depth}).
+  Without that, a chain of nested maps would use the whole limit on one
+  path, and a browser cannot draw a page nested that deep.
   """
   @spec tree(map | list, keyword) :: {[tree_node], non_neg_integer}
   def tree(value, opts \\ []) do
@@ -173,10 +177,10 @@ defmodule AshQuick.LiveView.StoredMap do
   defp count(value), do: map_size(value)
 
   @doc """
-  Whether `value` nests maps or lists more than `depth` levels deep
-  (default #{@tree_depth}, `tree/2`'s own), the value itself the first: a
-  value `tree/2` would cut short at that depth. Stops at the first branch
-  found past it.
+  Whether `value` nests maps or lists more than `depth` levels deep. The
+  value itself is the first level. The default is #{@tree_depth}, the same
+  as in `tree/2`, so this says whether `tree/2` would cut the value short.
+  It stops at the first branch it finds past that depth.
   """
   @spec deeper?(term, non_neg_integer) :: boolean
   def deeper?(value, depth \\ @tree_depth)
@@ -194,8 +198,8 @@ defmodule AshQuick.LiveView.StoredMap do
 
   @doc """
   `value` as JSON: compact by default, indented with `pretty: true`. A value
-  JSON cannot hold (a tuple, a pid, a key that is no text) reads as Elixir
-  writes it instead.
+  that JSON cannot hold (a tuple, a pid, a key that is not text) is written
+  as Elixir inspects it.
   """
   @spec json(term, keyword) :: String.t()
   def json(value, opts \\ []) do
@@ -218,14 +222,17 @@ defmodule AshQuick.LiveView.StoredMap do
   end
 
   @doc """
-  Whether `value` is the mark Ash stores in place of a value it would not
-  print.
+  Whether `value` is the marker that Ash stores in place of a value it does
+  not print.
   """
   @spec redacted?(term) :: boolean
   def redacted?(value), do: value == @redacted
 
   @doc """
   `text` cut to `length` characters, with an ellipsis when it was longer.
+
+      iex> AshQuick.LiveView.StoredMap.cut("abcdef", 3)
+      "ab…"
   """
   @spec cut(String.t(), pos_integer) :: String.t()
   def cut(text, length) do

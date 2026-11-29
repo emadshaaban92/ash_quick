@@ -1,23 +1,25 @@
 defmodule AshQuick.Storage.Sweeper do
   @moduledoc """
-  Deletes exports nobody can download any more.
+  Deletes old exports that nobody can download any more.
 
-  An export is a whole list written to storage for one download, and its link
-  lasts an hour. Left alone the files stay for ever, each a copy of the data
-  outside the policies that guard the records. So once an hour this asks the
-  configured storage to delete what is under `exports/` and older than
-  `AshQuick.Config.export_retention/0`, a day by default, through
-  `AshQuick.Storage.sweep_exports/1`.
+  An export is a whole list written to storage for one download, and its
+  link lasts an hour. If nothing deleted them, the files would stay for
+  ever. Each is a copy of the data that the records' policies do not
+  protect. So once an hour, this process calls
+  `AshQuick.Storage.sweep_exports/1`, which asks the configured storage to
+  delete the files under `exports/` that are older than
+  `AshQuick.Config.export_retention/0` (a day by default).
 
-  It runs under `AshQuick` in the host's supervision tree, and on every node:
-  deleting a file that is already gone is not an error.
+  It runs under `AshQuick` in the host's supervision tree, on every node.
+  That is safe, because deleting a file that is already gone is not an
+  error.
 
   Only a storage that implements `c:AshQuick.Storage.delete_expired/3` is
-  swept. `AshQuick.Storage.Local` does. A bucket is cleared by a lifecycle
-  rule on its `exports/` prefix instead, which the bucket runs itself.
+  swept. `AshQuick.Storage.Local` implements it. For a bucket, use a
+  lifecycle rule on its `exports/` prefix, which the bucket runs itself.
 
-  A sweep that fails is logged and tried again an hour later; it never takes
-  the process down.
+  A sweep that fails is logged, and tried again an hour later. It never
+  stops the process.
   """
 
   use GenServer
