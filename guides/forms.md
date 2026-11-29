@@ -1,49 +1,54 @@
 # Forms
 
-A create, an update or a destroy opens in a modal over the page it was opened
-from, with a form AshQuick draws from the action: an input for each field it
-accepts and each argument it takes. A QuickView's `form:` options pick the
-fields and name widgets of the page's own (see
-`AshQuick.LiveView.QuickView`), and a custom `action_<name>.html.heex`
-template replaces the form for one action.
+A create, an update or a destroy opens in a modal over the page you started
+it from. AshQuick builds the form from the action: one input for each
+attribute it accepts and each argument it takes.
+
+You can change the form in two ways:
+
+- A QuickView's `form:` options choose the fields and set custom widgets
+  (see `AshQuick.LiveView.QuickView`).
+- An `action_<name>.html.heex` template replaces the whole form for one
+  action.
 
 ## Inputs
 
-A field with a fixed set of values, an `Ash.Type.Enum` or an atom with
-`one_of`, is picked from a select. A relationship is picked from its records,
-searched through the destination's lookup action. Anything else gets an input
-that follows its Ash type, through a NewType too:
+The input depends on the field:
 
-- A date gets the browser's date picker, a time held to the second a time
-  picker, and a naive datetime a `datetime-local` one. A time held to the
-  microsecond stays text, since a time input carries milliseconds at most.
-- A zoned timestamp gets its own input with a zone beside it (see the
-  [Localization guide](localization.md)).
-- An integer, float or decimal stays a text input, not `type="number"`, reads
-  left to right in a right-to-left page, and brings up a phone's number pad
-  (`inputmode`) when its `min` or `greater_than` rules out a negative value; a
-  pad may have no minus key, so a field that allows one keeps the full
-  keyboard. Arabic-Indic and Persian digits typed into it, with the Arabic
-  decimal and thousands separators, are saved as the number they mean. A
-  float or decimal also reads a decimal comma as a point: `12,5` is 12.5,
-  while `1,000`, which could be a thousand, is left for Ash to refuse.
-- A string gets `minlength` from `min_length` when Ash counts graphemes or
-  code points, and no `maxlength`: a browser would cut a pasted value short
-  without a word, and Ash's error under the input says when a value is too
-  long.
-- A `sensitive?` field gets a password input that never shows the stored
-  value.
+- **A fixed set of values** (an `Ash.Type.Enum`, or an atom with `one_of`)
+  gets a select.
+- **A relationship** gets a picker that searches the related resource's
+  lookup action.
+- **A date or time** gets the browser's picker: a date picker, a time
+  picker, or a `datetime-local` input for a naive datetime. A time with
+  microsecond precision stays a text input.
+- **A timestamp with a zone** gets its own input, with a timezone next to
+  it (see the [Localization guide](localization.md)).
+- **A number** gets a text input, not `type="number"`. On a phone it opens
+  the number pad when `min` or `greater_than` rules out negative values.
+  Arabic-Indic and Persian digits are saved as the number they mean. A
+  float or decimal also reads a decimal comma: `12,5` is 12.5.
+- **A string** gets `minlength` from `min_length`, when Ash counts graphemes
+  or code points. It gets no `maxlength`: Ash's error under the input says
+  when a value is too long.
+- **A `sensitive?` field** gets a password input, which never shows the
+  stored value.
 
-Each is a hint for the browser; Ash still casts and validates what is posted.
+Inputs follow the Ash type through a NewType too. They are only hints for
+the browser: Ash still casts and validates what the form sends.
 
-An AshMoney `Money` gets an amount box beside a currency select, which offers
-the currencies `ex_money_opts: [only: ..., except: ...]` allows, and always
-the one the field holds. With no `only` it offers every current currency but
-the metals and units (some 165), so name the ones the field takes. See
+### Money
+
+An AshMoney `Money` gets an amount box next to a currency select. The
+select offers the currencies that
+`ex_money_opts: [only: ..., except: ...]` allows. With no `only`, that is
+about 165 currencies, so name the ones your field takes. See
 `AshQuick.FormInput.Money`.
 
-A type of your own can get an input of your own, in every form AshQuick draws,
-sub-forms and bulk forms too:
+### Your own inputs
+
+You can give one of your own types its own input. It is used in every form
+AshQuick draws, including sub-forms and bulk forms:
 
 ```elixir
 config :ash_quick,
@@ -53,47 +58,66 @@ config :ash_quick,
   }
 ```
 
-The module implements `AshQuick.FormInput`, which says which input wins when
-several could draw a field.
+The module implements `AshQuick.FormInput`. That moduledoc also says which
+input is used when more than one could draw a field.
+
+### Help text
 
 Help text under an input comes only from a `help` entry in the resource's
-`labels` section, never from a field's Ash `description` (see "Help text" in
-the `AshQuick` moduledoc).
+`labels` section. A field's Ash `description` is never shown. See "Help
+text" in the `AshQuick` moduledoc.
 
 ## Forms that could not save
 
-A QuickView refuses to compile a form it could not save. A list of scalars
-with no fixed set (`{:array, :atom}`, `{:array, :string}`, ...) gets one text
-input, which posts a string the list refuses, so a page whose form, on any
-public create, update or destroy, would offer one does not compile, and the
-error lists every such field. Name its values, type its items with an
-`Ash.Type.Enum`, give its type an input in `form_inputs`, render it with a form
-widget that posts a list, or leave it out of the action:
+A QuickView does not compile if one of its forms could never save.
 
-```elixir
-attribute :marks, {:array, :atom}, constraints: [items: [one_of: [:red, :green]]]
+The usual case is a list of plain values with no fixed set, such as
+`{:array, :atom}` or `{:array, :string}`. It would get one text input,
+which sends a string, and the list type refuses a string. The compile error
+lists every such field.
 
-use AshQuick.LiveView.QuickView,
-  resource: MyApp.Item,
-  form: [widgets: %{tags: &__MODULE__.tags_input/1}]
-```
+To fix it, do one of these:
 
-Two form shapes are not supported, and compile all the same:
+- give the items a fixed set of values:
 
-- A single embed inside another single embed gets no inputs: the outer
-  embed's are drawn, the inner one's are not. Move the inner embed's
-  attributes onto the outer one.
-- An upload argument that the action's own change folds onto an embedded
-  list the same form draws as sub-forms can't be saved: the file shows as a
-  new row, and the save drops it. Leave that embed out of the action's
-  `accept`, so the form draws only the upload.
+  ```elixir
+  attribute :marks, {:array, :atom},
+    constraints: [items: [one_of: [:red, :green]]]
+  ```
+
+- use an `Ash.Type.Enum` for the items;
+- give the type an input in `form_inputs`;
+- draw the field with a form widget that sends a list:
+
+  ```elixir
+  use AshQuick.LiveView.QuickView,
+    resource: MyApp.Item,
+    form: [widgets: %{tags: &__MODULE__.tags_input/1}]
+  ```
+
+- leave the field out of the action.
+
+### Not supported
+
+Two form shapes compile but do not work:
+
+- **A single embed inside another single embed.** The outer embed gets its
+  inputs, and the inner one gets none. Move the inner embed's attributes
+  onto the outer one.
+- **An upload argument that the action's own change adds to an embedded
+  list, when the same form shows that list as sub-forms.** The file shows
+  as a new row, but the save drops it. Leave the embed out of the action's
+  `accept`, so the form shows only the upload.
 
 ## Picking related records
 
-A list argument a `manage_relationship` change reads onto a many_to_many is
-picked from that relationship's records, as tags. A list of ids posts each
-record's primary key. A list of text posts names instead, when the change
-looks them up by `value_is_key`, and its records are offered by that key:
+Take a list argument that a `manage_relationship` change uses for a
+many_to_many relationship. The form draws it as a tag picker over the
+related records.
+
+- A list of ids sends each picked record's primary key.
+- A list of strings sends names instead, when the change finds records by
+  `value_is_key`. The picker then offers the records by that key:
 
 ```elixir
 argument :labels, {:array, :string}
@@ -105,32 +129,41 @@ change manage_relationship(:labels,
        )
 ```
 
-When the change creates what matches nothing (`on_no_match: :create` or
-`{:create, action}`), and that create accepts the key, the picker also offers
-the typed text as a new value: its last row reads Add "Kayak", and what it
-adds is a tag marked "new" until the form is saved. Ash then relates the
-names that match and creates the rest. The row is offered only to an actor
-`Ash.can?/3` lets run that create, asked as the create will run, without the
-form's `action_source`. A list of ids never offers it, since a new value has
-no id to post.
+### Creating new values
+
+When the change creates what it cannot find (`on_no_match: :create` or
+`{:create, action}`) and that create accepts the key, the picker also
+offers the text you typed as a new value. Its last row reads Add "Kayak".
+Picking it adds a tag marked "new" until the form is saved. On save, Ash
+relates the names that match and creates the rest.
+
+The row is only offered to an actor that `Ash.can?/3` allows to run that
+create. A list of ids never offers it, because a new value has no id to
+send.
 
 ## Errors
 
-A form shows a field error under its input. An error with no input to show it
-(a field set by a change, or not accepted) is flashed with its field in front,
-set off by a colon: `Ref: must match …`. Errors that name no field are flashed
-as written. A custom form template is assumed to render an input for every
-field the action offers; an error on a field it leaves out shows nowhere.
+A field error is shown under the field's input.
 
-Every message goes through `:error_translator`, the function your forms
-translate errors with, in a flash as well as next to an input (see the
-[Localization guide](localization.md)). A run a policy refuses shows that
-policy's `error_message` (see the [Authorization guide](authorization.md)).
+Some errors have no input to go under: the field is set by a change, or the
+action does not accept it. Those are shown in a flash, with the field name
+and a colon in front: `Ref: must match …`. An error that names no field is
+shown in a flash as it is.
+
+AshQuick assumes a custom form template has an input for every field the
+action offers. An error on a field the template leaves out is not shown
+anywhere.
+
+Every message goes through `:error_translator`, in a flash as well as under
+an input (see the [Localization guide](localization.md)). When a policy
+refuses the action, the form shows that policy's `error_message` (see the
+[Authorization guide](authorization.md)).
 
 ## Actions too big for a modal
 
-An action whose form is too big for a modal (many fields, a nested list,
-several attachments) opens as a page of its own when its resource says so:
+Some forms are too big for a modal: many fields, a nested list, several
+attachments. The resource can make such an action open on a page of its
+own:
 
 ```elixir
 ash_quick do
@@ -140,14 +173,14 @@ ash_quick do
 end
 ```
 
-Cancel and a successful run return where the modal would, and a bulk run of
-the action still opens in the modal over the list. See "Forms" in the
-`AshQuick` moduledoc.
+Cancel and a successful save go back to where the modal would have. A bulk
+run of the action still opens in the modal over the list. See "Forms" in
+the `AshQuick` moduledoc.
 
-## Files an action produces
+## File downloads from an action
 
-An action that makes a file of its own, a watermarked copy of an upload say,
-hands it to the tab that ran it by marking the record it returns:
+An action can make a file and send it to the browser tab that ran it, for
+example a watermarked copy of an upload. Mark the record the action returns:
 
 ```elixir
 Ash.Resource.put_metadata(record, :ash_quick_download, %{
@@ -157,11 +190,12 @@ Ash.Resource.put_metadata(record, :ash_quick_download, %{
 })
 ```
 
-Run from a QuickView, each marked record's file is pushed over the LiveView
-socket once the action has committed, and `attachAshQuick` saves it. Nothing
-is stored and no link is handed out, so keep such files to a size that is
-sensible to send that way. See `AshQuick.LiveView.DownloadUtils`.
+When the action runs from a QuickView, the file of each marked record is
+sent over the LiveView socket after the action commits, and
+`attachAshQuick` saves it. Nothing is stored and there is no link, so only
+use this for files that are small enough to send over the socket. See
+`AshQuick.LiveView.DownloadUtils`.
 
-A PDF printed from a template goes the same way: an action carrying
-`change {AshQuick.Print, template: ..., delivery: :print | :download}` renders
-an `AshQuick.PrintTemplate` after the action commits. See `AshQuick.Print`.
+A PDF printed from a template works the same way. An action with
+`change {AshQuick.Print, template: ..., delivery: :print | :download}`
+renders an `AshQuick.PrintTemplate` after it commits. See `AshQuick.Print`.

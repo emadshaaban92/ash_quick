@@ -1,36 +1,46 @@
 # Authorization
 
-AshQuick asks Ash: a page shows what the actor's policies let them read, and
-offers what they let them run. Two things are its own: which routes a scope may
-open, and which surface a probe comes from.
+AshQuick uses your Ash policies. A page shows what the actor may read, and
+offers the actions the actor may run. AshQuick adds two things of its own:
+which routes a scope may open, and a way for a policy to know which part of
+a page is asking.
 
 ## Controls follow policies
 
-A button the actor may not press is not drawn: menus and buttons leave out an
-action the actor may not run. A form the actor may not run at all, reached by
-its URL, opens on an "Access Forbidden" panel, which says the refusing
-policy's `error_message` when it has one.
+A menu or a button leaves out any action the actor may not run.
 
-A run a policy refuses flashes that policy's `error_message` when it has one,
-and "You don't have permission to do that." when it has none. The policy's
-message is a msgid like Ash's own, so it goes through `:error_translator` too:
-add it to your `errors` catalogue. Only the message is shown, never the policy
-breakdown. An `error_message` function that returns an exception of its own
-replaces the policy error, so the flash shows the fixed sentence instead.
+If the actor opens a form by its URL and may not run the action at all, the
+form shows an "Access Forbidden" panel. The panel shows the policy's
+`error_message` when it has one.
+
+When a policy refuses a run, the flash shows that policy's `error_message`.
+With no message, it shows "You don't have permission to do that."
+
+- The policy's message is a msgid, like Ash's own messages. It goes through
+  `:error_translator`, so add it to your `errors` catalogue.
+- Only the message is shown, never the policy breakdown.
+- If `error_message` is a function that returns its own exception, that
+  exception replaces the policy error, and the flash shows the fixed
+  sentence above.
 
 ## Field policies
 
-Field policies decide what a page shows: a column hidden on every record is
-left out, and a value hidden on one record reads as a muted dash. An update
-form never draws, prefills or sends a field its reader may not see on the
-record it updates, nor an argument named like one, so a save from the form
-leaves that field as it is. An update whose every input is hidden that way
-opens on the forbidden panel. A bulk form leaves out a field hidden from the
-actor on any record, since its value would go to all of them.
+Field policies decide what a page shows:
 
-Field policies govern reading. They don't stop a write sent another way: the
-same action can run through an API, a script or a hand-sent event. To refuse
-writes to a field, add an action policy with `changing_attributes/1`:
+- A column hidden on every record is left out.
+- A value hidden on one record is shown as a dimmed dash.
+- An update form never shows, prefills or sends a field the reader may not
+  see on that record. The same goes for an argument with the same name as
+  such a field. So saving the form leaves the field as it is.
+- An update form whose inputs are all hidden this way shows the forbidden
+  panel.
+- A bulk form leaves out a field that is hidden from the actor on any of
+  the records, because its value would be written to all of them.
+
+Field policies only control reading. They do not stop a write that comes
+another way: the same action can run through an API, a script or an event
+sent by hand. To refuse writes to a field, add an action policy with
+`changing_attributes/1`:
 
 ```elixir
 policy [action_type(:update), changing_attributes([:salary])] do
@@ -38,18 +48,20 @@ policy [action_type(:update), changing_attributes([:salary])] do
 end
 ```
 
-A field only some actors may write, while everyone reads it, is a
-`read_only_fields` entry with an `AshQuick.ReadOnlyFields.Check` (see
-"Read-only fields" in the `AshQuick` moduledoc).
+For a field that everyone reads but only some actors may write, use a
+`read_only_fields` entry with an `AshQuick.ReadOnlyFields.Check`. See
+"Read-only fields" in the `AshQuick` moduledoc.
 
 ## Surfaces
 
-`AshQuick.can?/4` is the probe a page derives its controls from, and it
-stamps `action_source` in the action's context, naming the surface doing the
-asking: `:ash_quick_details`, `:ash_quick_list` or `:ash_quick_list_bulk`. A
-policy can therefore be scoped to a single surface, hiding a control where it
-is meaningless without that same policy firing for an API, where the
-precondition should surface as a validation rather than a `Forbidden`:
+A page calls `AshQuick.can?/4` to decide which controls to show. The call
+sets `action_source` in the action's context to the surface that is asking:
+`:ash_quick_details`, `:ash_quick_list` or `:ash_quick_list_bulk`.
+
+So a policy can apply to one surface only. For example, you can hide a
+button on the list where it makes no sense, without forbidding the action
+for an API. For the API, a validation error is the better answer than
+`Forbidden`:
 
 ```elixir
 policy action(:approve) do
@@ -58,14 +70,18 @@ policy action(:approve) do
 end
 ```
 
-A control only opens the action. The run is stamped `AshQuick.form_source/0`
-(`:ash_quick_form`) however it was reached: by the control, a hand-pushed
-event or a typed URL. That source is deliberately **not** a surface: a policy
-scoped to the three above never fires at the run, so a stale or forged run
-routes to the action's own validation (a 409 or 422) instead of a
-`Forbidden`. A state gate therefore needs both a surface policy, which hides
-the button, and a validation, which refuses the write. Where QuickView must
-never run an action at all, forbid the form source too:
+A control only opens the action. The run itself always has the source
+`AshQuick.form_source/0` (`:ash_quick_form`), whether it came from the
+control, from an event sent by hand, or from a typed URL.
+
+The form source is **not** one of the three surfaces, on purpose. A policy
+written for a surface does not apply to the run. So a run that is out of
+date or forged reaches the action's own validation, not a `Forbidden`. A
+rule that depends on the record's state therefore needs two parts: a
+surface policy that hides the button, and a validation that refuses the
+write.
+
+If a QuickView must never run an action at all, forbid the form source too:
 
 ```elixir
 policy action(:impersonate) do
@@ -75,19 +91,26 @@ policy action(:impersonate) do
 end
 ```
 
-An action the resource does not define answers `false` rather than raising.
-Custom templates should call `AshQuick.can?/4` rather than a bare
-`Ash.can?/2`, so their controls follow the same policies.
+Two more notes:
 
-### Validations run on every probe
+- For an action the resource does not define, `AshQuick.can?/4` returns
+  `false`. It does not raise.
+- In a custom template, call `AshQuick.can?/4`, not `Ash.can?/2`, so your
+  controls follow the same policies.
 
-A probe builds the action's changeset to check its policies, and building it
-runs the action's changes and validations, on every page that probes. The bulk
-menu probes each update and destroy it derives with no row selected, and the
-list probes `:create`, so Ash builds those changesets over an empty struct,
-where `changeset.data.id` is `nil`. A validation that queries by the record's
-id still runs its query for every probe. Defer it to the run, which is the
-only caller that reaches a `before_action` hook:
+### Validations run on every check
+
+To check an action's policies, AshQuick builds the action's changeset. That
+runs the action's changes and validations, on every page that makes the
+check.
+
+The bulk menu checks each update and destroy with no row selected, and the
+list checks `:create`. For these, Ash builds the changeset over an empty
+struct, where `changeset.data.id` is `nil`. A validation that queries by
+the record's id still runs its query each time.
+
+There are two ways to avoid that. Move the validation to the run, because
+only a real run reaches a `before_action` hook:
 
 ```elixir
 destroy :destroy do
@@ -96,7 +119,7 @@ destroy :destroy do
 end
 ```
 
-or answer `:ok` for a probe, which `AshQuick.probe?/1` tells apart from a run:
+Or return `:ok` for a check. `AshQuick.probe?/1` tells a check from a run:
 
 ```elixir
 def validate(changeset, _opts, _context) do
@@ -106,28 +129,41 @@ end
 
 ## Routes
 
-`AshQuick.AccessControl` answers which routes a scope may open. It is named on
-the nav, which every rendering of the sidebar and the apps grid filters
-through. It is not `Ash.can?`: a filter policy allows the action and returns
-no rows, so `can?` says yes for a page that would be empty.
+`AshQuick.AccessControl` says which routes a scope may open. You name it on
+the nav, and the sidebar and the apps grid only show the routes it allows.
 
-`AshQuick.LiveView.RouteGate`, last in the live session's `on_mount` (see the
-[Installation guide](installation.md)), is what makes it binding. On every
-navigation, a live patch included, it asks the access control for the routes
-`@scope` holds and refuses any other path with
-`AshQuick.LiveView.RouteGate.NotAllowedError`, a 403. Without it the sidebar
-hides a page and a typed URL still opens it. A tab standing in for somebody is
-sent to `"/"` with a flash instead (`fallback:` moves it), since its first
-render ran as the real actor; the module says why. With no access control to
-ask it refuses to mount. `mix ash_quick.check` reports a QuickView routed in a
-live session without it.
+This is a separate question from `Ash.can?`. A filter policy allows the
+action and returns no rows, so `can?` would say yes for a page that turns
+out empty.
 
-A host that keeps a gate of its own should match paths the way the router
-reads them, or call `AshQuick.LiveView.RouteGate.allowed?/3`: Phoenix serves
-`//users` as `/users`, so a gate that matches the raw path by prefix lets a
-`/` grant open every page. "A gate of your own" in `AshQuick.Check` says how
-to name such a gate to the check.
+### The route gate
 
-A details page and a list link the records they name for a reader the access
-control grants the record's page. That is a route grant: it does not ask
-whether the reader may read that record.
+`AshQuick.LiveView.RouteGate` enforces the access control. Without it, the
+sidebar hides a page, but a typed URL still opens it. Put it last in the
+live session's `on_mount` (see the [Installation guide](installation.md)).
+
+- On every navigation, including a live patch, it asks the access control
+  for the routes of `@scope`.
+- It refuses any other path with
+  `AshQuick.LiveView.RouteGate.NotAllowedError`, which is a 403.
+- A tab that is impersonating someone is sent to `"/"` with a flash
+  instead. The `fallback:` option changes that path. The moduledoc explains
+  why.
+- With no access control configured, it refuses to mount.
+
+`mix ash_quick.check` reports a QuickView that is routed in a live session
+without the gate.
+
+### Your own gate
+
+If you keep your own gate, match paths the way the router reads them, or
+call `AshQuick.LiveView.RouteGate.allowed?/3`. Phoenix serves `//users` as
+`/users`, so a gate that matches the raw path by prefix would let a grant
+for `/` open every page. See "A gate of your own" in `AshQuick.Check` for
+how to tell the check about your gate.
+
+### Links to records
+
+A list or a details page links a record's name to the record's page when
+the access control grants the reader that page. This is a route check only.
+It does not ask whether the reader may read that record.

@@ -12,57 +12,78 @@ end
 $ mix igniter.install ash_quick
 ```
 
-That writes everything the rest of this guide describes: the configuration
-block, a placeholder for Tower's reporter, the audit store with its domain and
-migration, a starter nav and access control, the router import, the formatter
-entries, the supervised `AshQuick`, the Tailwind source line and the LiveSocket
-wiring in `app.js`. It also writes the shell the QuickViews are served in: a
-scope module (`MyApp.Scope`), the live session's stages
-(`MyAppWeb.QuickSession`), a layout with the top bar, the apps grid, the
-sidebar and the impersonation banner (`MyAppWeb.QuickLayouts`), and a live
-session `:ash_quick` in the router that runs `AshQuick.LiveView.Mount` first
-and `AshQuick.LiveView.RouteGate` last. Running it again changes only what is
-missing. `Mix.Tasks.AshQuick.Install` says how it treats a router that already
+The installer does every step in this guide for you:
+
+- the `config :ash_quick` block, and a placeholder for Tower's reporter;
+- the audit store, with its domain and migration;
+- a starter nav and access control;
+- the router import and the formatter entries;
+- `AshQuick` in the supervision tree;
+- the Tailwind source line and the LiveSocket setup in `app.js`.
+
+It also writes the shell your QuickViews are served in:
+
+- a scope module, `MyApp.Scope`;
+- the live session's `on_mount` steps, `MyAppWeb.QuickSession`;
+- a layout, `MyAppWeb.QuickLayouts`, with the top bar, the apps grid, the
+  sidebar and the impersonation banner;
+- a live session named `:ash_quick` in the router. It runs
+  `AshQuick.LiveView.Mount` first and `AshQuick.LiveView.RouteGate` last.
+
+You can run the installer again. It only adds what is missing.
+`Mix.Tasks.AshQuick.Install` explains what it does with a router that already
 has live sessions.
 
-The live session is an `ash_authentication_live_session` when the router uses
-AshAuthentication, which puts the signed-in user on the socket ahead of the
-mount, and a signed-out reader is sent to its `/sign-in`. When the actor
-resource is not `User`, the installer sets `config :ash_quick, actor_assign:`
-to the assign AshAuthentication fills (`:current_account` for `Account`). Any
-other router needs a stage of its own that assigns `@current_user` first, and
-a sign-in page outside the live session at the generated stages'
-`@sign_in_path`; until it has the stage, every QuickView sends its reader to
-sign in.
+### Signing in
 
-The audit store and the access control it writes both refuse until told
-otherwise. The store's policies forbid every create and read except AshQuick's
-own writes, which skip authorization, so say in its `:read` policy who may read
-the trail. The access control grants no route until its `role/1` reads a role
-off your scope and that role's `routes_for_role/1` clause lists the route.
+If your router uses AshAuthentication, the live session is an
+`ash_authentication_live_session`. It puts the signed-in user on the socket
+before the mount runs, and it sends a signed-out visitor to `/sign-in`. If
+your actor resource is not named `User`, the installer sets
+`config :ash_quick, actor_assign:` to the assign AshAuthentication fills
+(`:current_account` for `Account`).
 
-The rest of this guide is what the installer does and why, for reading the
-diff or wiring it by hand.
+Without AshAuthentication you need two things:
+
+- an `on_mount` step of your own that assigns `@current_user` and runs
+  before `AshQuick.LiveView.Mount`;
+- a sign-in page outside the live session, at the `@sign_in_path` the
+  generated `MyAppWeb.QuickSession` uses.
+
+Until that step exists, every QuickView sends its visitor to sign in.
+
+### Two things to open up
+
+The generated audit store and access control both start closed.
+
+- The store's policies forbid every create and read. AshQuick's own writes
+  skip authorization, so they still work. Edit the `:read` policy to say who
+  may read the audit trail.
+- The access control grants no route. Make its `role/1` read a role from
+  your scope, and list the routes for that role in `routes_for_role/1`.
+
+The rest of this guide explains each step. Use it to read the installer's
+diff, or to set things up by hand.
 
 ## PostgreSQL
 
-On AshPostgres, AshQuick supports PostgreSQL 17 or later, and the repo should
-say so, because AshPostgres writes SQL for the version the repo declares rather
-than the one it connects to:
+With AshPostgres, AshQuick supports PostgreSQL 17 or later. Declare that
+version in your repo. AshPostgres writes SQL for the version the repo
+declares, not for the version it connects to:
 
 ```elixir
 # lib/my_app/repo.ex
 def min_pg_version, do: %Version{major: 17, minor: 0, patch: 0}
 ```
 
-Declaring less turns off what versioning relies on for `Ash.update_many/4`: the
-single `MERGE` that locks each loaded record. Below it, each record falls back
-to a bulk write that needs `strategy: [..., :stream]`.
+Versioning needs this for `Ash.update_many/4`, which locks each loaded record
+in a single `MERGE`. With a lower version declared, each record falls back to
+a bulk write that needs `strategy: [..., :stream]`.
 
 ## Configuration
 
-Configuration lives under the `:ash_quick` key in `config/config.exs`, **not
-`runtime.exs`**:
+Configuration goes under the `:ash_quick` key in `config/config.exs`, **not
+in `runtime.exs`**:
 
 ```elixir
 config :ash_quick,
@@ -77,50 +98,53 @@ config :ash_quick,
 ```
 
 `:endpoint` and `:actor_resource` are read with `Application.compile_env/2`,
-because resources bake them in while they compile: the endpoint becomes each
-resource's PubSub publications, the actor resource becomes its `inserted_by` /
-`updated_by` relationships. Declared in `runtime.exs`, a release would load
-them long after the resources were built against `nil`. `compile_env` turns
-that into a refusal to boot. Everything else is read at runtime and may move.
+because resources use them while they compile. The endpoint becomes each
+resource's PubSub publications. The actor resource becomes its `inserted_by`
+and `updated_by` relationships. If you set them in `runtime.exs`, the
+resources would compile against `nil`, and `compile_env` stops the app from
+booting. Every other key is read at runtime, so it can go in either file.
 
 `AshQuick.Config` documents every key.
 
 ## Assets
 
-Every component AshQuick draws is written in daisyUI 5 classes (`btn`, `menu`,
-`modal`, `bg-base-100`), and a stylesheet without the plugin renders every
-QuickView unstyled, with no error. An application `mix phx.new` 1.8 generated
-loads it already, from a `:daisyui` dependency (`sparse: "packages/bundle"`)
-that esbuild and Tailwind find through `NODE_PATH`; the installer warns when
-`app.css` does not:
+### daisyUI
+
+AshQuick's components use daisyUI 5 classes (`btn`, `menu`, `modal`,
+`bg-base-100`). Without the daisyUI plugin every QuickView renders unstyled,
+and there is no error. An app generated by `mix phx.new` 1.8 already loads
+the plugin. The installer warns you when `app.css` does not:
 
 ```css
 /* assets/css/app.css */
 @plugin "daisyui/packages/bundle/daisyui";
 ```
 
-An app that vendors `daisyui.js` into `assets/vendor` writes
+If your app keeps `daisyui.js` in `assets/vendor`, write
 `@plugin "../vendor/daisyui";` instead.
 
-Without the `@source` line every QuickView renders unstyled too: the library's
-classes live in its own `lib/`, which the host's Tailwind build does not scan
-by default.
+### Tailwind
+
+Tailwind does not scan the library's files by default, so add an `@source`
+line. Without it every QuickView renders unstyled too:
 
 ```css
 /* assets/css/app.css */
 @source "../../deps/ash_quick/lib/**/*.*ex";
 ```
 
-Keep the `phx-submit-loading` variant a new Phoenix app's `app.css` defines.
-The action modal's spinner hangs on it, and so does every control in the modal
-going still while the action runs. The installer adds it when it is missing.
+Keep the `phx-submit-loading` variant that a new Phoenix app defines in
+`app.css`. The action modal uses it to show a spinner and to disable its
+controls while an action runs. The installer adds it when it is missing:
 
 ```css
 @custom-variant phx-submit-loading (.phx-submit-loading&, .phx-submit-loading &);
 ```
 
-In `app.js`, pass the LiveSocket's options through `withAshQuick` and attach
-the socket once it is built. The options themselves stay as they are:
+### JavaScript
+
+In `app.js`, wrap the LiveSocket's options in `withAshQuick`, and pass the
+socket to `attachAshQuick`. Your own options stay as they are:
 
 ```javascript
 // assets/js/app.js
@@ -135,34 +159,37 @@ const liveSocket = new LiveSocket("/live", Socket, withAshQuick({
 attachAshQuick(liveSocket)
 ```
 
-`withAshQuick` adds what AshQuick needs to the options it is given:
+`withAshQuick` adds three things to your options:
 
-- The tab's identity, which the tab mints for itself, and its impersonation
-  token join the connect params on every connect. They are the unit
-  `AshQuick.BrowserSessionPresence` registers and the one its `revoke/1` cuts
-  an impersonation off at. `params` may be an object or a function; the host's
-  own keys are kept.
-- The library's colocated hooks join `hooks`.
-- `S3` joins `uploaders`: the client uploader that sends a picked file to the
-  presigned `PUT` `AshQuick.Storage.S3` hands out (see the
+- **Connect params.** Each tab creates its own id. That id and the tab's
+  impersonation token are sent on every connect.
+  `AshQuick.BrowserSessionPresence` tracks tabs by that id, and its
+  `revoke/1` uses it to end an impersonation. `params` can be an object or a
+  function, and your own keys are kept.
+- **Hooks.** The library's colocated hooks are added to `hooks`.
+- **An uploader.** `S3` is added to `uploaders`. It sends a picked file to
+  the presigned `PUT` that `AshQuick.Storage.S3` returns (see the
   [Storage guide](storage.md)).
 
-A hook or uploader of the host's own under the same name as one of AshQuick's
-replaces it.
+If you define a hook or an uploader with the same name as one of AshQuick's,
+yours is used.
 
-`attachAshQuick` listens for the events the server pushes: starting and
-ending an impersonation, which reconnects every socket it was given, the `lang`
-and `dir` the connected mount pushes (see the
-[Localization guide](localization.md)), the PDF a printing action sends, which
-it saves or opens the print dialog on, and the file an action marked for
-download (see the [Forms guide](forms.md)), which it saves. Its listeners are
-registered once per page, however many times it is called.
+`attachAshQuick` listens for the events the server pushes:
 
-`ash_quick` resolves through the esbuild `NODE_PATH` a Phoenix 1.8 app
-already sets, which holds both `deps/` (where the package is) and
-`Mix.Project.build_path()` (where compiling AshQuick writes its colocated
-hooks). So AshQuick has to be compiled before the assets are built, as a
-Phoenix 1.8 app's `assets.build` alias already does.
+- an impersonation starting or ending, which reconnects every socket you
+  passed it;
+- the page's `lang` and `dir` (see the
+  [Localization guide](localization.md));
+- a printed PDF, which it saves or opens in the print dialog;
+- a file download from an action (see the [Forms guide](forms.md)).
+
+You can call it more than once. Its listeners are only added once per page.
+
+The `ash_quick` import is found through the esbuild `NODE_PATH` that a
+Phoenix 1.8 app already sets. That path holds `deps/`, where the package is,
+and `Mix.Project.build_path()`, where AshQuick's colocated hooks are written
+when it compiles. So AshQuick must be compiled before the assets are built.
+The `assets.build` alias of a Phoenix 1.8 app already does that.
 
 ## Router and formatter
 
@@ -176,12 +203,12 @@ import AshQuick.LiveView.Router
 import_deps: [:ash, :ash_quick]
 ```
 
-`import_deps` picks up `quick_view/3` and the DSL's `locals_without_parens`, so
-the declarations format without parentheses.
+`import_deps` lets the formatter write `quick_view/3` and the DSL without
+parentheses.
 
-If the project runs `Spark.Formatter` with a `section_order`, add `:ash_quick`
-to it. Sections it does not name sort last, which would push `ash_quick`
-below `pub_sub` on every resource that writes one:
+If your project runs `Spark.Formatter` with a `section_order`, add
+`:ash_quick` to it. Sections that are not named are sorted last, so
+`ash_quick` would end up below `pub_sub`:
 
 ```elixir
 config :spark, :formatter,
@@ -190,18 +217,13 @@ config :spark, :formatter,
   ]
 ```
 
-`AshQuick.LiveView.Router` says which routes `quick_view/3` writes and how
-`:only` and `:except` pick from them.
+`AshQuick.LiveView.Router` lists the routes `quick_view/3` writes, and how
+`:only` and `:except` choose among them.
 
 ## Supervision tree
 
-`AshQuick` goes in the application's tree, after the PubSub server and before
-the endpoint. It starts every process the library runs under one supervisor,
-`AshQuick.Supervisor`: the register of signed-in tabs, the record of ended
-impersonations, and the sweeper that deletes old exports. Leaving it out costs
-those and nothing else: the mount warns once per navigation and serves the
-page, the Live Users console fails, and exports on local disk are never
-deleted.
+Add `AshQuick` to your application's children, after the PubSub server and
+before the endpoint:
 
 ```elixir
 children = [
@@ -211,17 +233,26 @@ children = [
 ]
 ```
 
-It rides the PubSub server the configured `:endpoint` names in its own
-configuration. A host whose endpoint is configured under another application's
-name than its own passes it: `{AshQuick, pubsub_server: MyApp.PubSub}`.
+It starts three processes under `AshQuick.Supervisor`:
+
+- the register of signed-in tabs;
+- the record of ended impersonations;
+- the sweeper that deletes old exports.
+
+If you leave it out, the pages still work, but the mount logs a warning on
+every navigation, the Live Users console fails, and exports on local disk
+are never deleted.
+
+AshQuick uses the PubSub server named in your endpoint's configuration. If
+your endpoint is configured under another application's name, pass the
+server yourself: `{AshQuick, pubsub_server: MyApp.PubSub}`.
 
 ## The live session
 
-`AshQuick.LiveView.Mount` goes **first** in the live session's `on_mount`. It
-resolves the tab's impersonation and reads the connection's address, and the
-host's scope stage is what consumes both. `AshQuick.LiveView.RouteGate` goes
-**last**, once there is a scope and a signed-out visitor has been sent to sign
-in:
+Put `AshQuick.LiveView.Mount` **first** in the live session's `on_mount`. It
+works out the tab's impersonation and reads the connection's IP address,
+which your scope step needs. Put `AshQuick.LiveView.RouteGate` **last**,
+after the scope is built and a signed-out visitor has been sent to sign in:
 
 ```elixir
 live_session :authenticated,
@@ -236,25 +267,32 @@ live_session :authenticated,
 end
 ```
 
-The gate is what makes the access control binding; the
+The gate enforces your access control. The
 [Authorization guide](authorization.md) says what it refuses.
 
-QuickView sets no layout of its own; the `live_session` does. The installer's
-is `MyAppWeb.QuickLayouts`, drawn from three components a layout of your own
-can place too: `AshQuick.LiveView.Components.Sidebar`, `NavGrid` and
-`ImpersonationBanner`. They read `@scope`, and the sidebar `@current_path`,
-which the generated `MyAppWeb.QuickSession` keeps current with a
-`handle_params` hook.
+### Layout
 
-A QuickView has no dead render of its own: until the socket connects it draws
-a spinner inside the layout, and every page, list or details, is drawn by the
-connected mount. A full page load shows that spinner briefly, a navigation
-within the `live_session` does not, and a browser with JavaScript off sees
-nothing else. A QuickView that defines its own `render/1` draws what it likes
-then, but from no data: nothing is loaded until the socket connects.
+A QuickView sets no layout. The `live_session` does. The installer's layout
+is `MyAppWeb.QuickLayouts`. It is built from three components that you can
+use in your own layout: `AshQuick.LiveView.Components.Sidebar`, `NavGrid`
+and `ImpersonationBanner`. All three read `@scope`. The sidebar also reads
+`@current_path`, which the generated `MyAppWeb.QuickSession` keeps up to
+date with a `handle_params` hook.
+
+### First render
+
+A QuickView loads its data only after the socket connects. Until then it
+shows a spinner inside the layout. So:
+
+- a full page load shows the spinner for a moment;
+- a navigation inside the `live_session` does not;
+- a browser with JavaScript turned off only ever sees the spinner.
+
+A QuickView that defines its own `render/1` can draw something else before
+the socket connects, but it has no data to draw from yet.
 
 ## Next
 
-- [Resources](resources.md): put the extension on a resource and generate its
-  page.
-- [Production](production.md): name an error reporter before you deploy.
+- [Resources](resources.md): add the extension to a resource and generate
+  its page.
+- [Production](production.md): set an error reporter before you deploy.
