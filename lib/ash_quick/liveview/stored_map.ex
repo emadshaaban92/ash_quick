@@ -30,18 +30,17 @@ defmodule AshQuick.LiveView.StoredMap do
 
   alias Ash.Type.NewType
 
-  # Ash's own marker for a value it will not print (`Ash.Helpers.redact/1`),
-  # which an audit row stores in place of a sensitive attribute's value.
+  # The marker Ash itself uses for a hidden value (`Ash.Helpers.redact/1`). An
+  # audit row stores it in place of a sensitive value.
   @redacted "**redacted**"
 
-  # How much of a map a list cell shows inline: at most this many keys, each
-  # value cut to this many characters, each key to that many.
+  # How much of a map a list cell shows: the number of keys, and the length of
+  # each value and key.
   @inline_keys 4
   @inline_value_length 24
   @key_length 24
 
-  # How deep `tree/2` builds by default, and so how deep a value can nest
-  # before its Raw JSON shows compact.
+  # The default depth of `tree/2`.
   @tree_depth 32
 
   @typedoc """
@@ -208,9 +207,7 @@ defmodule AshQuick.LiveView.StoredMap do
     end
   end
 
-  # Jason answers an error for a value it has no encoder for, but raises for
-  # a map key with no `String.Chars`, such as a tuple, which only a map built
-  # in memory can hold: a `jsonb` key is always text.
+  # Jason raises for a map key with no `String.Chars`, such as a tuple.
   defp encode(value, pretty?) do
     case Jason.encode(value, pretty: pretty?) do
       {:ok, json} -> {:ok, json}
@@ -235,8 +232,8 @@ defmodule AshQuick.LiveView.StoredMap do
     if String.length(text) > length, do: String.slice(text, 0, length - 1) <> "…", else: text
   end
 
-  # A map's entries in key order, keys as text; a list's items keyed by
-  # position, counted from 1.
+  # A map's entries in key order, with keys as text. A list's items are keyed by
+  # position, from 1.
   defp entries(value) when is_list(value) do
     value |> Enum.with_index(1) |> Enum.map(fn {item, i} -> {i, item} end)
   end

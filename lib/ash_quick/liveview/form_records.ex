@@ -1,17 +1,16 @@
 defmodule AshQuick.LiveView.FormRecords do
   @moduledoc false
-  # The records a relationship input of a form (`BelongsToInput`,
-  # `HasManyInput`) offers and holds, as `AshQuick.LiveView.Picker` options:
-  # read through the destination's lookup action with the reader's scope.
+  # The records a relationship input (`BelongsToInput`, `HasManyInput`) offers
+  # and holds, as `AshQuick.LiveView.Picker` options. They are read through the
+  # destination's lookup action with the reader's scope.
   #
-  # An option is `%{value:, label:, hint:}`, its label the record's display
-  # name and its hint the display hint, and its value the field `key` names,
-  # as text. `current` is what the form's own record holds of the
-  # relationship, loaded with it.
+  # An option is `%{value:, label:, hint:}`: the display label, the display
+  # hint, and the field `key` names as text. `current` is what the form's record
+  # holds for the relationship.
   #
-  # `narrowing` is what the QuickView's `adjust_form/2` put on the field
-  # (`AshQuick.FormState.filter/3`): its list of filters, or nil for none.
-  # They go on top of the relationship's own.
+  # `narrowing` is the list of filters `adjust_form/2` put on the field
+  # (`AshQuick.FormState.filter/3`), or nil. They are added to the
+  # relationship's own.
   require Ash.Query
   require Logger
 
@@ -70,17 +69,16 @@ defmodule AshQuick.LiveView.FormRecords do
       |> query(key, nil, scope)
       |> read_keys(relationship, key, values)
 
-    # What was read wins over what the form's record holds, since it carries
-    # the label and hint loaded for the reader.
+    # A record that was read wins over the form's copy, because it has the label
+    # and hint.
     current
     |> Enum.reject(&is_nil/1)
     |> Enum.concat(found)
     |> Enum.map(&option(&1, key))
   end
 
-  # The records of `values` that `query` reads, in pages the lookup action
-  # allows: Ash clamps a larger limit to its `max_page_size`, which would
-  # leave the keys past it unread.
+  # Reads the records of `values` in pages the lookup action allows. Ash would
+  # cut a larger limit to `max_page_size`.
   defp read_keys(query, relationship, key, values) do
     attribute = Ash.Resource.Info.field(relationship.destination, key)
 
@@ -137,8 +135,7 @@ defmodule AshQuick.LiveView.FormRecords do
   defp add_filters(query, [filter | rest]),
     do: query |> Ash.Query.filter(^filter) |> add_filters(rest)
 
-  # A read the destination refuses offers nothing and is logged: the visitor
-  # sees an empty list, or what the field holds named as unavailable.
+  # A refused read offers nothing and is logged.
   defp read(query, relationship) do
     case Ash.read(query) do
       {:ok, %{results: records} = page} ->

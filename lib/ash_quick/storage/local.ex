@@ -148,8 +148,8 @@ defmodule AshQuick.Storage.Local do
   into place, so a reader never sees half an object. The media type is read
   off the key when the object is served, so `:content_type` is not stored.
   """
-  # The destination comes from `file_path/2`, which refuses any key that could
-  # reach outside `:root`; `path` is a file AshQuick itself holds.
+  # The destination comes from `file_path/2`, which refuses a key that leaves
+  # `:root`. `path` is a file AshQuick itself holds.
   @impl true
   # sobelow_skip ["Traversal.FileModule"]
   def put_file(key, path, opts) do
@@ -196,14 +196,13 @@ defmodule AshQuick.Storage.Local do
       {:ok, %File.Stat{type: :regular}} ->
         [path]
 
-      # A link is not followed: what it points at may be outside `:root`.
+      # A link is not followed: it may point outside `:root`.
       _other ->
         []
     end
   end
 
-  # Only a path `files_below/1` found under `file_path/2`'s answer, which is
-  # inside `:root`, and never through a link.
+  # Only called with a path `files_below/1` found inside `:root`.
   # sobelow_skip ["Traversal.FileModule"]
   defp delete_if_older(path, cutoff) do
     with {:ok, %File.Stat{mtime: written}} when written < cutoff <-
@@ -227,9 +226,8 @@ defmodule AshQuick.Storage.Local do
   end
 
   @doc false
-  # `AshQuick.Storage.Served.safe_key?/1`, and no `:`, because `Plug.Static`
-  # refuses it (a drive letter on Windows), so it could be written and never
-  # read.
+  # As `AshQuick.Storage.Served.safe_key?/1`, and no `:`, which `Plug.Static`
+  # refuses.
   def safe_key?(key),
     do: Served.safe_key?(key) and not String.contains?(key, ":")
 
@@ -303,8 +301,8 @@ defmodule AshQuick.Storage.Local do
           brotli: false
         )
 
-      # `Plug.Static` decodes each segment again, so it is handed them encoded:
-      # a key naming `100%.png` is the file `100%.png`, not a decoding error.
+      # `Plug.Static` decodes each segment again, so the segments are passed
+      # encoded. A key `100%.png` then reads the file `100%.png`.
       served =
         conn
         |> Served.put_object_headers(key, filename)

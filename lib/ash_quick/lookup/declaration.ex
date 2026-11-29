@@ -1,14 +1,10 @@
 defmodule AshQuick.Lookup.Declaration do
   @moduledoc false
-  # What a resource declared under `ash_quick do lookup do ... end end`, read
-  # the same way from a compiled resource and from the in-flight DSL state —
-  # `Spark.Dsl.Extension.get_opt/4` takes either.
+  # Reads what a resource declared under `ash_quick do lookup do ... end end`.
+  # Works on a compiled resource and on DSL state.
   #
-  # Every reader has to carry the default itself: Spark hands back nothing for a
-  # section the resource never entered, and both defaults are what a resource
-  # that says nothing gets. Holding them here rather than at each call site is
-  # what keeps the DSL schema, the verifier, `AshQuick.Info` and the QuickView's
-  # own check from drifting apart — the schema reads them from here too.
+  # Spark returns nothing for a section the resource never entered, so the
+  # defaults live here. The DSL schema reads them from here too.
 
   @path [:ash_quick, :lookup]
   @action :index
@@ -23,11 +19,8 @@ defmodule AshQuick.Lookup.Declaration do
     do: get(dsl_or_resource, :search_argument, @search_argument)
 
   @doc false
-  # Whether the resource entered the section at all, which is what scopes
-  # `AshQuick.Lookup.Verifier` to an action someone actually named. Either
-  # option answers it — Spark fills a section's schema defaults in once the
-  # block is written — but both are asked so that neither can be renamed into
-  # silently disarming the verifier.
+  # Whether the resource entered the section. `AshQuick.Lookup.Verifier` only
+  # checks a resource that did.
   def declared?(dsl_or_resource) do
     Enum.any?([:action, :search_argument], &(not is_nil(get(dsl_or_resource, &1, nil))))
   end

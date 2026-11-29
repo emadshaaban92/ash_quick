@@ -1,11 +1,7 @@
 defmodule AshQuick.Forms.Verifier do
   @moduledoc false
-  # Refuses a `full_page` naming an action AshQuick never opens: one the
-  # resource does not define, a read or a generic action, or a private one.
-  # Each would leave the declaration doing nothing, with no sign of why.
-  #
-  # It only sees resources carrying the `AshQuick` extension, which are the
-  # only ones that can declare it.
+  # Refuses a `full_page` entry that names an action AshQuick never opens: a
+  # missing one, a read or generic action, or a private one.
 
   use Spark.Dsl.Verifier
 

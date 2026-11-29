@@ -97,19 +97,16 @@ defmodule AshQuick.LiveView.Components.ListView do
     doc: "`%{id: record_id, actions: [action]}` for the row whose menu was last opened"
   )
 
-  # Read as `assigns[:flash]`, which change tracking follows as it does
-  # `@flash`, so a list drawn without it draws no flash rather than raising.
+  # Read as `assigns[:flash]`, so a list drawn without it does not raise.
   attr(:flash, :map,
     doc: "the page's flash, which the filter and export modals draw while they are open"
   )
 
-  # Called with the LiveView's own assigns, so `__changed__` here is the
-  # socket's. A key assigned in this function is one the socket never holds:
-  # the next render finds it absent again and change tracking marks it changed
-  # every time, re-rendering everything that reads it — the rows, the pager and
-  # the actions menu — on every event. So nothing is assigned here. What the
-  # template derives from `@data`, `@params` and `@actions` it derives inline,
-  # where it is tracked through them and re-rendered only when one changes.
+  # Called with the LiveView's own assigns. Nothing is assigned here: the socket
+  # never holds a key assigned in this function, so change tracking would mark
+  # it changed on every render and redraw the rows, the pager and the actions
+  # menu on every event. What the template needs from `@data`, `@params` and
+  # `@actions` it derives inline.
   def list_view(assigns) do
     ~H"""
     <section id={"#{@id}-menus"} class="bg-base-200 p-3 sm:p-5" phx-hook={Menu.hook()}>
@@ -319,13 +316,10 @@ defmodule AshQuick.LiveView.Components.ListView do
     """
   end
 
-  # What a row's checkbox is called: the record's display label, so a screen
-  # reader moving down the column hears which record each box selects rather
-  # than "Select row" over and over. The list query loads the label for this
-  # (`AshQuick.LiveView.ListRead.list_query/3`). A label that names nothing —
-  # blank, refused by a field policy, or `sensitive?` and so read as the same
-  # mark on every row — falls back to the id, which still tells two boxes
-  # apart.
+  # A row's checkbox is named by the record's display label, so a screen reader
+  # hears which record each box selects. The list query loads the label
+  # (`AshQuick.LiveView.ListRead.list_query/3`). A label that is blank, hidden
+  # by a field policy or `sensitive?` falls back to the id.
   defp row_checkbox_label(%resource{} = row) do
     gettext("Select %{record}", record: row_name(resource, row))
   end
@@ -339,10 +333,9 @@ defmodule AshQuick.LiveView.Components.ListView do
     if label in [nil, ""], do: to_string(Map.get(row, :id)), else: label
   end
 
-  # The rows in the order they were drawn, each record still read back as
-  # `{:row, record}` and each one that was not as `{:gone, %{id: id}}`: a
-  # live refetch never moves a row, so what the reader was about to click is
-  # still where it was. See `AshQuick.LiveView.ListRows`.
+  # The rows in the order they were drawn: `{:row, record}` for one still read
+  # back, `{:gone, %{id: id}}` for one that was not. A live refetch never moves
+  # a row. See `AshQuick.LiveView.ListRows`.
   defp screen_rows(results, nil, _gone), do: Enum.map(results, &{:row, &1})
 
   defp screen_rows(results, order, gone) do
@@ -357,18 +350,14 @@ defmodule AshQuick.LiveView.Components.ListView do
         do: slot
   end
 
-  # A cell's own menu, offering to filter the list by what the cell holds:
-  # see `AshQuick.LiveView.CellFilter`. Its button shows while the pointer
-  # is over the cell, or once the cell is tapped or focused, so a list reads
-  # as it did until a reader reaches for one; it sits over the cell's end
-  # rather than beside it, so no column widens for it.
+  # A cell's own menu, which filters the list by what the cell holds. See
+  # `AshQuick.LiveView.CellFilter`. Its button shows on hover, tap or focus, and
+  # sits over the cell's end so no column gets wider.
   #
-  # Its entries are drawn only for the cell whose menu was last opened, as a
-  # row's actions are (`record_actions/1`): a page of cells each holding a
-  # menu would be several times the page, and every cell's text would read
-  # its menu's words. Each entry sends only the record, the column and which
-  # entry it is: the value is read back on the server, off the record the
-  # page holds.
+  # Entries are drawn only for the cell whose menu was opened last, like a row's
+  # actions (`record_actions/1`). An entry sends the record, the column and
+  # which entry it is. The value is read on the server from the record the page
+  # holds.
   attr(:record, :map, required: true)
   attr(:field, QuickField, required: true)
   attr(:column_filter, :map, required: true, doc: "the column's entry of `@cell_filters`")
@@ -384,8 +373,8 @@ defmodule AshQuick.LiveView.Components.ListView do
         id: to_string(assigns.record.id),
         column: QuickField.data_field(assigns.field),
         filter_field: filter_field,
-        # Asked as the menu's events ask it (`CellFilterMenu`), so a cell
-        # offers a menu only where opening it has an entry.
+        # Asked the same way the menu's events ask (`CellFilterMenu`), so a cell
+        # offers a menu only when it has an entry.
         offered?:
           CellFilter.choices(
             filter_field,
@@ -447,8 +436,8 @@ defmodule AshQuick.LiveView.Components.ListView do
   defp choice_icon(%CellFilter.Choice{kind: :out}), do: "hero-minus-circle"
   defp choice_icon(%CellFilter.Choice{}), do: "hero-plus-circle"
 
-  # An item reads as its column shows one, a map's value as written; the
-  # other entries name the cell's own value, which the reader is looking at.
+  # An item is shown as its column shows it, and a map's value as written. The
+  # other entries name the cell's own value.
   defp choice_value(%{choice: %CellFilter.Choice{kind: :item}} = assigns) do
     ~H"""
     <span class="font-semibold">
@@ -471,8 +460,8 @@ defmodule AshQuick.LiveView.Components.ListView do
 
   defp choice_value(assigns), do: ~H""
 
-  # The header's link leads to the next sort `URLParams.cycle_sort/2` gives the
-  # column; its arrow says which way the list is sorted by it now, if at all.
+  # The header links to the next sort `URLParams.cycle_sort/2` gives the column.
+  # Its arrow shows the current direction, if any.
   attr(:field, :map, required: true)
   attr(:params, :map, required: true)
   attr(:path, :string, required: true)
@@ -513,9 +502,7 @@ defmodule AshQuick.LiveView.Components.ListView do
     end
   end
 
-  # Opens the filter modal, and counts the rows the list is filtered by, so a
-  # filtered list never passes for the whole one, even with the chips scrolled
-  # away.
+  # Opens the filter modal and shows how many rows the list is filtered by.
   attr(:params, :map, required: true)
   attr(:path, :string, required: true)
 
@@ -554,17 +541,15 @@ defmodule AshQuick.LiveView.Components.ListView do
     """
   end
 
-  # The shared modal: only its ✕ or Cancel closes it, and not while Apply
-  # submits, when the ✕'s patch (made from the params before the filter)
-  # would race the one Apply makes and could undo it.
+  # The filter modal. It does not close while Apply submits: the ✕'s patch
+  # (built from the params before the filter) could undo the one Apply makes.
   #
-  # The close path is built inline, not assigned: an assign here is marked
-  # changed on every render, and the filter form, handed it again, would go
-  # back to the URL's filter and drop what was typed, as a flash dismissed
-  # in the modal re-renders it.
+  # The close path is built inline, not assigned. An assign here is marked
+  # changed on every render, and the filter form would then reset to the URL's
+  # filter and drop what was typed.
   #
-  # `held_filter` is one the list read without, as too slow to read with,
-  # which the form opens holding to be narrowed.
+  # `held_filter` is a filter the list did not run because it was too slow. The
+  # form opens with it so it can be narrowed.
   defp custom_filter_modal(assigns) do
     ~H"""
     <ActionModal.action_modal
@@ -593,8 +578,8 @@ defmodule AshQuick.LiveView.Components.ListView do
        when is_function(widget) do
     assigns = assigns |> assign(:value, QuickField.resolve_value(record, path))
 
-    # A widget is written for the field's own type, so it is never handed the
-    # mark Ash leaves in a field a policy hides: `field_value/1` renders that.
+    # A widget is never given an `Ash.ForbiddenField`. `field_value/1` renders
+    # it.
     case assigns.value do
       %Ash.ForbiddenField{} -> ~H"<.field_value value={@value} path={[]} scope={@scope} />"
       _ -> widget.(assigns)
@@ -611,15 +596,13 @@ defmodule AshQuick.LiveView.Components.ListView do
     """
   end
 
-  # The menu resolves its own contents when it is opened, and only the open row's
-  # are held in the assigns. Every entry costs an `Ash.can?` — a changeset build
-  # plus a policy pass — so answering for every row up front made render time
-  # scale with rows × actions, which is what a raised `?limit=` was really
-  # paying for. See `ListUtils` "row_actions_open".
+  # The menu loads its entries when it is opened, and only the open row's are
+  # held in the assigns. Every entry costs an `Ash.can?`, so answering for every
+  # row would make render time grow with rows × actions. See `ListUtils`
+  # "row_actions_open".
   #
-  # Only the button opens the menu (`Menu`), so its click is the one moment
-  # to ask. A click that closes it asks again, which costs one more round trip
-  # on one row.
+  # Only the button opens the menu (`Menu`). A click that closes it asks again,
+  # which costs one more round trip.
   defp record_actions(assigns) do
     ~H"""
     <Menu.menu
@@ -646,9 +629,8 @@ defmodule AshQuick.LiveView.Components.ListView do
     """
   end
 
-  # Anything other than "this row, resolved" reads as pending: a row whose menu
-  # has never been opened and one that has been superseded by another row's are
-  # the same state, and the answer is one round trip away in both.
+  # Anything other than "this row, resolved" is shown as pending: a row whose
+  # menu was never opened, or one replaced by another row's.
   defp row_action_items(%{record: %{id: id}, row_actions: %{id: id, actions: [_ | _]}} = assigns) do
     ~H"""
     <li :for={action <- @row_actions.actions} role="none">
@@ -710,9 +692,8 @@ defmodule AshQuick.LiveView.Components.ListView do
     """
   end
 
-  # The create page reaches only a public `:create` (see `reachable?/2` in
-  # QuickView), so a private one gets no button: it would open a page that
-  # refuses it.
+  # The create page serves only a public `:create` (see `reachable?/2` in
+  # QuickView), so a private one gets no button.
   defp create_offered?(resource, scope) do
     Utils.public_action?(resource, :create) and
       AshQuick.can?({resource, :create}, scope, :ash_quick_list)
@@ -731,11 +712,9 @@ defmodule AshQuick.LiveView.Components.ListView do
     """
   end
 
-  # The list's Export, Actions and Filter menus sit at the end of the line
-  # from `sm` up, and open from there toward its start. On a phone they sit
-  # at its start instead, so the first of them opens toward the end: it is
-  # wider than its button, and opening toward the start would run it past
-  # the screen's edge.
+  # From `sm` up, the list's Export, Actions and Filter menus sit at the end of
+  # the line and open toward its start. On a phone they sit at its start, so the
+  # first one opens toward the end, or it would run off the screen.
   defp toolbar_menu, do: "dropdown-end max-sm:first:dropdown-start"
 
   defp export_menu(assigns) do
@@ -914,34 +893,30 @@ defmodule AshQuick.LiveView.Components.ListView do
   defp present_actions(nil), do: nil
   defp present_actions(actions), do: Enum.filter(actions, & &1)
 
-  # A lookup action has to paginate but need not count: one that declares
-  # `countable false` reads back `count: nil`, and the list pages it by
-  # `more?` instead, with no total and no last page.
+  # A lookup action with `countable false` gives `count: nil`. The list then
+  # pages by `more?`, with no total and no last page.
   defp pages_count(%{count: count, limit: limit}) when is_integer(count), do: ceil(count / limit)
   defp pages_count(_page), do: nil
 
   defp current_page(page, nil), do: page
   defp current_page(page, pages_count), do: min(page, pages_count)
 
-  # Whether the list holds more rows than `size`. Without a count, only the
-  # rows up to this page's end are known, and `more?` says there is at least
-  # one past it. An empty page past the end knows of none.
+  # Whether the list holds more rows than `size`. Without a count, `more?` says
+  # there is at least one row past this page.
   defp more_rows_than?(%{count: count}, size) when is_integer(count), do: count > size
   defp more_rows_than?(%{results: []}, _size), do: false
 
   defp more_rows_than?(%{offset: offset, results: results, more?: more?}, size),
     do: more? or offset + length(results) > size
 
-  # An empty page past the end of an uncounted list cannot tell how far back
-  # the last row is, so it leads back to the first page rather than to another
-  # empty one.
+  # An empty page past the end of an uncounted list does not know where the last
+  # row is, so it leads back to the first page.
   defp previous_page(%{results: []}, _current_page), do: 1
   defp previous_page(_page, current_page), do: current_page - 1
 
-  # Offered only when a pick would change the page: an action whose ceiling is
-  # its default has one page size, and a list that fits on the smallest size
-  # shows the same rows at every size. The smallest is never above the current
-  # limit, so a list read past its default can still go back to it.
+  # Offered only when a pick would change the page. An action whose limit
+  # ceiling is its default has one page size, and a list that fits the smallest
+  # size shows the same rows at every size.
   defp page_size_form(assigns) do
     assigns = assign(assigns, :options, URLParams.page_size_options(assigns.params))
 

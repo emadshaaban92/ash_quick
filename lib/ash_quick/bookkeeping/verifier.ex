@@ -1,52 +1,29 @@
 defmodule AshQuick.Bookkeeping.Verifier do
   @moduledoc false
   # Refuses to compile a resource whose bookkeeping declaration does not match
-  # the fields it actually has, in either direction.
+  # the fields it has. `AshQuick.Config.versioning_ignored_attributes/1` is
+  # built from the declaration, so both directions matter:
   #
-  # Nothing generates these fields, so the declaration is worth something only
-  # if it is checked. Both directions matter, and for the same reason —
-  # `AshQuick.Config.versioning_ignored_attributes/1` is derived from what was
-  # declared:
+  #   * A field declared but absent puts a name in the ignore list that no
+  #     changeset can carry.
   #
-  #   * A field declared but absent puts a name that no changeset can carry into
-  #     the ignore list. Harmless today, but it is a claim about the resource
-  #     that later readers (a details header, an export) would act on.
+  #   * A field declared absent but present is left out of the ignore list, so
+  #     touching it bumps `version`.
   #
-  #   * A field declared absent but *present* leaves a real bookkeeping column
-  #     out of the ignore list, so touching it counts as a meaningful change and
-  #     the optimistic lock bumps `version` on a write that used to be a no-op.
-  #     Silent, and the reason this check is bidirectional rather than a
-  #     convenience.
+  # An actor field must be a relationship to the configured actor resource. A
+  # resource with a `belongs_to :inserted_by, Seller` declares the field absent
+  # and keeps it.
   #
-  # An actor field satisfies its declaration only if it is a relationship to the
-  # configured actor resource. The name alone means nothing — `belongs_to
-  # :inserted_by, Seller` is a relationship to a seller — and the transformer
-  # stamps the actor into whatever the declaration names, so one pointing
-  # elsewhere would take a user's id into a foreign key against another table.
-  # A resource that has such a relationship declares the field absent and keeps
-  # it; that also drops its column from the ignore list, which is right, since a
-  # change to it is a change to the record.
+  # Timestamps must be `always_select?`, hand-written ones included, because the
+  # details header reads them.
   #
-  # A third check covers `always_select?` on the timestamps. The transformer puts
-  # it on every timestamp it generates, but add-if-absent means a hand-written one
-  # keeps whatever it was declared with — so without this the guarantee would hold
-  # for most resources and quietly not for the rest, which is the worst shape for
-  # something a generic details header reads.
+  # A writable actor column is refused by `AshQuick.Bookkeeping.Transformer`.
   #
-  # A writable actor column is refused by `AshQuick.Bookkeeping.Transformer`
-  # instead.
+  # All mismatches are reported at once.
   #
-  # Every mismatch is reported at once: a resource declaring nothing and having
-  # none of the four should learn that in one compile, not four.
-  #
-  # Checked before any of that: a resource stamping an actor needs the actor
-  # resource to carry the AshQuick extension, because that is what resolves what
-  # one of its records is called and a details header renders the actor by
-  # loading exactly that. Without it the header has no label to ask for, and the
-  # failure lands on every details page in the app rather than on the
-  # configuration that caused it. Reported here, on a resource that stamps one,
-  # since that is what the requirement is about — a host that stamps no actor
-  # configures none and never reaches this.
+  # Checked first: a resource that stamps an actor needs the actor resource to
+  # carry the AshQuick extension, because the details header loads the actor's
+  # label.
   use Spark.Dsl.Verifier
 
   alias AshQuick.Bookkeeping.Declaration
@@ -70,10 +47,7 @@ defmodule AshQuick.Bookkeeping.Verifier do
     end
   end
 
-  # Only a resource that actually stamps an actor depends on the actor resource
-  # naming its records; one declaring both fields absent is unaffected. A host
-  # configuring none stamps nothing, so no relationship satisfies an actor
-  # declaration and this never fires.
+  # Only a resource that stamps an actor needs this.
   defp verify_actor_resource(dsl_state) do
     destination = AshQuick.Config.actor_resource()
 
@@ -93,18 +67,13 @@ defmodule AshQuick.Bookkeeping.Verifier do
     end)
   end
 
-  # The actor resource is reached through a variable, so no resource picks up a
-  # tracked compile-time dependency on it — but the answer still needs it
-  # compiled, and `ensure_compiled/1` is what waits for the parallel compiler
-  # instead of reading a module that is not there yet.
+  # `ensure_compiled/1` waits for the parallel compiler. The actor resource is
+  # reached through a variable, so no compile-time dependency is tracked.
   #
-  # A module the compiler cannot produce is not this verifier's to report. Ash's
-  # own relationship validation covers a destination that does not exist, and
-  # failing here would answer a compile cycle with a message about extensions.
+  # A module that cannot compile is not ours to report.
   #
-  # The actor resource stamps itself, and while it does it is the module under
-  # verification: its own DSL state is the answer, and asking the compiler for a
-  # module it is in the middle of building would deadlock.
+  # The actor resource stamps itself. Then its own DSL state is used, because
+  # asking the compiler for the module being built would deadlock.
   defp labelling_extension?(dsl_state, destination) do
     if Verifier.get_persisted(dsl_state, :module) == destination do
       AshQuick in Spark.extensions(dsl_state)
@@ -116,19 +85,17 @@ defmodule AshQuick.Bookkeeping.Verifier do
     end
   end
 
-  # `{:missing, key, name}` — declared, not there. `{:undeclared, key, name}` —
-  # there, declared absent. `{:foreign_actor, key, name, destination}` — an
-  # actor relationship of that name, pointing at something other than the actor.
-  # The name travels with the problem so the message does not have to resolve it
-  # again.
+  # `{:missing, key, name}`: declared but not there. `{:undeclared, key, name}`:
+  # there but declared absent. `{:foreign_actor, key, name, destination}`: an
+  # actor relationship that points at something else.
   defp problem(dsl_state, key) do
     case Declaration.field(dsl_state, key) do
       nil ->
         default = Declaration.default(key)
 
-        # Only a field that would have *satisfied* the declaration counts as
-        # undeclared. A foreign `:inserted_by` disclaimed is the escape hatch for
-        # a resource that has one, so it cannot also be an error.
+        # Only a field that would satisfy the declaration counts as undeclared.
+        # A resource with a foreign `:inserted_by` is allowed to declare it
+        # absent.
         if status(dsl_state, key, default) == :ok, do: [{:undeclared, key, default}], else: []
 
       name ->
@@ -140,8 +107,7 @@ defmodule AshQuick.Bookkeeping.Verifier do
     end
   end
 
-  # Only meaningful for a field that is declared and present — a missing one is
-  # already reported, and reporting it twice helps nobody.
+  # A missing field is already reported.
   defp always_select_problem(dsl_state, key) do
     with name when not is_nil(name) <- Declaration.field(dsl_state, key),
          %{always_select?: false} <- Ash.Resource.Info.attribute(dsl_state, name) do
@@ -160,10 +126,7 @@ defmodule AshQuick.Bookkeeping.Verifier do
     if Ash.Resource.Info.attribute(dsl_state, name), do: :ok, else: :absent
   end
 
-  # A relationship of the right name is not enough — `AshQuick.Bookkeeping.Transformer`
-  # stamps the actor into whatever the declaration names, so one pointing at
-  # another resource would take a user's id into a foreign key against another
-  # table.
+  # A relationship with the right name must also point at the actor resource.
   defp actor_status(dsl_state, name) do
     case Ash.Resource.Info.relationship(dsl_state, name) do
       nil ->

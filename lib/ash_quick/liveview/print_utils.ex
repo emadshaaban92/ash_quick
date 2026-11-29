@@ -28,14 +28,13 @@ defmodule AshQuick.LiveView.PrintUtils do
     end
   end
 
-  # A bulk run that wrote nothing (every row stale) prints nothing either.
+  # A bulk run that wrote nothing prints nothing.
   defp printed({:ok, %_{} = record}), do: marked([record])
   defp printed(%Ash.BulkResult{status: :success, records: [_ | _] = records}), do: marked(records)
   defp printed(_not_written), do: nil
 
-  # A change behind a `where:` marks only the records that passed it, so the
-  # print is of those alone, in the order they came. Every mark came from the
-  # same action, so the first one's is theirs.
+  # A change behind a `where:` marks only the records that passed, so only those
+  # are printed, in order.
   defp marked(records) do
     case Enum.filter(records, &match?(%{__metadata__: %{ash_quick_print: _}}, &1)) do
       [] -> nil
@@ -61,7 +60,7 @@ defmodule AshQuick.LiveView.PrintUtils do
       )
   end
 
-  # Timed as `[:ash_quick, :print]` (see `AshQuick.Telemetry`).
+  # Timed as `[:ash_quick, :print]`.
   defp timed_render!(template, [%resource{} | _] = records, scope) do
     AshQuick.Telemetry.span(
       [:print],
@@ -78,7 +77,7 @@ defmodule AshQuick.LiveView.PrintUtils do
      AshQuick.Config.pdf_renderer().render(template.render(records))}
   end
 
-  # Dated in the reader's zone, the one the page they printed from shows.
+  # Dated in the reader's time zone.
   defp filename(template, resource, records, timezone) do
     label = template.label() |> String.downcase() |> String.replace(" ", "_")
     date = timezone |> AshQuick.Config.now_in_timezone() |> Calendar.strftime("%y-%m-%d-%H-%M-%S")
@@ -95,8 +94,8 @@ defmodule AshQuick.LiveView.PrintUtils do
     "#{name}-#{date}.pdf"
   end
 
-  # A filename is where a redacted label would read worst — a run of
-  # asterisks some file systems refuse — so a `sensitive?` one is a word.
+  # A `sensitive?` label becomes a word in a filename, because some file systems
+  # refuse asterisks.
   defp file_label(resource, record) do
     if AshQuick.Info.sensitive?(resource, AshQuick.Info.display_label(resource)),
       do: gettext("redacted"),

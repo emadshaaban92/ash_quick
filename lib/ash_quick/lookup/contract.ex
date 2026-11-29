@@ -1,32 +1,14 @@
 defmodule AshQuick.Lookup.Contract do
   @moduledoc false
-  # What every caller of a lookup action needs of it, in one place
-  # so the resource-level verifier and the QuickView's compile-time check cannot
-  # disagree about what "a usable lookup action" means.
+  # What every caller needs from a lookup action. Shared by the resource
+  # verifier and the QuickView's compile-time check.
   #
-  # Each requirement is a call site rather than a preference:
-  #
-  #   * it exists, because `Ash.Query.for_read/4` raises on a name the resource
-  #     does not define;
-  #   * it takes the search argument and takes it as optional, because all four
-  #     readers pass it — `ListRead.load_data!/3`,
-  #     `ListExport.build_export_query/3`, `BelongsToInput` and `HasManyInput` —
-  #     and all four pass `nil` through it when there is nothing to search for.
-  #     An `allow_nil?: false` argument turns every unsearched read into an
-  #     `Ash.Query.require_arguments/2` error: the list page under an empty box,
-  #     and every dropdown the moment it opens;
-  #   * it paginates, because the list reads the answer back through
-  #     `Ash.Query.page/2` and both dropdowns read `.results` off it. An action
-  #     without a `pagination` block hands back a bare list, so the failure
-  #     lands at the reader as `expected a map, got: []` rather than anywhere
-  #     near the action;
-  #   * its pagination carries a `default_limit`, because a dropdown opens on
-  #     `Ash.Query.page(count: false)` and passes no limit of its own. This is
-  #     the one that survives every other check: the list page escapes it by
-  #     always passing `limit:`, so the action reads perfectly well right up
-  #     until someone opens a dropdown onto it and gets `* Limit is required`
-  #     — or, under `required? false`, the bare list and `expected a map, got:
-  #     []` again.
+  #   * It exists: `Ash.Query.for_read/4` raises on an unknown name.
+  #   * It takes the search argument as optional: the list, the export and the
+  #     pickers all pass `nil` when there is nothing to search for.
+  #   * It paginates: the readers use `Ash.Query.page/2` and read `.results`.
+  #   * Its pagination has a `default_limit`: a picker opens with
+  #     `Ash.Query.page(count: false)` and passes no limit.
 
   alias AshQuick.Lookup.Declaration
 

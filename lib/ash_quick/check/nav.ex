@@ -1,20 +1,14 @@
 defmodule AshQuick.Check.Nav do
   @moduledoc false
-  # The nav, the router and the access control held to each other.
+  # Checks the nav, the router and the access control against each other: a nav
+  # path no route serves, a granted route with no nav entry, and an entry no
+  # role can reach.
   #
-  # Three artifacts describing one route, and every way they can disagree is
-  # silent: a nav path no route serves renders as a link that 404s, a granted
-  # route no entry renders leaves the roles holding it with no way to get there,
-  # and an entry no role can reach renders for nobody.
+  # A granted route that is in no `group` is not reported. That is usually a
+  # layout choice.
   #
-  # Deliberately not here: a granted route that sits in no `group`. That is a
-  # page with a sidebar link and no tile on the apps grid, which is a layout
-  # decision far more often than a mistake — the home page is the grid, so a
-  # tile leading back to it says nothing.
-  #
-  # The last three are statements about *some role*, and roles are the host's —
-  # so they run only against an access control exporting `all_routes/0`, and are
-  # reported as not run rather than passing when it does not.
+  # The role checks only run when the access control exports `all_routes/0`.
+  # Otherwise they are reported as not run.
 
   alias AshQuick.Check.Finding
   alias AshQuick.Nav.Info
@@ -43,8 +37,8 @@ defmodule AshQuick.Check.Nav do
     {unrouted_nav_paths(declared, routed, nav, router) ++ granted_findings, skipped}
   end
 
-  # A grant the router does not serve is reported once, as itself: it has no
-  # entry either, and saying so twice buries the one fact that explains both.
+  # A grant the router does not serve is reported once, not also as missing an
+  # entry.
   defp granted(granted, routed, entries, nav, access_control) do
     unrouted = unrouted_grants(granted, routed, access_control)
     live = granted -- Enum.map(unrouted, & &1.subject)
@@ -54,8 +48,7 @@ defmodule AshQuick.Check.Nav do
       unreachable(entries, granted, nav, access_control)
   end
 
-  # A nav path is a link rendered verbatim, so it has to be a route served
-  # verbatim — prefix matching is what a *grant* means, not what a link does.
+  # A nav path is rendered as written, so it must match a route exactly.
   defp unrouted_nav_paths(declared, routed, nav, router) do
     for path <- declared, not MapSet.member?(routed, path) do
       %Finding{
@@ -91,10 +84,8 @@ defmodule AshQuick.Check.Nav do
     end
   end
 
-  # Against the resolved entries rather than the declarations, because those are
-  # what render: a QuickView the router serves is an entry whether or not
-  # anything declared it, and a path a group names but nothing is an entry for
-  # is a reference to nothing, which the sidebar drops silently.
+  # Checked against the resolved entries, because those are what the sidebar
+  # renders.
   defp linkless(granted, entries, nav, access_control) do
     for path <- granted, not Info.allowed?(path, entries) do
       %Finding{

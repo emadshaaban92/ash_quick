@@ -176,10 +176,8 @@ defmodule AshQuick.Storage.S3.Proxy do
   end
 
   @doc false
-  # `AshQuick.Storage.Served.safe_key?/1`, and no `?` or `#`. ExAws encodes
-  # both in the bucket's URL, but the keys AshQuick writes never hold one, so
-  # a key with either is refused here rather than signed and sent to the
-  # bucket with the application's credentials.
+  # As `AshQuick.Storage.Served.safe_key?/1`, and no `?` or `#`. AshQuick never
+  # writes such keys, so they are refused before anything is signed.
   def safe_key?(key), do: Served.safe_key?(key) and not String.contains?(key, ["?", "#"])
 
   @doc false
@@ -241,9 +239,8 @@ defmodule AshQuick.Storage.S3.Proxy do
 
     @default_chunk_size 5 * 1024 * 1024
 
-    # A reader is waiting on every read, so a bucket that is down answers
-    # `502` after one retry rather than ExAws's default ten. `:ex_aws` given
-    # to the store wins.
+    # A reader is waiting, so a failing bucket gets one retry instead of ExAws's
+    # default ten. `:ex_aws` given to the store wins.
     @read_ex_aws [retries: [max_attempts: 2, base_backoff_in_ms: 100, max_backoff_in_ms: 1_000]]
 
     @impl true
@@ -318,7 +315,7 @@ defmodule AshQuick.Storage.S3.Proxy do
       end
     end
 
-    # An empty object has no byte to range over.
+    # An empty object has no bytes to send.
     defp send_range(conn, status, _source, _key, {0, -1}, _opts),
       do: conn |> put_resp_header("content-length", "0") |> send_resp(status, "") |> halt()
 
@@ -335,16 +332,15 @@ defmodule AshQuick.Storage.S3.Proxy do
       end
     end
 
-    # One ranged `GET` per chunk, each sent before the next is read. The status
-    # is already on the wire, so a bucket that fails partway can only end the
-    # response short, which the client sees against `content-length`.
+    # One ranged `GET` per chunk. The status is already sent, so a failure
+    # partway can only cut the response short.
     defp stream(conn, _source, _key, first, last, _size) when first > last, do: conn
 
     defp stream(conn, {name, ex_aws, etag} = source, key, first, last, size) do
       stop = min(first + size - 1, last)
 
-      # Pinned to the `ETag` the `HEAD` answered, so an object replaced while
-      # it is being sent ends the response short rather than mixing versions.
+      # Pinned to the `ETag` from the `HEAD`, so a replaced object cuts the
+      # response short instead of mixing versions.
       read = [range: "bytes=#{first}-#{stop}"] ++ if(etag, do: [if_match: etag], else: [])
 
       with {:ok, %{body: body}} <-
@@ -352,7 +348,7 @@ defmodule AshQuick.Storage.S3.Proxy do
            {:ok, conn} <- chunk(conn, body) do
         stream(conn, source, key, stop + 1, last, size)
       else
-        # The client went away, as a seeking video does all the time.
+        # The client went away, which is normal for a seeking video.
         {:error, :closed} ->
           conn
 
@@ -366,11 +362,8 @@ defmodule AshQuick.Storage.S3.Proxy do
       end
     end
 
-    # `Plug.Head`, which a Phoenix endpoint runs before the router, turns a
-    # `HEAD` into a `GET`; the adapter (Bandit, Cowboy, `Plug.Test`) still
-    # holds the method the request was made with, and drops the body of a
-    # `HEAD` response, so a body streamed for one would be read from the bucket
-    # for nothing.
+    # `Plug.Head` turns a `HEAD` into a `GET`, but the adapter still knows the
+    # real method. No body is read from the bucket for a `HEAD`.
     defp head_request?(%Elixir.Plug.Conn{method: "HEAD"}), do: true
     defp head_request?(%Elixir.Plug.Conn{adapter: {_adapter, %{method: "HEAD"}}}), do: true
     defp head_request?(_conn), do: false
@@ -396,10 +389,9 @@ defmodule AshQuick.Storage.S3.Proxy do
         {:error, {:http_error, 404, _response}} ->
           :not_found
 
-        # S3 answers 403 for a missing key when the credentials cannot list
-        # the bucket, so it reads as a 404. Wrong credentials or a bucket
-        # policy refusing the application answer it too, for every key, so it
-        # is logged for whoever is looking for why nothing is served.
+        # S3 answers 403 for a missing key when the credentials cannot list the
+        # bucket, so it is served as a 404. Wrong credentials answer 403 too, so
+        # it is logged.
         {:error, {:http_error, 403, _response}} ->
           Logger.debug(
             "AshQuick.Storage.S3.Proxy was refused #{inspect(key)} by " <>
@@ -430,18 +422,15 @@ defmodule AshQuick.Storage.S3.Proxy do
       |> Enum.any?(&(&1 in [etag, "*", "W/" <> etag]))
     end
 
-    # RFC 9110 single ranges: `bytes=first-last`, `bytes=first-` and the
-    # suffix `bytes=-length`. Anything else, several ranges included, is
-    # answered with the whole object, which the RFC allows.
+    # RFC 9110 single ranges: `bytes=first-last`, `bytes=first-` and
+    # `bytes=-length`. Anything else gets the whole object.
     defp range(conn, %{size: size, etag: etag}) do
       case {get_req_header(conn, "range"), get_req_header(conn, "if-range")} do
         {["bytes=" <> spec], if_range} when if_range in [[], [etag]] ->
           parse_range(String.trim(spec), size)
 
-        # A resumed download of an object that has changed since: an
-        # `If-Range` naming another validator (an `ETag` that is not the
-        # object's, or a date) gets the whole object, so the client cannot
-        # join two versions.
+        # An `If-Range` that does not match the object's `ETag` gets the whole
+        # object, so the client cannot join two versions.
         _none ->
           :all
       end

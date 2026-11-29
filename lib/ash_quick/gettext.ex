@@ -42,9 +42,9 @@ defmodule AshQuick.Gettext do
     priv: "priv/gettext",
     default_domain: "ash_quick"
 
-  # The host's own lookup, in its own locale, so its answer comes back as it
-  # gave it: `:default` when it has no translation either, which is also
-  # emitted as `[:ash_quick, :translation, :missing]`.
+  # Asks the host's backend in its own locale. `:default` means it has no
+  # translation either, which is emitted as `[:ash_quick, :translation,
+  # :missing]`.
   @impl Gettext.Backend
   def handle_missing_translation(locale, domain, msgctxt, msgid, bindings) do
     case AshQuick.Config.gettext() do
@@ -77,9 +77,8 @@ defmodule AshQuick.Gettext do
   end
 
   @doc false
-  # Emits `[:ash_quick, :translation, :missing]` when the host's answer is
-  # `:default`, a lookup it had no translation for, and hands the answer back
-  # as it came. `AshQuick.Labels` reports its own lookups through it.
+  # Emits `[:ash_quick, :translation, :missing]` when the answer is `:default`
+  # and returns the answer unchanged. `AshQuick.Labels` uses it too.
   def missed(answer, backend, locale, domain, msgctxt, msgid, msgid_plural) do
     if elem(answer, 0) == :default do
       AshQuick.Telemetry.event([:translation, :missing], %{

@@ -1,21 +1,11 @@
 defmodule AshQuick.Bookkeeping.Transformer do
   @moduledoc false
-  # Adds the bookkeeping fields a resource declared and does not already define:
-  # the two timestamps, the two `belongs_to` relationships to the configured
-  # actor resource, and the changes that stamp them: `relate_actor` on create,
-  # and `AshQuick.Bookkeeping.StampWriter` on an update, which stamps only a
-  # write that changes something besides bookkeeping.
+  # Adds the bookkeeping fields a resource declared and does not define itself:
+  # two timestamps, two `belongs_to` relationships to the actor resource, and
+  # the changes that stamp them.
   #
-  # Add-if-absent throughout, and each of the five pieces is checked on its own.
-  # A resource keeping its own `belongs_to :updated_by` keeps it whole — the
-  # attribute is not separately generated underneath it, which is what makes a
-  # `define_attribute? false` relationship over a hand-written column survive.
-  #
-  # The variations this leaves alone are real and load-bearing: a resource may
-  # keep `public? false` actor relationships, stamp only on update, pass
-  # `allow_nil?` through to `relate_actor`, or stamp inside a single action
-  # rather than globally. None of that is expressible in the declaration, and
-  # none of it needs to be: skipping is the whole mechanism.
+  # Each piece is added only if absent, so a resource can keep its own version
+  # of any of them.
   use Spark.Dsl.Transformer
 
   alias Ash.Resource.Change
@@ -27,12 +17,10 @@ defmodule AshQuick.Bookkeeping.Transformer do
   alias AshQuick.Versioning.Declaration, as: VersioningDeclaration
   alias Spark.Dsl.Transformer
 
-  # The fields have to exist before anything reading them runs. The stamps come
-  # after the audit change and before the optimistic lock in every resource's
-  # change list, so this runs after `AshQuick.Audit.Transformer` and before
-  # `AshQuick.Versioning.Transformer`, which says so itself. Every one of the
-  # three asks to run before everything, so without the pair named here Spark
-  # leaves their order to chance.
+  # Runs after `AshQuick.Audit.Transformer` and before
+  # `AshQuick.Versioning.Transformer`, so the stamps sit between the audit
+  # change and the lock. All three ask to run before everything, so without
+  # these names Spark would leave their order to chance.
   @impl true
   def after?(AshQuick.Audit.Transformer), do: true
   def after?(_), do: false
@@ -50,24 +38,17 @@ defmodule AshQuick.Bookkeeping.Transformer do
        |> add_timestamp(:updated_at, :update_timestamp)
        |> add_actor(:inserted_by)
        |> add_actor(:updated_by)
-       # `:inserted_by` on create only; `:updated_by` on every create and on
-       # every meaningful update, which is why a create stamps both.
+       # A create stamps both.
        |> add_relate_actor(:inserted_by)
        |> add_relate_actor(:updated_by)}
     end
   end
 
-  # A hand-written actor `belongs_to` keeps whatever it was declared with, and
-  # a writable column lets a client name anyone as the writer through an
-  # action accepting it — `accept :*` is enough. An update sending only the
-  # column is not meaningful, so the stamp never replaces it, and nothing
-  # re-stamps `inserted_by` after the create.
+  # A hand-written actor column must not be writable, or a client could name
+  # anyone as the writer through an action that accepts it.
   #
-  # Refused here, before any stamp is put on top of the column. Only the
-  # column is checked: a writable relationship is reached only through an
-  # argument the host manages onto it by name, which is a choice and not an
-  # accident. A relationship pointing elsewhere is the verifier's to report,
-  # and is not stamped.
+  # Only the column is checked. A relationship that points elsewhere is reported
+  # by the verifier.
   defp refuse_writable_actor_columns(dsl_state) do
     case Enum.flat_map(Declaration.actors(), &writable_actor_column(dsl_state, &1)) do
       [] -> :ok
@@ -87,8 +68,7 @@ defmodule AshQuick.Bookkeeping.Transformer do
     end
   end
 
-  # A `belongs_to` defining its column generates it later, from
-  # `attribute_writable?`, which Ash has already defaulted to `writable?`.
+  # A `belongs_to` generates its column later from `attribute_writable?`.
   defp column_writable?(_dsl_state, %{define_attribute?: true} = relationship),
     do: relationship.attribute_writable?
 
@@ -124,11 +104,8 @@ defmodule AshQuick.Bookkeeping.Transformer do
     "  #{key} names #{inspect(name)}, whose column #{inspect(column)} is writable"
   end
 
-  # `always_select?` for the same reason `:active` and `:version` carry it: a
-  # details header reads the timestamp off a record whose select list came from
-  # the QuickView's `fields:` option, which need not mention it.
-  # `AshQuick.Bookkeeping.Verifier` holds hand-written timestamps to the same
-  # rule, so the guarantee does not depend on which resources were generated.
+  # `always_select?`, because a details header reads the timestamp even when the
+  # QuickView's `fields:` does not list it.
   defp add_timestamp(dsl_state, key, entity) do
     case Declaration.field(dsl_state, key) do
       nil ->
@@ -150,25 +127,15 @@ defmodule AshQuick.Bookkeeping.Transformer do
     end
   end
 
-  # Not writable, so no action can accept the column — `accept :*` included —
-  # and no argument can manage the relationship: who wrote a record is the
-  # stamp's to say, never the client's. Writable, an update sending only the
-  # column is not meaningful, so the stamp never replaces what it sent, and
-  # nothing re-stamps `:inserted_by` after the create. The stamps write the
-  # column with `force_change_attribute/3`, which writability does not govern.
-  # `refuse_writable_actor_columns/1` holds hand-written actor columns to the
-  # same rule.
+  # Not writable, so no action can accept the column. The stamps use
+  # `force_change_attribute/3`, which ignores writability.
   #
-  # Nothing is added when the host configures no actor resource — a resource
-  # then declares `inserted_by false` and carries none, which the verifier checks.
+  # Nothing is added when the host configures no actor resource.
   #
-  # The relationship crosses domains, so it needs the destination's. Read off
-  # the actor resource rather than configured beside it: a second key could name
-  # a domain the resource does not belong to, and there is nothing to check it
-  # against. Dispatched through a variable, so no resource picks up a
-  # compile-time dependency on the actor resource; `nil` comes back only while
-  # the actor resource generates its *own* relationship, where it is also the
-  # right answer — a self-referential relationship does not cross domains.
+  # The relationship crosses domains, so it needs the destination's domain. That
+  # is read from the actor resource through a variable, so no compile-time
+  # dependency is tracked. `nil` comes back only while the actor resource builds
+  # its own relationship, which needs no domain.
   defp add_actor(dsl_state, key) do
     with name when not is_nil(name) <- Declaration.field(dsl_state, key),
          nil <- Info.relationship(dsl_state, name),
@@ -189,26 +156,20 @@ defmodule AshQuick.Bookkeeping.Transformer do
     end
   end
 
-  # Skipped when the resource stamps this relationship anywhere at all, global
-  # block or single action. Checking only the global block would double-stamp
-  # the two resources that stamp inside one action, and would silently widen
-  # them to every create the resource has.
+  # Skipped when the resource already stamps this relationship anywhere, in the
+  # global block or in one action. Checking only the global block would stamp
+  # such a resource twice, and on every create it has.
   #
-  # Also skipped when the relationship points somewhere other than the actor
-  # resource. Nothing but the name says a `belongs_to :inserted_by` is about the
-  # actor, and stamping one that points elsewhere would write the actor's id
-  # into a foreign key against another table. `AshQuick.Bookkeeping.Verifier`
-  # refuses that resource outright, so this is what keeps the two consistent
-  # rather than the only thing standing in the way.
+  # Also skipped when the relationship does not point at the actor resource.
+  # `AshQuick.Bookkeeping.Verifier` refuses that resource.
   defp add_relate_actor(dsl_state, key) do
     with name when not is_nil(name) <- Declaration.field(dsl_state, key),
          false <- stamped?(dsl_state, name),
          true <- actor_relationship?(dsl_state, name) do
       Enum.reduce(stamps(dsl_state, key, name), dsl_state, fn {change, on}, dsl_state ->
-        # `relate_actor` is built through the builtin rather than as a literal
-        # tuple, so the generated change carries exactly what the hand-written
-        # `change relate_actor(:inserted_by)` carried — `allow_nil?: false`
-        # included, which a literal would have quietly dropped.
+        # Built through the builtin, so the change carries the same options as a
+        # hand-written `change relate_actor(:inserted_by)`, `allow_nil?: false`
+        # included.
         {:ok, change} =
           Transformer.build_entity(Dsl, [:changes], :change, change: change, on: on)
 
@@ -221,15 +182,12 @@ defmodule AshQuick.Bookkeeping.Transformer do
 
   defp stamps(_dsl_state, :inserted_by, name), do: [{Builtins.relate_actor(name), [:create]}]
 
-  # An update stamps `:updated_by` only when it is meaningful — when it changes
-  # something besides bookkeeping — so a write that changes nothing names
-  # nobody as its writer and leaves `:updated_at` alone. See
-  # `AshQuick.Bookkeeping.StampWriter`. It writes the foreign key, so it takes
-  # a `belongs_to`; any other kind keeps `relate_actor/1` on every update.
+  # An update stamps `:updated_by` only when it is meaningful. See
+  # `AshQuick.Bookkeeping.StampWriter`, which needs a `belongs_to`. Any other
+  # kind keeps `relate_actor/1` on every update.
   #
-  # The lock's counter is passed in because the lock sets it after this has
-  # run on the atomic path, and a write meaningful to one is meaningful to the
-  # other.
+  # The lock's counter is ignored, because the lock sets it after this runs on
+  # the atomic path.
   defp stamps(dsl_state, :updated_by, name) do
     case Info.relationship(dsl_state, name) do
       %{type: :belongs_to} ->

@@ -1,11 +1,9 @@
 defmodule AshQuick.Check.Display do
   @moduledoc false
-  # Each resource's `display` path held to the router it names a page on.
+  # Checks each resource's `display` path against the router.
   #
-  # The resource compiles before the router, so nothing at compile time can say
-  # whether the path it declared is a page at all. A wrong one is a link to a
-  # route that is not there, or to some other resource's page; nothing raises
-  # until a reader clicks it.
+  # The resource compiles before the router, so this cannot be checked at
+  # compile time. A wrong path is a broken link.
 
   alias AshQuick.Check.Finding
   alias AshQuick.Nav.Info
@@ -40,9 +38,8 @@ defmodule AshQuick.Check.Display do
     {findings, []}
   end
 
-  # Only a writer is linked today, so only the actor resource is asked to
-  # choose: a page of any other resource served twice is linked by nothing,
-  # and an advisory nothing reads teaches a host to skip the report.
+  # Only links to the actor resource are drawn today, so only it is asked to
+  # choose between two pages.
   defp check(resource, nil, [_, _ | _] = paths, resource, _served) do
     [
       %Finding{

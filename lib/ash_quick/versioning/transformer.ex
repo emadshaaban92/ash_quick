@@ -7,11 +7,9 @@ defmodule AshQuick.Versioning.Transformer do
   alias Ash.Resource.Info
   alias Spark.Dsl.Transformer
 
-  # The attribute has to exist before anything reading the resource's fields
-  # runs over it. The lock is the last of AshQuick's changes, after the audit
-  # change and the actor stamps, so this runs after both transformers that
-  # append them. Each of the three asks to run before everything, so without
-  # the names here Spark leaves their order to chance.
+  # Runs after the audit and bookkeeping transformers, so the lock is the last
+  # of AshQuick's changes. All three ask to run before everything, so without
+  # the names here Spark would leave their order to chance.
   @runs_after [AshQuick.Audit.Transformer, AshQuick.Bookkeeping.Transformer]
 
   @impl true
@@ -37,10 +35,8 @@ defmodule AshQuick.Versioning.Transformer do
   end
 
   defp add_lock_change(dsl_state, attribute) do
-    # Appended after the resource's own global changes, which Ash runs after
-    # the action's, so on the atomic path the lock sees every value written.
-    # In memory it decides in a `before_action` appended last, after every
-    # other one has run. See `AshQuick.Versioning.Lock`.
+    # Added after the resource's own global changes, so on the atomic path the
+    # lock sees every value written. See `AshQuick.Versioning.Lock`.
     {:ok, lock} =
       Transformer.build_entity(Dsl, [:changes], :change,
         change: {AshQuick.Versioning.Lock, [attribute: attribute]},

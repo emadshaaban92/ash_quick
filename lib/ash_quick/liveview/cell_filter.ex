@@ -1,21 +1,16 @@
 defmodule AshQuick.LiveView.CellFilter do
   @moduledoc false
-  # Filtering a list by what one of its cells holds: the small menu on a cell
-  # offers to keep only the rows holding the same value, or to drop them, and
-  # each choice adds one row to the list's filter beside what it already
-  # filters by (`and_also/2`).
+  # Filtering a list by a cell's value. A cell's menu offers to keep only the
+  # rows with the same value or to drop them. Each choice adds one row to the
+  # list's filter (`and_also/2`).
   #
-  # A cell offers this only where its column shows a field the list's filter
-  # already offers this visitor (`columns/4`): the column's own field, as the
-  # filter form names it, `"brand.name"` for a brand's name, so what the chip
-  # then says is what the visitor clicked, and a host configures nothing new.
-  # A `sensitive?` field, and one field policies hide from the visitor, is
-  # offered by neither.
+  # A cell offers this only when its column shows a field the list's filter
+  # already offers this visitor (`columns/4`). So `sensitive?` fields and fields
+  # hidden by policy are never offered.
   #
-  # What a choice compares with is read off the record on the page, by the
-  # server, when the choice is picked: the menu sends only the row's id, the
-  # column and which choice it was, so nothing the browser sends is the value.
-  # `choices/4` answers both the menu and the click, so the two always agree.
+  # The value is read by the server from the record on the page. The menu only
+  # sends the row's id, the column and the choice. `choices/4` builds both the
+  # menu and the clicked row, so they always agree.
 
   use Gettext, backend: AshQuick.Gettext
 
@@ -25,13 +20,12 @@ defmodule AshQuick.LiveView.CellFilter do
   alias AshQuick.LiveView.QuickField
   alias AshQuick.LiveView.StoredMap
 
-  # How many choices a list cell offers, one per item, and a map cell, one per
-  # key: more would make a menu longer than the cell is wide is useful.
+  # The most choices a list cell (one per item) and a map cell (one per key)
+  # offer.
   @max_items 8
   @max_pairs 6
 
-  # A map's value longer than this is not offered: a key holding a paragraph
-  # is not what anyone filters by.
+  # A map value longer than this is not offered.
   @max_pair_value 120
 
   # How much of a value a menu entry shows.
@@ -39,11 +33,10 @@ defmodule AshQuick.LiveView.CellFilter do
 
   defmodule Choice do
     @moduledoc false
-    # One entry of a cell's menu: `kind` says how it reads (`:only` keeps the
-    # rows holding the value, `:out` drops them, `:item` keeps those whose
-    # list holds an item, `:pair` those whose map holds a value at a key), and
-    # `operator`, `value` and `path` are the filter row it adds. `shown` is
-    # the value as the entry shows it, for an item or a map's key.
+    # One menu entry. `kind` is `:only` (keep rows with the value), `:out` (drop
+    # them), `:item` (rows whose list has the item) or `:pair` (rows whose map
+    # has the value at a key). `operator`, `value` and `path` are the filter row
+    # it adds. `shown` is the display text of an item or a map key.
     @enforce_keys [:kind, :operator, :value]
     defstruct [:kind, :operator, :value, :path, :shown]
   end
@@ -65,7 +58,7 @@ defmodule AshQuick.LiveView.CellFilter do
 
   def columns(fields, resource, filterable, partly_hidden)
       when is_list(filterable) and filterable != [] do
-    # A record row picks records, which no cell's value is one of.
+    # A record row picks records, and no cell value is a record.
     offered =
       resource
       |> CustomFilter.filterable_fields(filterable)
@@ -164,10 +157,9 @@ defmodule AshQuick.LiveView.CellFilter do
     end
   end
 
-  # A map's first keys, as its cell lists them, each holding a short value
-  # a person could have typed, and the keys of a small map one level below,
-  # as an audit row's `"price" => %{"from" => .., "to" => ..}`. A value the
-  # audit redacted is no value of the field's.
+  # A map's first keys, each with a short value, plus the keys of a small map
+  # one level down, such as an audit row's `"price" => %{"from" => .., "to" =>
+  # ..}`. A redacted value is skipped.
   defp pairs(map) do
     map
     |> sorted_entries()
@@ -204,8 +196,7 @@ defmodule AshQuick.LiveView.CellFilter do
   defp pair_text(value) when is_number(value), do: to_string(value)
   defp pair_text(_value), do: nil
 
-  # A value as a filter row holds one: as the filter form would have it typed
-  # or picked.
+  # A value as a filter row holds it.
   defp text(value) when is_binary(value), do: value
   defp text(value) when is_boolean(value), do: to_string(value)
   defp text(value) when is_atom(value) and not is_nil(value), do: Atom.to_string(value)
@@ -219,8 +210,7 @@ defmodule AshQuick.LiveView.CellFilter do
 
   defp text(_value), do: nil
 
-  # Only a row the filter reads as the menu means it: one its field's type
-  # casts, so the chip it makes reads the value as the cell did.
+  # Only a row the field's type can cast is offered.
   defp readable?(%Choice{} = choice, %FilterField{field: field} = filter_field, timezone) do
     row = row(choice, filter_field)
 

@@ -1,9 +1,8 @@
 defmodule AshQuick.LiveView.Components.BulkActionView do
   @moduledoc false
-  # What the action modal holds for a bulk action: a confirmation for one that
-  # takes no input, a form for one that does. Who may run it is the run's to
-  # decide, row by row. Built from `FormView`'s parts, so a bulk form renders its
-  # fields, widgets and field policies exactly as the single form does.
+  # What the action modal holds for a bulk action: a confirmation when it takes
+  # no input, a form when it does. Built from `FormView`'s parts, so a bulk form
+  # renders like a single form.
   use Phoenix.Component
   use Gettext, backend: AshQuick.Gettext
   import AshQuick.Components
@@ -14,8 +13,7 @@ defmodule AshQuick.LiveView.Components.BulkActionView do
 
   @doc false
   # The page, under the open bulk action's modal if there is one. Called with
-  # the LiveView's own assigns, so the page underneath keeps its change
-  # tracking.
+  # the LiveView's own assigns, so the page keeps its change tracking.
   def with_page(%{ash_quick_bulk: %{}} = assigns, page) do
     assigns = assign(assigns, :ash_quick_page, page)
 
@@ -47,8 +45,7 @@ defmodule AshQuick.LiveView.Components.BulkActionView do
   attr :data, :map, required: true
   attr :widgets, :map, default: %{}
 
-  # Counted against the rows the list holds now, which is what the run takes:
-  # a selected row a live update took off the list is not run.
+  # Counted from the rows the list holds now, which are the ones the run takes.
   def bulk_action_view(assigns) do
     assigns =
       assigns

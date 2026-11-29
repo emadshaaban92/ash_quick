@@ -1,17 +1,13 @@
 defmodule AshQuick.LiveView.ActionErrors do
   @moduledoc false
-  # Shared helpers for turning Ash action errors into user-facing messages in the
-  # QuickView list/detail action handlers (and any host-app LiveView that runs an
-  # Ash action and needs to show the outcome).
+  # Turns Ash action errors into messages for the user.
   #
-  # `user_facing_message/1` is the single choke point: expected, actionable
-  # failures (validation, optimistic-lock conflicts, authorization) keep their
-  # helpful text; anything unexpected (framework/unknown errors, raw exceptions)
-  # is reported to Tower (which fans out to the configured reporters) and reduced
-  # to a generic sentence so internal structs never reach the user.
+  # `user_facing_message/1` is the one entry point. Expected failures
+  # (validation, lock conflicts, authorization) keep their text. Anything
+  # unexpected is reported to Tower and replaced with a generic sentence, so
+  # internal structs never reach the user.
 
-  # The fixed sentences are AshQuick's own, so they go through its catalogue in
-  # the locale of the process that flashes them.
+  # AshQuick's own sentences are translated through its own catalogue.
   use Gettext, backend: AshQuick.Gettext
 
   alias AshQuick.Labels
@@ -55,9 +51,7 @@ defmodule AshQuick.LiveView.ActionErrors do
   end
 
   # A policy's `error_message` arrives as `custom_message` on the
-  # `Forbidden.Policy` it raised, inside a `Forbidden` class or on its own. It
-  # may be built by a function in the policy, which can also hand back an
-  # exception of its own instead; only a message that is a string is said.
+  # `Forbidden.Policy`. Only a string message is shown.
   defp policy_messages(error) do
     error
     |> List.wrap()
@@ -106,9 +100,8 @@ defmodule AshQuick.LiveView.ActionErrors do
   """
   def not_found?(error), do: wraps_error?(error, Ash.Error.Query.NotFound)
 
-  # Total: any term (atom, tuple, plain map, list, struct) answers true/false
-  # without raising, so an unexpected `{:error, term}` falls through to the
-  # generic/report path instead of crashing the caller's error handler.
+  # Never raises, whatever the term, so an unexpected `{:error, term}` goes to
+  # the generic path.
   defp wraps_error?(error, module) do
     error
     |> List.wrap()
@@ -149,32 +142,23 @@ defmodule AshQuick.LiveView.ActionErrors do
     end
   end
 
-  # `Ash.Error.Invalid` is the class Ash puts bad input in, but it is a
-  # container, and `Ash.Error.error_descriptions/1` renders the container: the
-  # class header, the bread crumbs, and a `Value: nil` line per sub-error. That
-  # is a debug dump, not something to put in front of an operator holding a
-  # phone. Render the sub-errors instead, through the same protocol AshPhoenix
-  # uses to place messages next to form fields.
+  # `Ash.Error.error_descriptions/1` renders the whole `Ash.Error.Invalid`
+  # container, which is a debug dump. The sub-errors are rendered instead,
+  # through the protocol AshPhoenix uses for form fields.
   #
-  # The protocol is implemented only for the errors that describe bad *input*.
-  # Anything else wearing an `:invalid` class (a timeout, a missing tenant) is
-  # our bug rather than the user's, so it takes the reported/generic path.
+  # The protocol only covers bad input. Any other `:invalid` error (a timeout, a
+  # missing tenant) is our bug and takes the reported path.
   #
-  # `NotFound` implements the protocol, so it lands in `input_errors`, but it
-  # renders one sentence per primary-key field and so renders *nothing* when it
-  # carries no primary key — which is most of them. When it is the only thing
-  # here it contributes no message, and we answer with the friendly not-found
-  # copy rather than reporting a deleted record to Tower. But when a real
-  # validation error rides alongside it, that message is what the user needs to
-  # see and act on, so it wins — checking `not_found?` first would drop it.
+  # `NotFound` implements the protocol but usually renders nothing. Alone, it
+  # gives the not-found message. Next to a real validation error, that error's
+  # message wins.
   defp invalid_message(%Ash.Error.Invalid{errors: errors} = error, resource) do
     {input_errors, ours} = Enum.split_with(List.wrap(errors), &input_error?/1)
     messages = input_errors |> Enum.flat_map(&error_sentences(&1, resource)) |> Enum.uniq()
 
     cond do
       messages != [] ->
-        # Report our own errors even when a real validation message rides
-        # alongside one and is what the user ends up seeing.
+        # Our own errors are still reported when a validation message is shown.
         if ours != [], do: report_error(error)
         Enum.join(messages, "\n")
 
@@ -201,20 +185,16 @@ defmodule AshQuick.LiveView.ActionErrors do
     end
   end
 
-  # An input error is free to carry no message of its own — `add_error(field:
-  # :price)` is a validation refusing a value and saying nothing about why — and
-  # `to_form_error/1` then renders nothing. Which field was refused is still a
-  # sentence a person can act on, and without one the error contributes no
-  # message at all: `invalid_message/1` finds nothing to show, reports the
-  # refusal as our bug, and answers a bad input with `generic_message/0`.
+  # An input error can have no message, such as `add_error(field: :price)`. Then
+  # the field is named, so the user still gets a sentence.
   defp field_sentences(%{field: field}, resource) when not is_nil(field),
     do: [invalid_field_sentence(field, resource)]
 
   defp field_sentences(%{fields: [_ | _] = fields}, resource),
     do: Enum.map(fields, &invalid_field_sentence(&1, resource))
 
-  # A validation returning `{:error, "..."}` names no field, and AshPhoenix
-  # renders such an error to nothing at all. Its message is what it says.
+  # A validation returning `{:error, "..."}` names no field. Its message is
+  # shown as it is.
   defp field_sentences(%{message: message} = error, _resource)
        when is_binary(message) and message != "",
        do: [translate(message, Map.get(error, :vars))]
@@ -260,8 +240,7 @@ defmodule AshQuick.LiveView.ActionErrors do
     |> Enum.uniq()
   end
 
-  # An error that says nothing has nothing to show under an input either, so it
-  # is named by its field wherever that is, as `invalid_message/1` names it.
+  # An error with no message is named by its field here too.
   defp error_unplaced_sentences(error, inputs, resource) do
     error
     |> AshPhoenix.FormData.Error.to_form_error()
@@ -279,13 +258,10 @@ defmodule AshQuick.LiveView.ActionErrors do
     end
   end
 
-  # `to_form_error/1` yields the fragment a form shows against an input, which
-  # has to stand on its own here, so the field it is against goes in front:
-  # "Name: is required". Always, and set off by a colon, because whether a
-  # message is a fragment or a whole sentence is up to its author, and nothing
-  # in its text says which: a first capital letter is absent from Arabic, and a
-  # sentence may open with a digit or a fragment with an acronym. Translated
-  # first, so the field goes in front of the message the person reads.
+  # `to_form_error/1` gives a fragment meant to sit next to an input. Here the
+  # field label goes in front: "Name: is required". Always with a colon, because
+  # the text cannot tell a fragment from a sentence. The message is translated
+  # first.
   defp sentence({field, message, vars}, resource) when is_binary(message) do
     message = translate(message, vars)
 
@@ -340,8 +316,8 @@ defmodule AshQuick.LiveView.ActionErrors do
 
   def renderable_vars(_source, error), do: error
 
-  # Left as they are when they render, so a translator still gets the integer
-  # `:count` it picks a plural form by.
+  # Kept as they are when they can be rendered, so a translator still gets the
+  # integer `:count` for plurals.
   defp stringifiable_var(value) when is_list(value), do: var_to_string(value)
 
   defp stringifiable_var(value),
@@ -367,9 +343,8 @@ defmodule AshQuick.LiveView.ActionErrors do
     end)
   end
 
-  # A list implements `String.Chars` but only converts when it is chardata, so
-  # a list of atoms (`one_of: [:a, :b]`) raises through `to_string/1` all the
-  # same.
+  # A list only converts when it is chardata, so a list of atoms (`one_of: [:a,
+  # :b]`) raises in `to_string/1`.
   defp var_to_string(value) when is_list(value) do
     List.to_string(value)
   rescue

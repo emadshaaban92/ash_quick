@@ -1,8 +1,7 @@
 defmodule AshQuick.LiveView.CellFilterMenu do
   @moduledoc false
-  # A table cell's filter menu: the columns that draw one, its entries, read
-  # off the record as the page holds it, and the row a picked entry adds to
-  # the list's custom filter.
+  # The filter menu of a table cell: which columns have one, its entries, and
+  # the filter row a picked entry adds.
   import Phoenix.LiveView, only: [push_patch: 2, put_flash: 3]
   import Phoenix.Component, only: [assign: 3]
 
@@ -14,20 +13,17 @@ defmodule AshQuick.LiveView.CellFilterMenu do
   alias AshQuick.LiveView.URLParams
   alias AshQuick.LiveView.QuickView.Options
 
-  # A cell's filter menu, opened: its entries are read off the record as the
-  # page holds it, and only the one open cell's are kept, as only the one
-  # open row's actions are. A cell with none, or one the page has no menu
-  # on, opens to none.
+  # Opens a cell's menu. Only the open cell's entries are kept. A cell without
+  # choices opens empty.
   def handle_list_events(
         "cell_filter_open",
         %{"id" => id, "column" => column},
         socket,
         _options
       ) do
-    # Focus and click both open a menu (see `ListView.record_actions/1`), so
-    # the second asks again for the menu already open. It is read afresh all
-    # the same, as a live update may have changed the cell since the first:
-    # an assign equal to the one held draws nothing.
+    # Focus and click both open the menu (see `ListView.record_actions/1`). The
+    # entries are read again each time, because a live update may have changed
+    # the cell.
     choices =
       case cell_choices(socket, id, column) do
         {:ok, _filter_field, choices} -> choices
@@ -37,14 +33,10 @@ defmodule AshQuick.LiveView.CellFilterMenu do
     {:halt, assign(socket, :cell_menu, %{id: id, column: column, choices: choices})}
   end
 
-  # A cell menu's choice: the row it adds is read off the record as the page
-  # holds it, by `CellFilter.choices/4`, which drew the menu, so the event
-  # names only the record, the column and which entry was picked. The entry
-  # must be the one the open menu shows at that place: a live update can
-  # change the cell under an open menu, and the entry read off the record now
-  # would then be another than the one clicked. One naming a record not on
-  # the page, a column with no menu, an entry the open menu does not show,
-  # or one the cell no longer offers filters by nothing and says so.
+  # A picked entry. The event names only the record, the column and the entry
+  # index, and `CellFilter.choices/4` builds the filter row. The entry must
+  # match what the open menu shows, because a live update can change the cell
+  # under an open menu. Anything else adds no filter and shows a flash.
   def handle_list_events(
         "cell_filter",
         %{"id" => id, "column" => column, "choice" => choice},
@@ -59,8 +51,7 @@ defmodule AshQuick.LiveView.CellFilterMenu do
       row = CellFilter.row(picked, filter_field)
       filter = CustomFilter.and_also(socket.assigns.params.custom_filter, row)
 
-      # A row past the bounds a list reads a filter in would have the list
-      # refuse the whole filter; the page keeps the one it has instead.
+      # A filter over the size limits is not applied.
       if CustomFilter.within_bounds?(filter) do
         params = URLParams.change_custom_filter(socket.assigns.params, filter)
         {:halt, push_patch(socket, to: URLParams.full_path(socket.assigns.path, params))}
@@ -76,9 +67,8 @@ defmodule AshQuick.LiveView.CellFilterMenu do
       when event in ["cell_filter_open", "cell_filter"],
       do: {:halt, put_flash(socket, :error, ListFilterGuard.refused_filter_message())}
 
-  # What the cell of record `id` in `column` offers, and the `FilterField` its
-  # rows name: only a cell of a column the page draws a menu on, of a record
-  # on the page.
+  # The choices of the cell at record `id` and `column`, with its `FilterField`.
+  # Only for a record on the page and a column with a menu.
   defp cell_choices(socket, id, column) when is_binary(id) and is_binary(column) do
     with %{filter_field: %FilterField{} = filter_field, emptiness?: emptiness?} <-
            (socket.assigns[:cell_filters] || %{})[column],
@@ -127,8 +117,8 @@ defmodule AshQuick.LiveView.CellFilterMenu do
     end
   end
 
-  # Which entry of a cell's menu was picked. `Enum.at/2` reads a negative
-  # index from the end, so none is taken.
+  # The index of the picked entry. Negative ones are refused, because
+  # `Enum.at/2` would count from the end.
   defp choice_index(choice) when is_integer(choice) and choice >= 0, do: choice
 
   defp choice_index(choice) when is_binary(choice) do

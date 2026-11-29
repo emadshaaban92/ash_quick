@@ -1,19 +1,14 @@
 defmodule AshQuick.LiveView.BulkForm do
   @moduledoc false
   # The form of a bulk action that takes input: one set of values for every
-  # selected row, built before any of them is in hand.
+  # selected row.
   #
-  # Ash builds a changeset for one record, running the action's changes and
-  # validations against it as it does. There is no record here, and building
-  # over a blank struct would judge the values against a record nobody chose:
-  # a validation reading the record answers about an empty one, and a change
-  # reading it can raise. So the action is never built. The form is an
-  # `AshPhoenix.Form` for the rendering and params it does well, held off its
-  # action by an error `prepare_source/1` puts on the changeset — Ash builds
-  # nothing over an invalid changeset — and its source is replaced by one that
-  # checks the inputs alone, through the same casts and constraints Ash would
-  # apply: each argument and accepted attribute cast to its type, and each
-  # required one present. What depends on a record is the run's to refuse.
+  # There is no record to build a changeset for, and a blank struct would make
+  # validations and changes run against an empty record. So the action is never
+  # built. `prepare_source/1` puts an error on the changeset to stop Ash, and
+  # the form's source is replaced by one that only casts the inputs and checks
+  # the required ones. Anything that depends on a record is checked when the
+  # action runs.
 
   alias Ash.Error.Changes.Required
   alias AshQuick.LiveView.FormParams
@@ -42,12 +37,10 @@ defmodule AshQuick.LiveView.BulkForm do
     |> check_inputs(action)
   end
 
-  # The attributes `action` accepts, and the attributes its arguments are named
-  # like (the form prefills such an argument from the record's field), that the
-  # actor may not see on every record the resource's primary read returns, or
-  # its first read without a primary one. There are no records here to ask
-  # about, so a field hidden on some records only is left out too. With no read
-  # to ask through, nothing can be checked, and all of them are left out.
+  # The accepted attributes, and the attributes that share a name with an
+  # argument, that the actor may not see on every record. There are no records
+  # here, so a field hidden on only some records is left out too. With no read
+  # action to ask, all of them are left out.
   defp hidden_fields(resource, action, scope) do
     named =
       for %{name: name} <- action.arguments,
@@ -93,7 +86,7 @@ defmodule AshQuick.LiveView.BulkForm do
     source =
       form.data
       |> Ash.Changeset.new()
-      # `params` is what a field whose value did not cast shows again.
+      # `params` lets a field whose value did not cast show it again.
       |> Map.merge(%{
         action: action,
         action_type: action.type,
@@ -106,8 +99,8 @@ defmodule AshQuick.LiveView.BulkForm do
     %{form | source: source, valid?: source.valid?}
   end
 
-  # Left out of the post, an attribute is left as each row has it, so only a
-  # posted one is required to hold a value.
+  # An attribute left out of the post keeps each row's value, so only a posted
+  # one is required.
   defp cast_attributes(changeset, action, params) do
     action
     |> Map.get(:accept, [])
@@ -156,7 +149,6 @@ defmodule AshQuick.LiveView.BulkForm do
   defp value(changeset, name, :attribute), do: Ash.Changeset.get_attribute(changeset, name)
   defp value(changeset, name, :argument), do: Ash.Changeset.get_argument(changeset, name)
 
-  # A value that failed to cast already says so; "is required" beside it would
-  # describe the cast rather than what was typed.
+  # A value that failed to cast already has an error.
   defp errored?(changeset, name), do: Enum.any?(changeset.errors, &(Map.get(&1, :field) == name))
 end

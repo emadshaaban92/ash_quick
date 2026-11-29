@@ -7,20 +7,15 @@ defmodule AshQuick.Display.Transformer do
   @inferred_labels [:display_name, :name]
   @labelable_fields [Ash.Resource.Attribute, Ash.Resource.Calculation, Ash.Resource.Aggregate]
 
-  # "/users" and "/admin/users", but not "/users/" (a page at "/users//<id>"),
-  # "//host" (a link to another host), anything carrying a query, a dynamic
-  # segment (":org_id", "*rest") nothing can fill, or a "." or ".." segment.
+  # Allows "/users" and "/admin/users". Refuses a trailing slash, "//host", a
+  # query, a dynamic segment (":org_id", "*rest") and "." or ".." segments.
   @base_path ~r{\A(/(?!\.\.?(?:/|\z))[^/?#\s:*]+)+\z}
 
-  # Every field the resource offers has to be in the DSL state before its label
-  # can be resolved against them, and a calculation added by another extension's
-  # transformer is a legitimate label.
+  # Runs last, so a calculation added by another extension can be the label.
   @impl true
   def after?(_), do: true
 
-  # Resolves `label` while the resource compiles, so that reading it back is the
-  # whole of answering "what is this record called?". The conventions are matched
-  # here, once, and nowhere else — `AshQuick.Info` only reads what this wrote.
+  # Resolves `label` at compile time. `AshQuick.Info` only reads the result.
   @impl true
   def transform(dsl_state) do
     with {:ok, label} <- label(dsl_state),
@@ -42,8 +37,8 @@ defmodule AshQuick.Display.Transformer do
     end
   end
 
-  # Whether a QuickView serves it is the router's to say, and the router
-  # compiles after the resources: `mix ash_quick.check` holds that.
+  # Whether a QuickView serves the path is checked by `mix ash_quick.check`,
+  # because the router compiles after the resources.
   defp validate_path(dsl_state) do
     case Transformer.get_option(dsl_state, [:ash_quick, :display], :path) do
       nil ->
@@ -75,13 +70,8 @@ defmodule AshQuick.Display.Transformer do
     end
   end
 
-  # Both conventions are names a human recognises, and between them they cover
-  # nearly every resource, so the common case stays zero-config. What is
-  # deliberately not here is an `:id` rung: a uuid is the never-crash answer
-  # rather than a label, and falling back to it turns "nobody has said what this
-  # is called" into something that looks like an answer. Refusing instead puts
-  # the question in front of whoever is adding the extension, with the resource
-  # open.
+  # There is no fallback to `:id`: an id is not a label. A resource with no
+  # label field must declare one.
   defp infer_label(dsl_state) do
     case Enum.find(@inferred_labels, &labelable_field?(dsl_state, &1)) do
       nil -> {:error, no_label_error(dsl_state)}
@@ -136,8 +126,7 @@ defmodule AshQuick.Display.Transformer do
     )
   end
 
-  # A relationship is a field too, and naming one holds a struct rather than
-  # something renderable, so it is not a label.
+  # A relationship holds a struct, so it cannot be a label.
   defp labelable_field?(dsl_state, field) do
     case Ash.Resource.Info.field(dsl_state, field) do
       %struct{} -> struct in @labelable_fields

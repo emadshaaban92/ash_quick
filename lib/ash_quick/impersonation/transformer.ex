@@ -1,22 +1,12 @@
 defmodule AshQuick.Impersonation.Transformer do
   @moduledoc false
-  # Adds the update action both ends of an impersonation authorize against, to
-  # the configured `:actor_resource` and to nothing else.
+  # Adds the impersonation update action to the configured `:actor_resource`.
   #
-  # It writes nothing — `AshQuick.Impersonation.NoOp` hands the record straight
-  # back — so what it is for is the two things running an action gets: the
-  # resource's policy decides who may impersonate whom, and the audit log
-  # records that they did. Nothing else about an impersonation is written
-  # anywhere, so that entry is the whole trail.
+  # The action writes nothing (`AshQuick.Impersonation.NoOp`). It exists so the
+  # resource's policy decides who may impersonate whom, and so the audit log
+  # records it.
   #
-  # Generating it offers nothing by itself. An action nothing authorizes is one
-  # nobody can run, and a host that wants impersonation still has to wire the
-  # token, the register and the page. What the resource gains by standing still
-  # is the place for its policy to say who may stand in for whom — including
-  # nobody.
-  #
-  # Add-if-absent, like the rest of AshQuick's generated pieces: a resource that
-  # writes its own action of that name keeps it whole.
+  # A resource that writes its own action with that name keeps it.
   use Spark.Dsl.Transformer
 
   alias Ash.Resource.Builder
@@ -33,9 +23,8 @@ defmodule AshQuick.Impersonation.Transformer do
     if Impersonation.resource?(dsl_state) and is_nil(Ash.Resource.Info.action(dsl_state, action)) do
       Builder.add_action(dsl_state, :update, action,
         accept: [],
-        # The manual implementation is reached through the non-atomic path, and
-        # an atomic version of "change nothing" would skip the changeset the
-        # audit entry is built from.
+        # Not atomic: an atomic no-op would skip the changeset the audit entry
+        # is built from.
         require_atomic?: false,
         manual: AshQuick.Impersonation.NoOp,
         description: "Authorizes and records one actor standing in for this one. Writes nothing."

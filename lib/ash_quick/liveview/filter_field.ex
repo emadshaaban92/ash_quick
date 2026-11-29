@@ -1,24 +1,21 @@
 defmodule AshQuick.LiveView.FilterField do
   @moduledoc false
-  # A field a list's filter row can name: one of the list's resource, one of
-  # a resource a public belongs_to relationship reaches, one hop away, or a
-  # record row, which picks the related records themselves.
+  # A field a filter row can name: a field of the list's resource, a field one
+  # public belongs_to away, or a record row, which picks related records.
   #
-  #   * `:name` — what a row holds and its URL carries: `"code"`, or the
-  #     path joined by dots, `"brand.name"`, as a list column's
-  #     `QuickField.data_field/1` names one. A record row's is its path:
-  #     `"brand"`, `"tags.tag_group"`.
-  #   * `:spec` — how `filterable:` names it: `:code`, `{:brand, :name}`, or
-  #     a record row's `:brand` or `{:tags, :tag_group}`.
-  #   * `:relationship` — the relationship it is reached through, the last
-  #     hop of a record row's path, or `nil`.
-  #   * `:field` — the Ash attribute, aggregate or calculation itself; a
-  #     record row's is its destination's primary key, which its values are.
-  #   * `:resource` — the resource holding `:field`: the list's, or the
-  #     relationship's destination. Its labels name the field and its values.
-  #   * `:record?` — whether the row picks records of `:resource`.
-  #   * `:path` — a record row's relationships, by name, `[:tags, :tag_group]`.
-  #   * `:hops` — the relationships themselves, in the same order.
+  #   * `:name` - what a row and its URL hold: `"code"`, or the dotted path
+  #     `"brand.name"`. A record row's is its path: `"brand"`,
+  #     `"tags.tag_group"`.
+  #   * `:spec` - how `filterable:` names it: `:code`, `{:brand, :name}`, or a
+  #     record row's `:brand` or `{:tags, :tag_group}`.
+  #   * `:relationship` - the relationship it is reached through (the last hop
+  #     of a record row's path), or `nil`.
+  #   * `:field` - the Ash attribute, aggregate or calculation. A record row's
+  #     is the destination's primary key.
+  #   * `:resource` - the resource that has `:field`.
+  #   * `:record?` - whether the row picks records of `:resource`.
+  #   * `:path` - a record row's relationship names, `[:tags, :tag_group]`.
+  #   * `:hops` - the relationships themselves, in the same order.
 
   use Gettext, backend: AshQuick.Gettext
 

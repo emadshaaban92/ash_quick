@@ -1,8 +1,7 @@
 defmodule AshQuick.LiveView.FormUploads do
   @moduledoc false
   # The uploads a form allows: one per attachment field, at any depth, under a
-  # name a sub-form keeps across renumbering, written by the browser or over
-  # the socket.
+  # name a sub-form keeps when rows are renumbered.
   import Phoenix.LiveView, only: [allow_upload: 3, cancel_upload: 3]
   import Phoenix.Component, only: [assign: 3]
   alias AshQuick.LiveView.AttachmentUpload
@@ -73,15 +72,12 @@ defmodule AshQuick.LiveView.FormUploads do
 
   defp maybe_allow_upload(_form, _field, socket, _root?), do: socket
 
-  # A sub-form's name is its position — `form[images][2]` — and removing a row
-  # renumbers every row after it. An upload keeps the name it was allowed
-  # under, and with it whatever was picked into it, so naming a sub-form's
-  # upload after the sub-form's current name would save the removed row's file
-  # onto the row that took its place, and look for a later row's file under a
-  # name no row has any more. So each sub-form keeps the name its uploads were
-  # allowed under: `ash_quick_upload_names` maps a sub-form's current name to
-  # it, wherever the two differ. A form built anew starts without any
-  # (`assign_issued_attachment_keys/1`).
+  # A sub-form's name is its position (`form[images][2]`), and removing a row
+  # renumbers the rows after it. An upload keeps the name it was allowed under,
+  # with its picked files. If uploads were named after the current position, a
+  # removed row's file would be saved on the row that took its place. So
+  # `ash_quick_upload_names` maps a sub-form's current name to its upload name
+  # when they differ.
 
   @doc false
   def upload_name(assigns, form, field) do
@@ -90,9 +86,8 @@ defmodule AshQuick.LiveView.FormUploads do
   end
 
   @doc false
-  # The page's `@uploads` as the form reads them: each under the name of the
-  # field it belongs to now, `"#{phx_field.name}_upload"`, which is how the
-  # built-in inputs, a custom template and a widget all look one up.
+  # The page's `@uploads` keyed as the form reads them:
+  # `"#{phx_field.name}_upload"` for the field's current name.
   def with_upload_names(%{@upload_names => names, uploads: %{} = uploads} = assigns)
       when map_size(names) > 0 do
     aliased =
@@ -108,8 +103,8 @@ defmodule AshQuick.LiveView.FormUploads do
 
   def with_upload_names(assigns), do: assigns
 
-  # The field an upload named under `prefix` belongs to, when it is one of that
-  # sub-form's own fields rather than one of a sub-form below it.
+  # The field an upload named under `prefix` belongs to, when it is a field of
+  # that sub-form itself.
   defp field_of_upload(name, prefix) do
     with ^prefix <> "[" <> rest <- name,
          [field] <- Regex.run(~r/^([^\[\]]+)\]_upload$/, rest, capture: :all_but_first) do
@@ -119,9 +114,8 @@ defmodule AshQuick.LiveView.FormUploads do
     end
   end
 
-  # A sub-form new to this page takes its own name for its uploads, unless a
-  # row renumbered onto that name still holds it; then it takes a name no
-  # upload has been allowed under yet.
+  # A new sub-form uses its own name for its uploads. If a renumbered row still
+  # holds that name, it gets a fresh one.
   defp name_sub_form_uploads(socket, form) do
     form
     |> sub_forms()
@@ -156,9 +150,8 @@ defmodule AshQuick.LiveView.FormUploads do
     |> Enum.flat_map(&[&1 | sub_forms(&1)])
   end
 
-  # After `remove-form`: the removed sub-form's picks are cancelled, so a row
-  # later given its name starts empty, and every sub-form left keeps the
-  # uploads it had under whatever name it has now.
+  # After `remove-form`: the removed sub-form's picks are cancelled, and every
+  # other sub-form keeps its uploads under its new name.
   @doc false
   def follow_removed_sub_form(socket, held, form, path) do
     if AshPhoenix.Form.has_form?(held, path) do
@@ -189,9 +182,8 @@ defmodule AshQuick.LiveView.FormUploads do
 
   defp sub_form_at(form, [field | path]), do: form.forms |> Map.fetch!(field) |> sub_form_at(path)
 
-  # Each sub-form of `held` with the one it is in `form` — the same rows, in
-  # the same order, less the removed one — and every sub-form that went with
-  # the removed one.
+  # Pairs each sub-form of `held` with the same row in `form`, and collects the
+  # sub-forms that were removed.
   defp pair_sub_forms(held, form, removed) do
     Enum.reduce(held.forms, {[{held.name, form.name}], []}, fn {field, held_sub}, acc ->
       now = Map.get(form.forms, field)
@@ -232,13 +224,11 @@ defmodule AshQuick.LiveView.FormUploads do
     end)
   end
 
-  # A storage module that names an upload target has the browser write to it;
-  # one that does not takes the bytes over the socket (`AshQuick.Storage`,
-  # "Browser uploads").
+  # With a storage module that gives an upload target, the browser uploads to
+  # it. Otherwise the bytes go over the socket (`AshQuick.Storage`, "Browser
+  # uploads").
   #
-  # A field the root form's state hides or disables gets no upload target: the
-  # page draws no input to post its key, and the object would sit in the store
-  # unused.
+  # A field the form state hides or disables gets no upload target.
   defp upload_transport(form, field, constraints) do
     case Storage.upload_mode() do
       :external ->
@@ -255,21 +245,17 @@ defmodule AshQuick.LiveView.FormUploads do
     end
   end
 
-  # A field on a nested sub-form is left to the save path: its params live under
-  # a path this handler has no way to address from the root form.
+  # A field on a nested sub-form is handled at save.
   defp upload_progress_handler(_upload_name, _field, _constraints, false) do
     fn _name, _entry, socket -> {:noreply, socket} end
   end
 
-  # `auto_upload: true` means the bytes are already in the store by the time the
-  # last entry reports done — the form just does not know about them until a
-  # save consumes them. Consuming here instead puts them into the form's params
-  # as soon as they land, so a field the action folds into an attribute (an
-  # `add_*` argument over an embedded array, say) shows its images straight
-  # away rather than only after a save.
+  # With `auto_upload: true` the files are stored before a save. Consuming them
+  # here puts them in the form's params at once, so an `add_*` argument folded
+  # into an attribute shows its images right away.
   #
-  # A field the form's state hides or disables takes nothing: what was pushed
-  # for it is cancelled rather than stored.
+  # A field the form state hides or disables takes nothing, and its upload is
+  # cancelled.
   defp upload_progress_handler(upload_name, field, constraints, true) do
     fn _name, _entry, socket ->
       if FormStateFlow.takes_upload?(socket, socket.assigns.form, field) do

@@ -58,7 +58,8 @@ defmodule AshQuick.LiveView.EnumOptions do
   end
 
   @doc false
-  # The pairs before translating: the msgids `mix ash_quick.gen.gettext` lists.
+  # The pairs before translation. These are the msgids `mix
+  # ash_quick.gen.gettext` lists.
   def english_options(field, resource \\ nil) do
     {type, constraints} = item_type(field)
 
@@ -111,15 +112,13 @@ defmodule AshQuick.LiveView.EnumOptions do
     type |> english_label(field, resource, value) |> Labels.translate(context(field, resource))
   end
 
-  # The atom among `values` a string names, or the value as given. A string
-  # enum's values are strings, so none of them is matched here.
+  # The atom in `values` that a string names, or the value as given.
   defp offered(values, value) when is_binary(value) and is_list(values),
     do: Enum.find(values, value, &(is_atom(&1) and Atom.to_string(&1) == value))
 
   defp offered(_values, value), do: value
 
-  # A value is translated under its resource and field: "Cancelled" agrees
-  # with the noun its field describes.
+  # A value is translated in the context of its resource and field.
   defp context(field, resource), do: Labels.context(resource, Map.get(field, :name))
 
   defp english_label(type, field, resource, value) do

@@ -28,11 +28,9 @@ defmodule AshQuick.Timezones do
   every reader is offered the same.
   """
 
-  # One zone per clock kept today: zones that agree on their offset and on
-  # when they change it are one entry, under the zone the most people know
-  # it by, and labelled with the places that keep it. Each must be a
-  # canonical zone a browser's `Intl` knows, since the browser composes the
-  # instant in it.
+  # One entry per group of zones that share an offset and the dates it changes,
+  # under the best-known zone. Each must be a canonical zone that a browser's
+  # `Intl` knows.
   @clocks [
     {"Pacific/Pago_Pago", "Pago Pago, Midway"},
     {"Pacific/Honolulu", "Honolulu"},

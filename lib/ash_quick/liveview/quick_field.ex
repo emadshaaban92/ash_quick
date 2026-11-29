@@ -12,10 +12,9 @@ defmodule AshQuick.LiveView.QuickField do
   defstruct [:path, :label, :context, :widget, :data_field]
 
   @doc false
-  # A field as written under `:fields`, with the label it is drawn with: its
-  # `label:`, or the label the resource owning the field its path reaches
-  # declares for it (`AshQuick.Labels`), or that field's name humanized. The
-  # label is translated under that resource's context.
+  # A field as written under `:fields`, with its label: its `label:`, or the
+  # label declared by the resource that owns the field its path reaches
+  # (`AshQuick.Labels`), or the humanized name.
   def normalize(spec, resource \\ nil) do
     field = build(spec)
     {owner, name} = labelled_by(field.path, resource)
@@ -52,10 +51,9 @@ defmodule AshQuick.LiveView.QuickField do
     end
   end
 
-  # The resource and the name a field is labelled by. A field on the resource
-  # is labelled as the resource labels it. A path one hop into a relationship
-  # is labelled by the field it reaches there; a longer one, or one stopping at
-  # the related record, by the relationship.
+  # The resource and name a field is labelled by. A path one hop into a
+  # relationship is labelled by the field it reaches. A longer path, or one that
+  # stops at the related record, is labelled by the relationship.
   defp labelled_by(field, resource) when is_atom(field), do: {resource, field}
 
   defp labelled_by([{relationship, nested}], resource) when is_atom(nested),
@@ -75,11 +73,10 @@ defmodule AshQuick.LiveView.QuickField do
   end
 
   @doc false
-  # Whether `rest`, the part of a field path past a relationship onto
-  # `destination`, names the related record itself: nothing more (the field
-  # stops at the relationship), or the destination's display label. The one
-  # rule both the details query, which loads the hint of every record a field
-  # names, and the details page, which links them, ask.
+  # Whether `rest`, the part of a path after a relationship to `destination`,
+  # names the related record itself: it is empty, or it is the destination's
+  # display label. Used by the details query (to load hints) and the details
+  # page (to link).
   def names_record?(destination, rest) do
     if Ash.Resource.Info.resource?(destination) and
          not Ash.Resource.Info.embedded?(destination) and
@@ -92,9 +89,9 @@ defmodule AshQuick.LiveView.QuickField do
   end
 
   @doc false
-  # Each record `path` names on a `resource` record, as the relationships that
-  # reach it and its resource, at any depth: `:store` and `[store: :name]`
-  # name a store, `[product: [brand: :name]]` a brand.
+  # Each record `path` names, as the relationship chain and its resource, at any
+  # depth: `:store` and `[store: :name]` name a store, `[product: [brand:
+  # :name]]` a brand.
   def named_records(resource, path), do: named_records(resource, path, [])
 
   defp named_records(resource, name, chain) when is_atom(name),

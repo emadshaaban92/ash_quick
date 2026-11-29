@@ -3,8 +3,8 @@ defmodule AshQuick.Labels.Help do
   # One `help` under a resource's `ash_quick do labels do ... end end`.
   defstruct [:name, :help, :action, :__spark_metadata__]
 
-  # The help text itself, trimmed. `false` is refused with a reason: help
-  # comes only from `help` entries, so a field with none already draws none.
+  # The help text, trimmed. `false` is refused: a field without a `help` entry
+  # already draws none.
   @doc false
   def text(text) when is_binary(text), do: {:ok, String.trim(text)}
 

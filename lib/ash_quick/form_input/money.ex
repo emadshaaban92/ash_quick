@@ -25,8 +25,8 @@ defmodule AshQuick.FormInput.Money do
 
   @behaviour AshQuick.FormInput
 
-  # ex_money, optional to AshQuick, depends on Localize, so a form drawing a
-  # Money always has it; a build without either only needs the warning off.
+  # ex_money is optional and depends on Localize, so only the warning needs to
+  # be turned off.
   @compile {:no_warn_undefined, Localize.Currency}
 
   use Phoenix.Component
@@ -127,8 +127,7 @@ defmodule AshQuick.FormInput.Money do
     """
   end
 
-  # A fixed currency is no control of its own, so the amount box names it:
-  # read after the help, which says what the amount is, and before the errors.
+  # With a fixed currency, the amount box is described by the currency too.
   defp amount_describe_attrs(id, help, errors, true = _pick?),
     do: FieldHelp.describe_attrs(id, help, errors)
 
@@ -143,8 +142,8 @@ defmodule AshQuick.FormInput.Money do
     invalid ++ ["aria-describedby": Enum.join(described_by, " ")]
   end
 
-  # The map last posted, kept over the field's value: an amount cleared casts
-  # to nil, which would drop the currency picked beside it.
+  # The map last posted wins over the field's value: a cleared amount casts to
+  # nil, which would lose the picked currency.
   defp posted(%Phoenix.HTML.FormField{form: form, field: name}) do
     case Map.get(form.params || %{}, to_string(name)) do
       %{} = posted -> posted
@@ -152,8 +151,7 @@ defmodule AshQuick.FormInput.Money do
     end
   end
 
-  # What the input shows: a held `Money`, or the map last posted, whose amount
-  # is shown as typed.
+  # What the input shows: a held `Money`, or the map last posted.
   defp split(%{__struct__: Money, amount: amount, currency: currency}),
     do: {amount |> Decimal.to_string(:normal), to_string(currency)}
 
@@ -168,8 +166,7 @@ defmodule AshQuick.FormInput.Money do
   defp blank_to_nil(value), do: to_string(value)
 
   # A fixed currency posts from a hidden input, which LiveView never marks
-  # unused, so only the amount box and a currency select count as touching
-  # the field.
+  # unused. So only the amount box and the currency select count as touched.
   defp used?(%Phoenix.HTML.FormField{form: form, field: name}, pick?) do
     case Map.get(form.params || %{}, to_string(name)) do
       %{} = posted ->
@@ -185,9 +182,7 @@ defmodule AshQuick.FormInput.Money do
     end
   end
 
-  # Typed as a decimal is (`AshQuick.LiveView.FormInputs`): left to right but
-  # lined up with the page's other inputs, and a phone's number pad only when
-  # `min` rules out a minus. Its `class` joins the amount box's own.
+  # The same attributes as a decimal input (`AshQuick.LiveView.FormInputs`).
   defp number_attrs(%{constraints: constraints}) do
     min = if is_list(constraints), do: constraints[:min]
     FormInputs.attrs(%{type: Ash.Type.Decimal, constraints: [min: min]}, nil)
@@ -200,9 +195,8 @@ defmodule AshQuick.FormInput.Money do
 
   defp ex_money_opts(_field), do: []
 
-  # ISO 4217's current codes that name no money a form would price in: the
-  # precious metals, the bond-market and IMF units, the testing code and "no
-  # currency". Left out when the field names no `only`.
+  # ISO 4217 codes that are not money: precious metals, bond and IMF units, the
+  # testing code and "no currency". Left out unless the field sets `only`.
   @not_money ~w(XAG XAU XBA XBB XBC XBD XDR XPD XPT XSU XTS XUA XXX)a
 
   # Codes in the order ex_money's filter names them, else sorted.

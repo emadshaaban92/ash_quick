@@ -1,11 +1,7 @@
 defmodule AshQuick.LiveView.Digits do
   @moduledoc false
-  # A number as typed on a phone or keyboard set to Arabic or Persian, as
-  # the digits and point Ash reads: Arabic-Indic digits, `١٢٣`, and Eastern
-  # Arabic-Indic ones, `۱۲۳`, as `0` to `9`, the Arabic decimal separator
-  # `٫` as `.`, the Arabic thousands separator `٬` dropped, and the Arabic
-  # comma `،` as `,`, which a list of values or a decimal comma is typed
-  # with. Anything else is passed through as typed.
+  # Converts a number typed with Arabic or Persian digits and separators to
+  # ASCII: `١٢٣` and `۱۲۳` to digits, `٫` to `.`, `٬` dropped, and `،` to `,`.
 
   @doc "`value` with its Arabic and Persian digits and separators as ASCII."
   def normalize(value) when is_binary(value) do

@@ -1,7 +1,7 @@
 defmodule AshQuick.LiveView.FormParams do
   @moduledoc false
-  # How a form's params are shaped on their way into AshPhoenix: nested and
-  # embedded sub-forms, blank secrets, emptied selections and list arguments.
+  # Shapes a form's params before AshPhoenix reads them: nested and embedded
+  # sub-forms, blank secrets, emptied selections and list arguments.
   alias AshQuick.LiveView.Digits
   alias AshQuick.LiveView.EnumOptions
   alias AshQuick.LiveView.FormInputs
@@ -17,16 +17,11 @@ defmodule AshQuick.LiveView.FormParams do
     |> transform_nested_form_params(form)
   end
 
-  # `params` with the numbers typed into the inputs of `action` that hold one
-  # read the way Ash reads a number: trimmed, the digits an Arabic or Persian
-  # keyboard types and its separators as ASCII (`Digits.normalize/1`), and,
-  # on a field that takes a fraction or a `Money`'s amount
-  # (`AshQuick.FormInput.Money`), a decimal comma as a point. A phone's
-  # decimal pad in a comma locale offers only ",". The comma is read so only
-  # where it is the only separator and is not followed by exactly three
-  # digits: `1,000` could be a thousand, and is left as typed rather than
-  # read as one point nought. Ash refuses it for a float or decimal; ex_money
-  # reads a Money's as the thousand. Other inputs keep what was typed.
+  # Normalizes the numbers typed into `action`'s number inputs: trimmed, Arabic
+  # and Persian digits to ASCII (`Digits.normalize/1`), and a decimal comma to a
+  # point on a fraction or `Money` amount. A comma is only converted when it is
+  # the only separator and is not followed by exactly three digits: `1,000` is
+  # left as typed.
   @doc false
   def normalize_digits(params, resource, action) when is_map(params) do
     case action && action(resource, action) do
@@ -84,13 +79,9 @@ defmodule AshQuick.LiveView.FormParams do
     attributes ++ arguments
   end
 
-  # Each nested form's config in `forms` (and in those nested under it, built
-  # now or by an `updater` when the sub-form is added) given a
-  # `transform_params` that reads its numbers as `normalize_digits/3` does,
-  # before the one it already has. AshPhoenix runs a nested form's
-  # `transform_params` from its own config only, so the root form's
-  # `transform_nested_params/3` never sees an embed's or a related record's
-  # inputs.
+  # Gives each nested form config a `transform_params` that normalizes digits,
+  # before its own. AshPhoenix only runs a nested form's own `transform_params`,
+  # so the root's does not see nested inputs.
   @doc false
   def with_nested_digits(forms) when is_list(forms) do
     Enum.map(forms, fn
@@ -138,8 +129,8 @@ defmodule AshQuick.LiveView.FormParams do
     end
   end
 
-  # The input for a `sensitive?` field never shows the stored value, so on an
-  # update a blank one means "unchanged", not "clear it".
+  # A `sensitive?` input never shows the stored value, so on an update a blank
+  # one means "unchanged".
   defp keep_blank_secrets(%{type: :update, resource: resource, action: action}, params) do
     resource
     |> sensitive_inputs(action)
@@ -166,11 +157,9 @@ defmodule AshQuick.LiveView.FormParams do
     end
   end
 
-  # A list sub-form is left as AshPhoenix gives it: `[]` when the form counts
-  # it as touched and it holds no rows, and nothing when it is untouched. An
-  # untouched list is one the post left alone, or one the state holds back
-  # (`AshQuick.LiveView.FormStateFlow` untouches it), so Ash never sees its
-  # argument and an update keeps the record's rows.
+  # A list sub-form is left as AshPhoenix gives it: `[]` when touched and empty,
+  # nothing when untouched. An untouched list is not sent to Ash, so an update
+  # keeps the record's rows.
   defp transform_nested_form_params(params, form) do
     for {name, opts} <- form.form_keys, opts[:type] == :single, reduce: params do
       params -> handle_empty_nested(params, to_string(name))
@@ -195,10 +184,9 @@ defmodule AshQuick.LiveView.FormParams do
     end
   end
 
-  # Each list argument the form takes over a relationship, filled with the
-  # ids of the records the relationship holds. The params it validates with
-  # restate the embeds drawn as sub-forms (`carry_embedded_params/2`): they
-  # start from the form's own, which on a form just built name none.
+  # Fills each list argument over a relationship with the ids of the related
+  # records. The embeds drawn as sub-forms are restated in the params
+  # (`carry_embedded_params/2`).
   @doc false
   def prefill_form_has_many_args(form, socket) do
     AshPhoenix.Form.arguments(form)
@@ -222,17 +210,11 @@ defmodule AshQuick.LiveView.FormParams do
     end
   end
 
-  # A change module on the action may seed an embedded attribute onto the
-  # changeset before submission. AshPhoenix builds embedded sub-forms from the
-  # loaded record (`changeset.data`), not from the change, so such a seeded
-  # value is not reflected in the form. Re-seed those sub-forms from the
-  # changeset's current value via params: this leaves `changeset.data` untouched
-  # (so anything captured from it on submit stays correct), and a real upload
-  # still overrides the prefilled value. Scalar fields already prefill because
-  # their value resolves through the changeset's changes.
-  # `carried` is merged under the seeded values, so re-seeding keeps whatever the
-  # caller has already typed. It is empty when the form is first built, which is
-  # the only point at which there is nothing to keep.
+  # A change on the action can set an embedded attribute on the changeset.
+  # AshPhoenix builds embedded sub-forms from `changeset.data`, so that value
+  # would not show. The sub-forms are re-seeded from the changeset's value
+  # through params. `carried` is merged under the seeded values, so typed values
+  # are kept.
   @doc false
   def prefill_changed_embedded_forms(form, carried \\ %{}) do
     seeded =
@@ -265,11 +247,11 @@ defmodule AshQuick.LiveView.FormParams do
 
   defp embedded_change_params(_changeset, _field, _type), do: :no_change
 
-  # An embed's value as the params a sub-form posts for it.
+  # An embed's value as sub-form params.
   @doc false
   def embedded_params(value), do: embedded_to_params(value)
 
-  # One attribute's value as a sub-form posts it.
+  # One attribute's value as sub-form params.
   @doc false
   def attribute_param(value, type), do: encode_embedded_value(value, type)
 
@@ -288,9 +270,7 @@ defmodule AshQuick.LiveView.FormParams do
     end)
   end
 
-  # Attachment values are carried through the form as the JSON the upload
-  # widget's hidden input submits, so a prefilled attachment round-trips on
-  # save exactly like a freshly-uploaded one.
+  # An attachment is carried as the JSON its hidden input submits.
   defp encode_embedded_value(nil, _type), do: nil
 
   defp encode_embedded_value(%AshQuick.AshTypes.Attachment.Value{} = value, _type) do
@@ -310,11 +290,8 @@ defmodule AshQuick.LiveView.FormParams do
     end
   end
 
-  # Validating with params that omit an embedded field clears it, and the params
-  # this fold starts from are whatever the caller last submitted — which on a
-  # page nothing has changed yet is nothing at all. Every embedded field the
-  # params do not restate is carried over from the changeset so the fold cannot
-  # drop what is already there.
+  # Validating with params that leave out an embedded field clears it. So every
+  # embedded field the params do not restate is carried over from the changeset.
   @doc false
   def carry_embedded_params(params, form) do
     Enum.reduce(form.form_keys, params, fn {field, config}, acc ->
@@ -332,11 +309,9 @@ defmodule AshQuick.LiveView.FormParams do
     end)
   end
 
-  # A multi-select emptied of its last pick posts no value under its name, only
-  # a `<name>_empty_selection` marker (`AshQuick.LiveView.Picker` posts one, as
-  # LiveSelect does). Read as absent, the field would fall back to the value the
-  # record holds, and the select would redraw every stored pick. The marker is
-  # the page saying the list is now empty, on the root form and on any sub-form.
+  # An emptied multi-select posts only a `<name>_empty_selection` marker
+  # (`AshQuick.LiveView.Picker`). Without reading it, the field would fall back
+  # to the record's value.
   @empty_selection "_empty_selection"
 
   @doc false
@@ -351,11 +326,10 @@ defmodule AshQuick.LiveView.FormParams do
 
   def put_emptied_selections(value), do: value
 
-  # A list argument left out of the post means "emptied", so it is put back
-  # as `[]`: only for an argument the form handles, never one it leaves out
-  # as hidden, which would then save over a value its reader never saw, and
-  # never one in `held`, the names the form's state hides or disables, which
-  # the page draws no input for either.
+  # A list argument missing from the post means "emptied", so it becomes `[]`.
+  # Not for an argument the form leaves out as hidden, which would save over a
+  # value the reader never saw, and not for one in `held` (hidden or disabled by
+  # the form state).
   @doc false
   def maybe_put_has_many(params, form, held \\ []) do
     form

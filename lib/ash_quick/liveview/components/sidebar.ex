@@ -141,9 +141,8 @@ defmodule AshQuick.LiveView.Components.Sidebar do
     """
   end
 
-  # A section with no heading has nothing to set it off from the one above, so
-  # the first of a run gets a rule. Consecutive headless sections read as one
-  # list of standalone links and share it, and the next heading ends the run.
+  # A section without a heading gets a rule above it. Sections without headings
+  # that follow each other share one rule.
   defp with_rules(sections) do
     [nil | sections]
     |> Enum.zip(sections)
@@ -156,21 +155,19 @@ defmodule AshQuick.LiveView.Components.Sidebar do
   defp heading?(%{group: nil}), do: false
   defp heading?(%{group: group}), do: length(group.paths) > 1
 
-  # The rule the registry matches everywhere else: an entry owns the paths under
-  # it, so a record marks the list it belongs to and `/scan/history` marks Scan.
+  # An entry owns the paths under it, so a record marks its list and
+  # `/scan/history` marks Scan.
   defp marked?(_entry, nil), do: false
   defp marked?(entry, current_path), do: Nav.Info.allowed?(current_path, [entry.path])
 
-  # The layout hands over whatever the page called `params`, which is only list
-  # state when the page is a QuickView list — a bulk importer has an assign of
-  # that name and a shape of its own. Anything else marks its entry with a
-  # plain link rather than a patch nothing can answer.
+  # The layout passes whatever the page calls `params`. Only a QuickView list's
+  # is list state. Any other page marks its entry with a plain link.
   defp list_params(%URLParams{} = params), do: URLParams.to_list_params(params)
   defp list_params(_params), do: nil
 
-  # An entry shuts the drawer rather than toggling it: from `lg` up the
-  # sidebar is pinned open with the drawer's classes still on it, and a toggle
-  # there would leave it "open" for the next time the window narrows.
+  # An entry closes the drawer and does not toggle it. From `lg` up the sidebar
+  # is pinned open, and a toggle there would leave it "open" for the next time
+  # the window narrows.
   defp close_sidebar do
     JS.add_class("hidden", to: "#sidebar-backdrop")
     |> JS.add_class("max-lg:-translate-x-full max-lg:rtl:translate-x-full",

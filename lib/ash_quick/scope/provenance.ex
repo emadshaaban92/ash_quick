@@ -25,10 +25,7 @@ defmodule AshQuick.Scope.Provenance do
 
   defstruct [:real_actor, :ip, :timezone, :locale, impersonating?: false]
 
-  # The one shared-context key AshQuick claims, namespaced so a host's own
-  # shared keys and a per-call `context:` can never collide with it. It lives
-  # here rather than on `AshQuick.Scope` so the implementations that read it
-  # back off a changeset don't have to depend on the module that writes it.
+  # The one shared-context key AshQuick uses.
   @context_key :ash_quick
 
   @doc """

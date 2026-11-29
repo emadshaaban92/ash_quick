@@ -160,8 +160,7 @@ defmodule AshQuick.LiveView.Mount do
   """
   def on_mount(:default, _params, _session, socket) do
     real_actor = socket.assigns[Config.actor_assign()]
-    # Once per mount: the session and the scope record the same answer, and a
-    # configured `{module, function, args}` runs once rather than twice.
+    # Read once per mount, so a configured `{module, function, args}` runs once.
     ip = connect_ip(socket)
     {session, socket} = resolve(socket, real_actor, ip)
 
@@ -267,8 +266,7 @@ defmodule AshQuick.LiveView.Mount do
     end
   end
 
-  # `true` is the shorthand for a transport left at its defaults, which offers
-  # no connect info at all.
+  # `true` means default transport options, which give no connect info.
   defp missing_connect_info(true), do: @required_connect_info
 
   defp missing_connect_info(config) when is_list(config) do
@@ -278,8 +276,7 @@ defmodule AshQuick.LiveView.Mount do
 
   defp missing_connect_info(_config), do: @required_connect_info
 
-  # Nobody signed in is no session: a sign-in page has nobody to register and
-  # nobody to stand in for.
+  # Nobody is signed in, so there is no session.
   defp resolve(socket, nil, _ip), do: {nil, socket}
 
   defp resolve(socket, real_actor, ip) do
@@ -288,15 +285,14 @@ defmodule AshQuick.LiveView.Mount do
         {impersonation, socket} = impersonation(params, socket, real_actor)
         {session(params, impersonation, real_actor, ip), socket}
 
-      # A disconnected render carries no params at all, so it has no tab to
-      # name — which is the same reason it is always the real actor.
+      # A disconnected render has no params, so it is always the real actor.
       _params ->
         {nil, socket}
     end
   end
 
-  # `nil` covers both "replayed no token" and "replayed one we refused". The two
-  # differ only in whether the tab is told to stop replaying it.
+  # `nil` means no token or a refused one. For a refused one the tab is told to
+  # stop sending it.
   defp impersonation(%{"impersonation" => token}, socket, real_actor) when is_binary(token) do
     case Token.resolve(token, real_actor) do
       nil -> {nil, LiveView.push_event(socket, "clear-impersonation", %{})}
@@ -312,10 +308,8 @@ defmodule AshQuick.LiveView.Mount do
     build(id, opened_at(tab), impersonation, real_actor, ip)
   end
 
-  # A tab that does not name itself is still identified by the impersonation it
-  # carries, which is what identified it before tabs named themselves at all. So
-  # a host serving an older `browser_session.js` keeps its kill switch and loses
-  # only the ordinary sessions from the register, rather than losing both.
+  # A tab that does not name itself (an older `browser_session.js`) is still
+  # identified by its impersonation, so it can still be revoked.
   defp session(
          _params,
          {_actor, %{id: id, started_at: started_at}} = impersonation,
@@ -325,8 +319,7 @@ defmodule AshQuick.LiveView.Mount do
     build(id, started_at, impersonation, real_actor, ip)
   end
 
-  # Nothing names this tab and it is standing in for nobody. There is no session
-  # to register and nothing a register could say about it.
+  # No tab id and no impersonation: no session.
   defp session(_params, nil, _real_actor, _ip), do: nil
 
   defp build(id, started_at, impersonation, real_actor, ip) do
@@ -341,10 +334,8 @@ defmodule AshQuick.LiveView.Mount do
 
   defp impersonating(%BrowserSession{} = session, nil), do: session
 
-  # The impersonation does not replace the session, it is a state of it: same
-  # tab, same id, same place in the register, now acting as somebody else. Its
-  # own start time comes from the signed token and is the one a kill-switch
-  # decision rests on.
+  # Impersonation is a state of the session: same tab and id. Its start time
+  # comes from the signed token.
   defp impersonating(%BrowserSession{} = session, {actor, %{id: id, started_at: started_at}}) do
     %BrowserSession{
       session
@@ -354,9 +345,8 @@ defmodule AshQuick.LiveView.Mount do
     }
   end
 
-  # The tab's claim about when it was opened. Shown, never trusted — opening a
-  # tab is not a privilege, so there is nothing here to lie your way into. A
-  # value that will not parse is treated as a tab that has only just said hello.
+  # When the tab says it was opened. Only shown, never trusted. A value that
+  # does not parse counts as now.
   defp opened_at(%{"started_at" => started_at}) when is_binary(started_at) do
     case DateTime.from_iso8601(started_at) do
       {:ok, at, _offset} -> at
@@ -374,17 +364,12 @@ defmodule AshQuick.LiveView.Mount do
     |> attach_tracking_hook(session)
   end
 
-  # Nothing to revoke on a tab that is only itself, and the register offers no
-  # control that would send here — ending an impersonation is not the same act
-  # as ending somebody's login, and this library does not do the second.
+  # A tab that is not impersonating has nothing to revoke.
   defp attach_revoke_hook(socket, %BrowserSession{actor: nil}), do: socket
 
-  # A privileged actor watching the live sessions ends one from another
-  # browser, or the token reaches its max age while the tab is still connected.
-  # Either way the server ends it: the tab is told to drop its token, and sent
-  # back to the page it is on, whose mount no longer resolves the token. The
-  # request to drop the token is a courtesy so the tab stops replaying it; a
-  # client that ignores it is refused at that mount all the same.
+  # An impersonation ends when it is revoked from the live sessions page or when
+  # the token reaches its max age. The tab is told to drop its token and is sent
+  # back to its page, where the mount no longer accepts the token.
   defp attach_revoke_hook(socket, %BrowserSession{impersonating_since: since}) do
     schedule_expiry(since)
 
@@ -402,14 +387,12 @@ defmodule AshQuick.LiveView.Mount do
 
     case socket.private[@path_private] do
       path when is_binary(path) -> LiveView.redirect(socket, to: path)
-      # A LiveView not mounted at the router has no path to go back to. It is
-      # left to the client, which is the one case this does not enforce.
+      # A LiveView not mounted at the router has no path to go back to.
       _path -> socket
     end
   end
 
-  # A second past the token's max age, so the remount it causes finds the
-  # token refused rather than racing its last valid moment.
+  # One second past the token's max age, so the remount finds it expired.
   defp schedule_expiry(%DateTime{} = since) do
     expires_at = DateTime.add(since, Config.impersonation_max_age() + 1, :second)
     delay = max(DateTime.diff(expires_at, DateTime.utc_now(), :millisecond), 0)
@@ -418,8 +401,7 @@ defmodule AshQuick.LiveView.Mount do
 
   defp schedule_expiry(_since), do: :ok
 
-  # Registering and reporting are one hook because they are one question asked
-  # repeatedly: where is this tab now? The first answer registers it.
+  # One hook registers the tab and then reports its path.
   defp attach_tracking_hook(%{router: nil} = socket, session) do
     track(session, nil)
     socket
@@ -430,15 +412,15 @@ defmodule AshQuick.LiveView.Mount do
       _params, uri, socket ->
         path = path(uri)
         track(session, path)
-        # Where an ended impersonation sends the tab back to.
+        # An ended impersonation sends the tab back here.
         {:cont, LiveView.put_private(socket, @path_private, path)}
     end)
   end
 
   defp track(session, path), do: BrowserSessionPresence.track_session(session, path)
 
-  # The query is where a QuickView keeps its search, filters, page and open
-  # modal, so a bare path would report every one of them as the same place.
+  # The query is kept, because a QuickView keeps its search, filters, page and
+  # open modal there.
   defp path(uri) when is_binary(uri) do
     case URI.parse(uri) do
       %URI{path: path, query: nil} -> path

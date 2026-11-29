@@ -61,10 +61,8 @@ if Code.ensure_loaded?(Igniter) do
       |> maybe_warn_label(resource)
     end
 
-    # Read off the resource as it stands, because every one of these is
-    # add-if-absent: a resource that already defines the attribute keeps exactly
-    # what it wrote, and reporting a column it already has would send someone
-    # looking for a migration that is not there.
+    # Read from the resource as it is. Each column is added only if absent, so a
+    # column the resource already defines is not reported.
     defp report(resource) do
       case Enum.reject(columns(resource), &Ash.Resource.Info.attribute(resource, elem(&1, 0))) do
         [] ->
@@ -99,9 +97,8 @@ if Code.ensure_loaded?(Igniter) do
       ] ++ actor_columns() ++ activation_column(resource)
     end
 
-    # Only when the application named an actor resource: with none configured
-    # there is nobody for the relationships to point at, and AshQuick generates
-    # neither.
+    # Only when the application names an actor resource. Without one AshQuick
+    # generates neither relationship.
     defp actor_columns do
       case AshQuick.Config.actor_resource() do
         nil ->
@@ -115,8 +112,7 @@ if Code.ensure_loaded?(Igniter) do
       end
     end
 
-    # `active` follows the declaration rather than the extension, so it is only
-    # listed for a resource that has already asked for it.
+    # `active` is listed only for a resource that declares `activation`.
     defp activation_column(resource) do
       if AshQuick.Info.activation?(resource) do
         [{:active, "boolean, not null, default true — from the declared `activation`"}]
@@ -125,8 +121,8 @@ if Code.ensure_loaded?(Igniter) do
       end
     end
 
-    # The one thing the extension will refuse to compile without, and the error
-    # arrives on the next `mix compile` rather than here — so it is said here.
+    # The extension refuses to compile without a label, and that error only
+    # shows on the next `mix compile`, so it is said here.
     defp maybe_warn_label(igniter, resource) do
       if labelled?(resource) do
         igniter

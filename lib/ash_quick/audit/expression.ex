@@ -1,24 +1,19 @@
 defmodule AshQuick.Audit.Expression do
   @moduledoc false
-  # The text an audit entry keeps for an expression a change asked the data
-  # layer to work out — `count + 1` — next to the `from` and `to` it came to.
+  # Renders the text an audit entry keeps for an expression a change set, such
+  # as `count + 1`.
   #
-  # Text rather than the expression: nothing will ever evaluate a stored one
-  # again, and the struct is Ash's internals, holding modules and shapes that
-  # change between versions. What a timeline needs is the intent, rendered by
-  # Ash's own `Inspect` implementations.
+  # Text is stored, not the expression struct: nothing evaluates it again, and
+  # the struct is Ash internals that change between versions.
   #
-  # The expression is kept as `AshQuick.Audit.Change` first sees it, after the
-  # action's own changes (`remember/1`). By the time the entry is written Ash has
-  # wrapped it, on the way to the data layer, in a check for each of the
-  # attribute's constraints and a required check, which together can bury
-  # `count + 1` under a dozen lines. What is already there when it is kept is
-  # the attribute type's own cast, undone here for a string, and the type an
-  # `^atomic_ref(...)` was read as.
+  # The expression is kept as it is right after the action's changes ran
+  # (`remember/1`). Later Ash wraps it in constraint checks, which would bury
+  # `count + 1` under a dozen lines. The attribute type's own cast is already
+  # there at that point and is undone here for a string.
   #
-  # Ash has also put every `^arg(...)`, `^actor(...)` and `^atomic_ref(...)` in
-  # by then, as a literal, so the text holds the values the caller passed. A
-  # secret among them is replaced before rendering (see `secrets/3`).
+  # Ash has also replaced every `^arg(...)`, `^actor(...)` and
+  # `^atomic_ref(...)` with a literal by then, so secrets are replaced before
+  # rendering (see `secrets/3`).
 
   alias Ash.Query.Function.Fragment
   alias Ash.Query.Function.If
@@ -30,8 +25,7 @@ defmodule AshQuick.Audit.Expression do
 
   defmodule Redacted do
     @moduledoc false
-    # Stands in for a secret inside an expression and renders as the marker the
-    # rest of the entry uses, unquoted, so it does not read as a string literal.
+    # Stands in for a secret. Renders as the redaction marker, unquoted.
     defstruct []
 
     defimpl Inspect do
@@ -41,9 +35,8 @@ defmodule AshQuick.Audit.Expression do
 
   defmodule Grouped do
     @moduledoc false
-    # An operator's operand that is itself an operator. Ash prints `left op
-    # right` without parentheses, so `(count + 1) * 2` would read
-    # `count + 1 * 2`, a different formula.
+    # An operand that is itself an operator. Ash prints without parentheses, so
+    # `(count + 1) * 2` would read `count + 1 * 2`.
     defstruct [:expression]
 
     defimpl Inspect do
@@ -56,8 +49,8 @@ defmodule AshQuick.Audit.Expression do
 
   @redacted "**redacted**"
 
-  # A top-level context key holding a map, which `AshQuick.Audit.Row` never
-  # copies into the row's `context`.
+  # The context key the expressions are kept under. `AshQuick.Audit.Row` never
+  # copies it into the row.
   @context :ash_quick_audit_expressions
 
   @doc """
@@ -84,9 +77,8 @@ defmodule AshQuick.Audit.Expression do
     end
   end
 
-  # What is kept is still calls by name — `if`, `string_trim` — as written.
-  # Ash resolves them into the functions they name before the data layer sees
-  # them, and so does this, so a wrapper is recognised by what it is.
+  # Resolves calls written by name (`if`, `string_trim`) into their functions,
+  # as Ash does before the data layer sees them.
   defp hydrate(expression, resource) do
     case Ash.Filter.hydrate_refs(expression, %{resource: resource, public?: false}) do
       {:ok, hydrated} -> hydrated
@@ -131,9 +123,8 @@ defmodule AshQuick.Audit.Expression do
     %{given: given ++ nested(changeset, :given), held: held ++ nested(changeset, :held)}
   end
 
-  # A `sensitive?` field nested inside an argument or an attribute — see
-  # `AshQuick.Audit.Redaction` — is a secret the way a whole sensitive one is:
-  # a nested argument counts as given, a nested attribute as held.
+  # Nested `sensitive?` fields count as secrets too: in an argument as given, in
+  # an attribute as held. See `AshQuick.Audit.Redaction`.
   defp nested(changeset, :given) do
     for %{name: name, type: type, constraints: constraints} <-
           Redaction.arguments(changeset.resource, changeset.action),
@@ -167,18 +158,17 @@ defmodule AshQuick.Audit.Expression do
       |> hide(attributes, secrets)
       |> group()
       |> inspect(limit: :infinity, printable_limit: :infinity)
-      # Ash's `if` and `cond` force line breaks; a string literal holding one
-      # renders it as `\n`, so only layout is joined here.
+      # Ash's `if` and `cond` force line breaks. A newline inside a string
+      # literal renders as `\n`, so only layout is joined here.
       |> String.replace(~r/\n\s*/, " ")
 
-    # For a secret somewhere the walk does not reach — inside an `exists`, or an
-    # aggregate's own filter — the whole expression goes.
+    # The walk does not reach inside an `exists` or an aggregate's filter. If a
+    # secret still shows, the whole text is redacted.
     if leaks?(text, secrets), do: @redacted, else: text
   end
 
-  # `Ash.Type.String.cast_atomic/2`: `string_trim/1` unless `trim?: false`, then
-  # nil for an empty result unless `allow_empty?: true` — undone in the reverse
-  # order, and only the layers the attribute's constraints say Ash added.
+  # Undoes `Ash.Type.String.cast_atomic/2`: `string_trim/1` unless `trim?:
+  # false`, then nil for an empty result unless `allow_empty?: true`.
   defp uncast(expression, %{type: type, constraints: constraints}) do
     if string?(type) do
       case {Keyword.get(constraints, :allow_empty?, false), expression} do
@@ -208,13 +198,10 @@ defmodule AshQuick.Audit.Expression do
     Ash.Type.NewType.new_type?(type) and Ash.Type.NewType.subtype_of(type) == Ash.Type.String
   end
 
-  # A literal is everything that is not an expression node. Once a sensitive
-  # argument was given, no literal can be told apart from one derived from it —
-  # Ash folds an all-literal part such as `1 + ^arg(:bonus)` into one value on
-  # the way to the data layer, and a change can do the same sum itself — so all
-  # of them go. Otherwise only one equal to a held secret, or a string
-  # containing one, which is what a pinned secret looks like after a `<>` was
-  # folded.
+  # Once a sensitive argument was given, every literal is hidden: Ash can fold
+  # `1 + ^arg(:bonus)` into one value, so no literal can be trusted. Otherwise
+  # only a literal equal to a held secret, or a string containing one, is
+  # hidden.
   defp hide(expression, attributes, secrets) do
     Ash.Filter.map(expression, fn
       %Fragment{} = fragment ->
@@ -225,7 +212,7 @@ defmodule AshQuick.Audit.Expression do
           do: {:halt, hide(value, attributes, secrets)},
           else: cast
 
-      # Walked item by item, as the arguments of an unresolved call are a list.
+      # The arguments of an unresolved call are a list.
       list when is_list(list) ->
         list
 
@@ -234,10 +221,8 @@ defmodule AshQuick.Audit.Expression do
     end)
   end
 
-  # Every operand that is an operator is parenthesised, whatever the precedence:
-  # `(count + 1) + 1` says no less than `count + 1 + 1`, and working out which
-  # pairs could go would be a second copy of Ash's grammar to keep right. `and`
-  # and `or` parenthesise their own operands.
+  # Every operand that is an operator gets parentheses. Working out which ones
+  # are needed would copy Ash's grammar.
   defp group(%{__operator__?: true, left: left, right: right} = operator),
     do: %{operator | left: operand(left), right: operand(right)}
 
@@ -273,15 +258,14 @@ defmodule AshQuick.Audit.Expression do
   defp operand(%Ash.Query.Call{operator?: true} = call), do: %Grouped{expression: group(call)}
   defp operand(other), do: group(other)
 
-  # How Ash reads an `^atomic_ref(...)`: the other attribute's value, cast to
-  # its type with all of its constraints — which no expression written by hand
-  # spells out down to the defaults.
+  # Ash casts an `^atomic_ref(...)` to the other attribute's type with all its
+  # constraints.
   defp read_as_attribute?(attributes, type, constraints),
     do: Enum.any?(attributes, &(&1.type == type and &1.constraints == constraints))
 
-  # A fragment renders from the arguments it was written with (`extra.original`)
-  # rather than the parsed ones `Ash.Filter.map/2` walks. Its SQL is the
-  # developer's, never a value.
+  # A fragment renders from its original arguments (`extra.original`), not the
+  # parsed ones `Ash.Filter.map/2` walks. Its SQL is the developer's, never a
+  # value.
   defp hide_fragment(%Fragment{} = fragment, attributes, secrets) do
     arguments =
       Enum.map(fragment.arguments, fn
@@ -301,8 +285,7 @@ defmodule AshQuick.Audit.Expression do
     %{fragment | arguments: arguments, extra: extra}
   end
 
-  # An atom other than a boolean is a name — a map key, a type, an option — and
-  # nil is the absence of a value; neither is a secret.
+  # `nil` and atoms other than booleans are names, not secrets.
   defp hide_value(value, _secrets) when is_nil(value), do: value
   defp hide_value(value, _secrets) when is_atom(value) and not is_boolean(value), do: value
   defp hide_value(_value, %{given: [_ | _]}), do: %Redacted{}
@@ -311,11 +294,9 @@ defmodule AshQuick.Audit.Expression do
     if Enum.any?(held, &contains?(value, &1)), do: %Redacted{}, else: value
   end
 
-  # A literal equal to a secret is redacted whatever its length. Finding one
-  # *inside* a longer text is another matter: a short secret turns up there by
-  # chance — a pin of "nt" inside `count` — and would cost every expression on
-  # the resource its text for nothing. Below this length only an exact match
-  # counts.
+  # A literal equal to a secret is always redacted. A secret inside a longer
+  # text is only matched from this length up, because a short one turns up by
+  # chance (a pin of "nt" inside `count`).
   @shortest_found_inside 4
 
   defp contains?(value, secret) when is_binary(value) and is_binary(secret),

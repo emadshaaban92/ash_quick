@@ -1,14 +1,11 @@
 defmodule AshQuick.Print.Verifier do
   @moduledoc false
-  # Refuses to compile a resource carrying `AshQuick.Print` where the print
-  # could never be produced: on an action that hands back no record to print,
-  # with options the change would refuse at run time, or in an application
-  # with neither ChromicPDF nor a `:pdf_renderer` of its own to render it.
+  # Refuses to compile a resource whose `AshQuick.Print` could never work: on an
+  # action that returns no record, with invalid options, or with neither
+  # ChromicPDF nor a `:pdf_renderer`.
   #
-  # Ash calls a change's `init/1` only when the action runs, so this is where a
-  # print that cannot work is caught before anyone clicks it. It only sees
-  # resources carrying the `AshQuick` extension; on any other the same mistakes
-  # surface when the action runs.
+  # Ash calls a change's `init/1` only when the action runs, so these are caught
+  # here first. Only resources with the `AshQuick` extension are checked.
 
   use Spark.Dsl.Verifier
 
@@ -32,9 +29,7 @@ defmodule AshQuick.Print.Verifier do
     end
   end
 
-  # Every `AshQuick.Print` the resource carries, with the action types it runs
-  # on: an action's own changes run on that action, a global one on what its
-  # `on` names.
+  # Every `AshQuick.Print` on the resource, with the action types it runs on.
   defp prints(dsl_state) do
     in_actions =
       for %{name: name, type: type, changes: changes} <-

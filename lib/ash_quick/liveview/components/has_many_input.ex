@@ -10,17 +10,14 @@ defmodule AshQuick.LiveView.Components.HasManyInput do
   alias AshQuick.LiveView.FormRecords
   alias AshQuick.LiveView.Utils
 
-  # An option is worth the destination attribute the argument's items are
+  # An option's value is the destination attribute the argument's items are
   # values of (`Utils.list_key/3`): the change's `value_is_key`, else the
-  # primary key, which is what `manage_relationship` matches the submitted
-  # list against. Unlike a belongs_to, `destination_attribute` here is the
-  # foreign key pointing back at the source, so it is the wrong field to
-  # identify a record by.
+  # primary key. `destination_attribute` is the foreign key back to the source
+  # here, so it cannot identify a record.
   #
   # A list of text whose change creates what matches nothing also offers the
-  # typed text as a new value (`Utils.created_values/3`), when the actor may
-  # run that create. Asked once, as the input mounts: it answers from the
-  # scope alone, and the form redraws on every keystroke.
+  # typed text as a new value (`Utils.created_values/3`), when the actor may run
+  # that create. Asked once, when the input mounts.
   @impl true
   def update(assigns, socket) do
     socket = assign(socket, assigns)
@@ -34,8 +31,8 @@ defmodule AshQuick.LiveView.Components.HasManyInput do
   @impl true
   def render(assigns) do
     %{form: form, relationship: relationship, scope: scope} = assigns
-    # Asked as the form draws, so a destination with no usable lookup action
-    # fails here, naming the fix, rather than in the search behind the list.
+    # Raises here if the destination has no usable lookup action, so the error
+    # names the fix.
     Utils.lookup_action!(relationship)
     key = Utils.list_key(argument(form, assigns.argument_name), relationship, action(form))
     current = current(form.data, relationship)
@@ -83,12 +80,10 @@ defmodule AshQuick.LiveView.Components.HasManyInput do
   defp arg(%{arguments: arguments}, name), do: Enum.find(arguments, &(&1.name == name))
   defp arg(_action, _name), do: nil
 
-  # Asked as the create will run. `manage_relationship` runs it with none of
-  # the form's own context but `:shared`, so no `action_source` either: a
-  # policy reading one sees none there. A check Ash cannot settle before the
-  # run offers the row, and the run decides: a refusal is then flashed, as
-  # any other refused write is. A probe that fails is logged, and offers no
-  # row.
+  # Checked as the create will run. `manage_relationship` passes only the
+  # `:shared` context, so there is no `action_source`. A check Ash cannot decide
+  # before the run offers the row, and a refusal is then flashed. A check that
+  # fails is logged and offers no row.
   defp created_values(form, relationship, name, scope) do
     case Utils.created_values(argument(form, name), relationship, action(form)) do
       nil -> nil

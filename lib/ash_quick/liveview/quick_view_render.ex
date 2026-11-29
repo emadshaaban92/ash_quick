@@ -1,8 +1,7 @@
 defmodule AshQuick.LiveView.QuickView.Render do
   @moduledoc false
-  # What the generated `render/1` draws: the not-found page, the generic
-  # list, details and form views, and whether a custom form template is
-  # skipped for the generic one.
+  # What the generated `render/1` draws: the not-found page, the generic list,
+  # details and form views, and whether a custom form template is skipped.
   import Phoenix.Component, only: [assign: 3]
   alias Ash.Resource.Actions
 

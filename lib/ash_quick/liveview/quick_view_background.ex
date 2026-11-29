@@ -1,7 +1,6 @@
 defmodule AshQuick.LiveView.QuickView.Background do
   @moduledoc false
-  # The page a create or an update opens over, or returns to: a snapshot
-  # of where the visitor was, or the page the action belongs to.
+  # The page a create or update opens over, or returns to.
   import Phoenix.Component, only: [assign: 2, assign: 3]
   alias Ash.Resource.Actions
   alias AshQuick.LiveView.URLParams
@@ -12,22 +11,17 @@ defmodule AshQuick.LiveView.QuickView.Background do
 
   # Public only because the generated `handle_params/3` calls it.
   #
-  # A create or an update opens in a modal over the page the visitor was on —
-  # a snapshot of it, since the socket now holds the form. It is the page they
-  # come back to, so where they came from needs no tracking: an action opened
-  # from the list closes onto the list, at the page and filters it had.
+  # A create or update opens in a modal over a snapshot of the page the visitor
+  # was on, and closes back onto it.
   #
-  # One action opened from another keeps the page the first opened over. A URL
-  # reached with nothing before it — a link, a refresh — opens over the page
-  # the action belongs to: the record's details for an update, the list for a
-  # create.
+  # An action opened from another keeps the first one's page. A URL opened
+  # directly (a link, a refresh) opens over the page the action belongs to: the
+  # record's details for an update, the list for a create.
   #
-  # Either way the background says where that page is (`:path`), and what it
-  # showed (`:params`, `:record`), which is how a destroy tells whether it
-  # destroyed the record its page was about. A modal's also holds the page's
-  # `:assigns`, which it is drawn over; an action the resource declared
-  # `full_page` is drawn on its own and holds none, so it returns to the same
-  # page without rendering it.
+  # The background holds the page's `:path`, `:params` and `:record`. A destroy
+  # uses them to tell whether it destroyed the record its page was about. A
+  # modal's also holds the page's `:assigns`. A `full_page` action draws nothing
+  # underneath and holds none.
   def put_background(socket, previous, %URI{} = uri, %Options{} = options, after_handle_params) do
     action = socket.assigns.ash_action
 
@@ -48,7 +42,7 @@ defmodule AshQuick.LiveView.QuickView.Background do
     |> assign(:ash_quick_request_path, request_path(uri))
   end
 
-  # Where this page is, query and all, for an action opened over it to return to.
+  # This page's path with its query, for an action to return to.
   defp request_path(%URI{path: path, query: nil}), do: path
   defp request_path(%URI{path: path, query: query}), do: "#{path}?#{query}"
 
@@ -65,9 +59,8 @@ defmodule AshQuick.LiveView.QuickView.Background do
     end
   end
 
-  # A full page draws nothing underneath, so the page it returns to is only
-  # named. With nothing before it, that is the page the action belongs to, at
-  # the URL's own search and filters: the list it lands on reads it then.
+  # A full page only names the page it returns to. Opened directly, that is the
+  # page the action belongs to.
   defp return_to(socket, previous, %Options{} = options) do
     case previous do
       %{ash_quick_background: %{} = background} ->
@@ -115,7 +108,7 @@ defmodule AshQuick.LiveView.QuickView.Background do
         |> Page.do_handle_params(params, parent_action, options)
         |> after_handle_params.()
 
-      # Only rendered, never live: what loading it subscribed to is let go.
+      # The snapshot is only rendered, so its subscriptions are dropped.
       Liveness.unsubscribe_all(parent, options)
 
       page(
@@ -130,7 +123,7 @@ defmodule AshQuick.LiveView.QuickView.Background do
 
   defp parent_params(%URLParams{} = params, _record_action), do: %URLParams{params | action: nil}
 
-  # Rendered whole whenever it renders at all, which is only when it is taken.
+  # Taken once, when the action opens.
   defp snapshot(assigns) do
     assigns
     |> Map.drop([:flash, :ash_quick_background])

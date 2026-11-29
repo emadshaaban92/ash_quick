@@ -13,9 +13,8 @@ defmodule AshQuick.Locale do
   (`rtl:rotate-180`).
   """
 
-  # Every language written right-to-left that this stack can render. Membership
-  # is a property of the script, not of who happens to be translated today, so
-  # a locale arriving before its catalogue still lays out correctly.
+  # Languages written right to left. Listed by script, so a locale without a
+  # translation yet still lays out correctly.
   @rtl ~w(ar arc ckb dv fa he ks ku ps sd ug ur yi)
 
   @doc """

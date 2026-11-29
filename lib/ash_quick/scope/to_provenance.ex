@@ -38,11 +38,9 @@ defprotocol AshQuick.Scope.ToProvenance do
   def get_locale(scope)
 end
 
-# Ash leaves the scope at the front door: past it, code holds a changeset, a
-# query or a hook's context instead. These read the provenance back out of the
-# shared context the generated `get_context/1` put it in, so `provenance/1`
-# answers the same thing on either side of that door — which is what lets audit
-# record who really acted while holding nothing but a changeset.
+# Inside an action there is no scope, only a changeset, query or hook context.
+# These read the provenance back from the shared context, so audit can record
+# who really acted.
 defimpl AshQuick.Scope.ToProvenance, for: [Ash.Changeset, Ash.Query, Ash.ActionInput] do
   alias AshQuick.Scope.Provenance
 
@@ -84,9 +82,8 @@ defimpl AshQuick.Scope.ToProvenance,
   def get_locale(%{source_context: shared}), do: Provenance.fetch(shared[:shared], :locale)
 end
 
-# `Ash.Scope.ToOpts` accepts a bare map as a scope, so this one does too — both
-# the `%{shared: ...}` shape a hook is handed and the `%{context: %{shared: ...}}`
-# one a subject carries.
+# A bare map works as a scope too, as in `Ash.Scope.ToOpts`: both `%{shared:
+# ...}` and `%{context: %{shared: ...}}`.
 defimpl AshQuick.Scope.ToProvenance, for: Map do
   alias AshQuick.Scope.Provenance
 

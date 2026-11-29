@@ -40,11 +40,8 @@ defmodule AshQuick.LiveView.AttachmentUpload do
   def attachment_max_bytes(constraints),
     do: Keyword.get(constraints, :max_size_mb, @default_max_size_mb) * 1024 * 1024
 
-  # The extensions each media class takes, with the type every surface stores
-  # and serves the object as. The type comes from here, not from the browser:
-  # what an entry declares is whatever the picker was told, and a name ending
-  # `.html` declared `image/jpeg` is still an HTML page to anything that serves
-  # it by its key.
+  # The extensions each media class accepts, with the type the object is stored
+  # and served as. The type comes from here, not from the browser.
   @attachment_media_types %{
     image: [
       {".jpg", "image/jpeg"},
@@ -65,11 +62,10 @@ defmodule AshQuick.LiveView.AttachmentUpload do
     accepts |> attachment_media_types() |> Enum.map(&elem(&1, 0))
   end
 
-  # `allow_upload/3`'s `accept:` is not enough on its own: LiveView passes an
-  # entry when its declared type *or* its name matches, and both are the
-  # browser's to say. The name is what the key is built from, so the name is
-  # what is checked. LiveView runs this on the server for every entry, before
-  # it is presigned and before any of its bytes are sent over the socket.
+  # `allow_upload/3`'s `accept:` is not enough: LiveView passes an entry when
+  # its declared type or its name matches, and the browser sets both. The key is
+  # built from the name, so the name is checked. This runs on the server before
+  # the entry is presigned.
   @doc false
   def validate_attachment_entry(entry, constraints) do
     if accepted_media_type(entry, constraints), do: :ok, else: {:error, :not_accepted}
@@ -167,18 +163,14 @@ defmodule AshQuick.LiveView.AttachmentUpload do
             content_length: entry.client_size
           )
 
-        # Recorded here, where the key is made, rather than where an entry is
-        # consumed: a form takes back only keys it issued, and every upload —
-        # on the root form or a sub-form, consumed on progress or at save —
-        # passes through this one place.
+        # Recorded here because every upload passes through this place, and a
+        # form only accepts keys it issued.
         meta = Map.merge(meta, %{uploader: uploader, key: write_key, serving_key: serving_key})
 
         {:ok, meta,
          AttachmentKeys.mint_attachment_key(socket, serving_key, Map.get(entry, :upload_config))}
 
-      # The host refused to take the object. Nothing has been written yet, so
-      # failing the entry is the honest outcome — the browser shows the error
-      # and the form has no key to save.
+      # The host refused the object. Nothing is written yet, so the entry fails.
       {:error, reason} ->
         Logger.error(
           "upload of #{serving_key} refused by the object lifecycle: #{inspect(reason)}"
@@ -204,12 +196,11 @@ defmodule AshQuick.LiveView.AttachmentUpload do
 
   def upload_error_message(:external_client_failure), do: gettext("External Client Failure")
 
-  # The presigner refused the entry, so no URL was signed and no bytes left the
-  # browser. Nothing retries it — say the file was not uploaded.
+  # The presigner refused the entry, so nothing was uploaded.
   def upload_error_message({:external_metadata_failure, _meta}),
     do: gettext("This file was refused and has not been uploaded")
 
-  # A socket upload arrived but the store refused it: the file is not saved.
+  # The store refused a socket upload.
   def upload_error_message(:not_stored),
     do: gettext("This file was refused and has not been uploaded")
 
@@ -226,8 +217,7 @@ defmodule AshQuick.LiveView.AttachmentUpload do
       byte_size: entry.client_size,
       filename: entry.client_name,
       resource: socket.assigns.resource,
-      # A create form has no record yet, which is why the link to what an
-      # object belongs to is stamped at save instead.
+      # A create form has no record yet, so the link is stamped at save.
       resource_id: socket.assigns |> Map.get(:record) |> record_id(),
       scope: Map.get(socket.assigns, :scope)
     ]
@@ -242,9 +232,8 @@ defmodule AshQuick.LiveView.AttachmentUpload do
     "#{visibility}/#{directory}/#{entry.uuid}-#{safe_filename(entry.client_name)}"
   end
 
-  # The segment an upload's key is filed under: the resource's `plural_name`,
-  # or its short name when it declares none, so a resource without one never
-  # builds a `private//` key that a store refuses.
+  # The directory in an upload's key: the resource's `plural_name`, or its short
+  # name when it has none.
   defp key_directory(resource) do
     Ash.Resource.Info.plural_name(resource) || Ash.Resource.Info.short_name(resource)
   end
@@ -284,8 +273,8 @@ defmodule AshQuick.LiveView.AttachmentUpload do
 
   def safe_filename(_), do: "file"
 
-  # Slugs a `.ext` down to its leading dot plus `[a-z0-9]` only, dropping the
-  # extension entirely when nothing survives (so `x/..` -> "file", not "file.").
+  # Reduces `.ext` to a dot plus `[a-z0-9]`. Drops it when nothing is left, so
+  # `x/..` gives "file", not "file.".
   defp slug_extension("." <> rest) do
     case rest |> String.downcase() |> String.replace(~r/[^a-z0-9]+/u, "") do
       "" -> ""

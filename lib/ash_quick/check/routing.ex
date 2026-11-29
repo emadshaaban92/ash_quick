@@ -1,16 +1,11 @@
 defmodule AshQuick.Check.Routing do
   @moduledoc false
-  # The router held to what a QuickView reads off it at request time.
+  # Checks the router against what a QuickView reads from it at request time.
   #
-  # `quick_view/3` decides its routes at compile time and refuses what it cannot
-  # build, so everything it *declares* is right by construction. What it cannot
-  # see is the router around it: a QuickView someone routed with a plain
-  # `live/3` instead, a route labelled as a QuickView's that leads to something
-  # else, and a route set narrowed past an action that still renders a button.
-  #
-  # None of these raises. Each is a page whose links are wrong, or a button that
-  # patches to a path the router does not serve, discovered by whoever clicked
-  # it.
+  # `quick_view/3` validates its own routes at compile time. It cannot see a
+  # QuickView routed with a plain `live/3`, a route wrongly labelled as a
+  # QuickView's, or a route set that leaves out an action that still has a
+  # button.
 
   alias AshQuick.Check.Finding
 
@@ -77,9 +72,7 @@ defmodule AshQuick.Check.Routing do
     end
   end
 
-  # A `quick_view` inside a `scope` is served under the prefix and carries the
-  # prefixed path, so the two agreeing is what says the metadata survived the
-  # scope rather than recording the literal path written in the macro.
+  # A `quick_view` inside a `scope` must carry the prefixed path.
   defp stray_base_paths(routes) do
     for route <- routes,
         quick_view?(route),
@@ -99,30 +92,17 @@ defmodule AshQuick.Check.Routing do
     end
   end
 
-  # `:only` and `:except` narrow which of the four routes a QuickView answers,
-  # and two controls it renders can outlive the route they lead to.
+  # `:only` and `:except` can leave out a route that a control still links to.
   #
-  # The New button is not one of them any more: `ListView` gates it on the
-  # `:create` shape being served, so omitting the route really does keep a
-  # resource out of the New flow, the way `quick_view/3` documents. Hiding a
-  # control is the right answer when the router said unambiguously that the page
-  # does not have it, and `:only`/`:except` name that shape directly.
+  # The New button is hidden by `ListView` when the `:create` route is not
+  # served. These two cannot be hidden safely, so they are reported:
   #
-  # Neither of these can be settled that way:
+  #   * the "View details" link: a create redirects to `<base>/<id>` too;
+  #   * `/:id/:action` serves every action, so leaving it out says nothing
+  #     about any one action.
   #
-  #   * the row's "View details" link is only one of the things that lead to
-  #     `<base>/<id>` — a create redirects there too — so hiding the link would
-  #     leave the gap and remove the evidence of it;
-  #   * `/:id/:action` serves *every* action at once, so leaving it out says
-  #     nothing about any particular one. There is no way to tell a deliberate
-  #     omission from a forgotten route, and silently dropping the button would
-  #     hide an action somebody needs.
-  #
-  # So these are reported rather than guessed at.
-  #
-  # A base path with no resource behind it is skipped: that is a route carrying
-  # metadata it has no business carrying, already reported as
-  # `:mislabelled_route`, and it renders no rows and no buttons either.
+  # A base path with no resource is skipped. It is already reported as
+  # `:mislabelled_route`.
   defp route_gaps(routes, served) do
     routes
     |> quick_views()
@@ -135,8 +115,7 @@ defmodule AshQuick.Check.Routing do
     end)
   end
 
-  # Guarded on the list being served: with no list there are no rows, and
-  # nothing renders the link.
+  # Without a list there are no rows and no link.
   defp missing_show(base, resource, served) do
     if MapSet.member?(served, base) and not MapSet.member?(served, base <> "/:id") do
       [
@@ -192,11 +171,8 @@ defmodule AshQuick.Check.Routing do
     }
   end
 
-  # One finding per page rather than per route: a QuickView's routes all sit in
-  # the `live_session` its one `quick_view/3` line was written in. A hook the
-  # view declares itself with `on_mount` counts the same as one the session
-  # runs.
-  # As `on_mount` reads a stage: a bare module is its `:default` stage.
+  # One finding per page. A hook the view declares with `on_mount` counts like
+  # one the session runs. A bare module means its `:default` stage.
   defp hook_id({module, _arg} = id) when is_atom(module), do: id
   defp hook_id(module) when is_atom(module), do: {module, :default}
 
@@ -239,8 +215,8 @@ defmodule AshQuick.Check.Routing do
     }
   end
 
-  # A route outside every `live_session` is in Phoenix's own `:default` one,
-  # which no host names and none can give an `on_mount`.
+  # A route outside every `live_session` is in Phoenix's `:default` one, which
+  # cannot have an `on_mount`.
   defp where(%{metadata: %{phoenix_live_view: {_view, _action, _opts, %{name: :default}}}}),
     do: "outside any live session"
 
@@ -269,14 +245,12 @@ defmodule AshQuick.Check.Routing do
     end
   end
 
-  # The actions the page offers on a record, so the check reports exactly the
-  # buttons a page renders.
+  # The actions the page offers on a record.
   defp record_actions(nil), do: []
   defp record_actions(resource), do: AshQuick.LiveView.Utils.record_actions(resource)
 
   @doc false
-  # Every QuickView the router serves, as `{base_path, resource}` — one entry
-  # per page rather than one per route.
+  # Every QuickView the router serves, as `{base_path, resource}`.
   def quick_views(routes) do
     routes
     |> Enum.flat_map(fn route ->
@@ -290,8 +264,8 @@ defmodule AshQuick.Check.Routing do
 
   defp under?(path, base), do: path == base or String.starts_with?(path, base <> "/")
 
-  # The base path a hand-written route was probably meant to declare: everything
-  # up to the first dynamic segment, so `/scan/:id` suggests `/scan`.
+  # Guesses the base path of a hand-written route: everything before the first
+  # dynamic segment, so `/scan/:id` gives `/scan`.
   defp base_guess(path) do
     path
     |> String.split("/")
@@ -311,9 +285,7 @@ defmodule AshQuick.Check.Routing do
     end
   end
 
-  # `Code.ensure_loaded?` first: `function_exported?/3` answers false for a
-  # module that is merely not loaded yet, which would read as "this QuickView is
-  # not one" and report every page in the application.
+  # `function_exported?/3` returns false for a module that is not loaded yet.
   defp quick_view?(route) do
     view = view(route)
     Code.ensure_loaded?(view) and function_exported?(view, :__ash_quick_options__, 0)

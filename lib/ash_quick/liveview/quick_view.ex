@@ -543,8 +543,7 @@ defmodule AshQuick.LiveView.QuickView do
 
         if connected?(socket) do
           uri = URI.parse(url)
-          # What the visitor was looking at before this URL, which an action
-          # opens over.
+          # The assigns before this URL. An action opens over that page.
           previous = socket.assigns
 
           route = QuickView.route!(socket, uri)
@@ -562,9 +561,8 @@ defmodule AshQuick.LiveView.QuickView do
             |> assign(:resource, @options.resource)
             |> assign(:ash_action, ash_action)
 
-          # A URL naming an action this page cannot serve — a name the resource
-          # lacks, or a read it cannot list through — resolves to none at all,
-          # and renders as not found rather than reaching the callbacks.
+          # A URL naming an action this page cannot serve resolves to no action
+          # and renders as not found.
           socket =
             if ash_action do
               socket
@@ -625,11 +623,9 @@ defmodule AshQuick.LiveView.QuickView do
           QuickView.render_unknown_action(assigns)
         end
 
-        # The page underneath is rendered from its own snapshot, in an
-        # expression reading nothing else, so typing into the form never
-        # re-renders it. The form's own render is assigned here rather than
-        # called in the template, because a template handed `assigns` whole
-        # loses change tracking.
+        # The page under the modal is rendered from its snapshot, so typing in
+        # the form never re-renders it. The form's render is assigned here,
+        # because a template given `assigns` whole loses change tracking.
         def render(%{ash_quick_background: %{assigns: %{}}} = var!(assigns)) do
           var!(assigns) =
             assign(var!(assigns), :ash_quick_action, __ash_quick_render__(var!(assigns)))
@@ -647,7 +643,7 @@ defmodule AshQuick.LiveView.QuickView do
         end
 
         # A bulk action opens over the list without leaving it, so the list
-        # stays live underneath, and the selection it acts on stays put.
+        # stays live and the selection stays.
         def render(assigns) do
           AshQuick.LiveView.Components.BulkActionView.with_page(
             assigns,
@@ -673,8 +669,8 @@ defmodule AshQuick.LiveView.QuickView do
     end
   end
 
-  # The generated callbacks, and a host's own `mount/3` or
-  # `handle_params/3`, call these here; each lives in the module named.
+  # The generated callbacks and a host's own `mount/3` or `handle_params/3` call
+  # these.
 
   @doc """
   The base path of the route being served, as

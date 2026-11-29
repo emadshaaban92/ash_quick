@@ -34,7 +34,7 @@ defmodule AshQuick.LiveView.Liveness do
   listens on nothing.
   """
   def details_options(%Options{resource: resource} = options, %URLParams{id: id}, tenant, action) do
-    # Cast once, and only for a page that will listen at all.
+    # Cast only when the page will listen.
     url_ids = if AshQuick.Topics.enabled?(resource), do: url_ids(resource, id), else: []
 
     build(
@@ -48,8 +48,7 @@ defmodule AshQuick.LiveView.Liveness do
     )
   end
 
-  # A resource without the extension may have no `:id` at all, and then the URL
-  # names nothing a topic could carry.
+  # A resource without the extension may have no `:id`.
   defp url_ids(resource, id) do
     with %{type: type, constraints: constraints} <- Ash.Resource.Info.attribute(resource, :id),
          {:ok, id} when not is_nil(id) <- Ash.Type.cast_input(type, id, constraints) do
@@ -59,9 +58,8 @@ defmodule AshQuick.LiveView.Liveness do
     end
   end
 
-  # Whether a view is live is the resource's call, not the view's: the
-  # `ash_quick.liveness` block decides who publishes, and a QuickView listens
-  # exactly when there is something to hear. `liveness_options` only tunes it.
+  # The resource's `ash_quick.liveness` block decides whether a view is live.
+  # `liveness_options` only tunes it.
   defp build(%Options{resource: resource} = options, ids_fun, tenant, action) do
     case AshQuick.Topics.enabled?(resource) do
       true -> live_options(options, ids_fun, listening(resource, tenant, action))
@@ -69,27 +67,18 @@ defmodule AshQuick.LiveView.Liveness do
     end
   end
 
-  # Topics are derived, never named: `AshQuick.Topics` is what the publishing
-  # side uses too, so a page cannot listen on a topic the resource does not
-  # publish. `:extra_records` returns `{resource, id}` pairs for the same reason
-  # — a topic spelled out by hand can disagree with the one published, and
-  # nothing at runtime would say so.
+  # Topics are built by `AshQuick.Topics`, as on the publishing side.
+  # `:extra_records` returns `{resource, id}` pairs for the same reason.
   #
   # A quiet update that changes nothing is not published (see
-  # `AshQuick.PubSub.Filter`), so nothing here refetches for one. The page that
-  # ran it reads afresh on its own when it returns from the action.
+  # `AshQuick.PubSub.Filter`).
   #
-  # `recursive?` is how far the derivation reaches: `false` stops at the records
-  # in the assign, `true` follows every relationship they materialized. Both
-  # topics are published — Ash expands `publish_all [[:id, nil]]` into both
-  # "product:<id>" and the bare "product", the `nil` alternative dropping the id
-  # segment.
+  # `recursive?: false` watches only the records in the assign. `true` follows
+  # every loaded relationship.
   #
-  # Every topic is in the tenant the page reads in, per resource (`tenant` is
-  # `listen_tenant/4` over the page's tenant and read action): a related
-  # record of a multitenant resource is watched inside it, and one of a
-  # resource without multitenancy on its bare topic. A tenant that names no
-  # topic leaves that resource's records unwatched.
+  # Topics are per resource and in the tenant the page reads in
+  # (`listen_tenant/4`). A tenant that cannot name a topic leaves that
+  # resource's records unwatched.
   defp live_options(%Options{resource: resource, liveness_options: liveness}, ids_fun, tenant) do
     {recursive?, liveness} = Keyword.pop(liveness, :recursive?, true)
     {extra_records, liveness} = Keyword.pop(liveness, :extra_records, nil)
@@ -116,13 +105,10 @@ defmodule AshQuick.LiveView.Liveness do
     |> Enum.uniq()
   end
 
-  # A list listens on the resource's collection topic instead of one per row:
-  # it has to hear about records it is not showing (a create, a row edited
-  # into its filter) to know when to offer a Reload, and that topic carries
-  # every row it is showing too. What its rows show is still watched record by
-  # record, a related record of the list's own resource (a category's parent)
-  # among it: on the collection topic alone it would read as a record off
-  # screen, and the row showing it would never follow its rename.
+  # A list listens on the resource's collection topic, because it must hear
+  # about records it is not showing. Records its rows show are still watched one
+  # by one, including related records of the list's own resource (a category's
+  # parent).
   defp own_topics(result, recursive?, resource, :collection, tenant) do
     rows = MapSet.new(rows(result), & &1.id)
 
@@ -146,9 +132,8 @@ defmodule AshQuick.LiveView.Liveness do
   defp own_topics(result, false, resource, ids_fun, tenant),
     do: for(id <- ids_fun.(result), do: AshQuick.Topics.record(resource, id, tenant.(resource)))
 
-  # A details page whose record read back nil offers no graph to walk, but the
-  # id in the URL names the record the page is about either way, so the page
-  # still wakes up if the record becomes readable.
+  # When the record read back nil there is no graph, but the id in the URL is
+  # still watched, so the page wakes up if the record becomes readable.
   defp own_topics(result, true, resource, ids_fun, tenant) do
     case Graph.walk(result) do
       {[], _skipped} ->
@@ -192,8 +177,7 @@ defmodule AshQuick.LiveView.Liveness do
   defp rows(results) when is_list(results), do: results
   defp rows(_result), do: []
 
-  # The hook hands back records or `{resource, id}` pairs, never topics, so the
-  # one function that spells a topic out stays `AshQuick.Topics`.
+  # The hook returns records or `{resource, id}` pairs, never topics.
   defp extra_record_topics(_result, nil, _tenant), do: []
 
   defp extra_record_topics(result, fun, tenant) do
@@ -259,12 +243,9 @@ defmodule AshQuick.LiveView.Liveness do
     subscribed =
       config |> Map.values() |> Enum.flat_map(&(&1[:subscribed_topics] || [])) |> Enum.uniq()
 
-    # An assign holding no subscription has nothing to say about what it passed
-    # over. That is how a released assign drops out: `unsubscribe_all/2` empties
-    # its topics but leaves the entry, and its data stays in the socket, so
-    # walking it would count records this page no longer watches. A silent
-    # resource keeps its `nil` — it never had a subscription to release, and
-    # what it skipped is the whole point of asking.
+    # An assign with no subscriptions left is skipped: `unsubscribe_all/2`
+    # empties its topics but keeps the entry and its data. A resource that
+    # publishes nothing keeps its `nil`.
     skipped =
       config
       |> Enum.reject(fn {_assign, entry} -> entry[:subscribed_topics] == [] end)

@@ -64,8 +64,7 @@ defmodule AshQuick.Impersonation.Token do
   alias AshQuick.Impersonation
   alias AshQuick.Impersonation.Revocations
 
-  # Namespaced independently of the token's payload so a host rotating its
-  # endpoint secret is the only thing that invalidates outstanding tokens.
+  # A fixed salt, so only rotating the endpoint secret invalidates tokens.
   @salt "ash_quick:impersonation"
 
   @doc """
@@ -124,9 +123,8 @@ defmodule AshQuick.Impersonation.Token do
   def resolve(_token, _real_actor), do: nil
 
   @doc false
-  # A token only ever names a record of the actor resource — it is the one
-  # resource an actor can be resolved from — so its primary key is what a token
-  # names, and a composite one has no single value to carry.
+  # A token names a record of the actor resource by its primary key, so the key
+  # must be a single field.
   def identifier(%resource{} = record) do
     case Ash.Resource.Info.primary_key(resource) do
       [field] ->

@@ -116,12 +116,10 @@ defmodule AshQuick.LiveView.BrowserSessionsLive do
     {:noreply, assign_sessions(socket)}
   end
 
-  # A host's auth hooks pass on anything they don't recognise, so this view is
-  # the end of the line for messages it never asked for.
+  # A host's auth hooks pass on unknown messages, so they are ignored here.
   def handle_info(_message, socket), do: {:noreply, socket}
 
-  # One form, so a change to either half arrives carrying the other's current
-  # value rather than the page having to remember it.
+  # One form, so a change to either input carries the other's value too.
   @impl true
   def handle_event("filter", params, socket) do
     {:noreply,
@@ -138,9 +136,8 @@ defmodule AshQuick.LiveView.BrowserSessionsLive do
     end)
   end
 
-  # Going to look at what somebody is looking at, as them. The same act the
-  # detail page offers, started from the other end: the tab is already on a
-  # page, so the token carries where to land.
+  # Impersonates the person a tab belongs to. The token carries the page to land
+  # on.
   def handle_event("impersonate", %{"id" => id}, socket) do
     with_session(socket, id, fn session, socket ->
       target = authorize!(target_id(session), socket.assigns.scope, id)
@@ -148,11 +145,8 @@ defmodule AshQuick.LiveView.BrowserSessionsLive do
     end)
   end
 
-  # Every handler is the same shape: settle whether this actor may stand in for
-  # anybody before the register is read, resolve the id against it, and leave the
-  # per-record question to the handler itself. Seeing a row and being allowed to
-  # act on it are different answers, so an id that has ended is told so and an id
-  # nobody may act on is refused outright.
+  # Shared by every handler: first check the actor may impersonate anybody, then
+  # look up the id. The per-record check is left to the handler.
   defp with_session(socket, id, fun) do
     authorize_actor!(socket.assigns.scope)
 
@@ -189,9 +183,8 @@ defmodule AshQuick.LiveView.BrowserSessionsLive do
       {:ok, _target} ->
         token = Impersonation.Token.sign(AshQuick.Scope.real_actor(scope), target)
 
-        # The destination rides along with the token so the tab arrives already
-        # being somebody else, rather than landing as itself and swapping under
-        # whoever is reading it.
+        # The destination goes with the token, so the tab arrives already
+        # impersonating.
         {:noreply, push_event(socket, "impersonate", %{token: token, to: session.path || "/"})}
 
       {:error, error} ->
@@ -199,17 +192,13 @@ defmodule AshQuick.LiveView.BrowserSessionsLive do
     end
   end
 
-  # Who the tab is acting as, which is both who a reader of this page would be
-  # reaching for and who every permission here is asked about. An impersonating
-  # tab is being somebody; an ordinary one is only whoever is at it.
+  # Who the tab is acting as. Permissions are checked against this person.
   defp target_id(%{actor_id: nil, real_actor_id: real_actor_id}), do: real_actor_id
   defp target_id(%{actor_id: actor_id}), do: actor_id
 
-  # The record is fetched unauthorized and untenanted on purpose: whether the
-  # viewer may read them is already settled, since only a row the viewer may
-  # read is listed or resolved, so what is left to ask of the record is the
-  # right to stand in for them, which is the `:impersonate` policy's alone. A
-  # record that has since been deleted is nobody's to stand in for either.
+  # The record is fetched without authorization and tenant on purpose. The
+  # viewer can only reach rows it may read, so the only check left is the
+  # `:impersonate` policy.
   defp authorize!(actor_id, scope, session_id) do
     case fetch_actor(actor_id, scope) do
       %{} = actor ->
@@ -237,12 +226,9 @@ defmodule AshQuick.LiveView.BrowserSessionsLive do
     Ash.can?({actor, Impersonation.action()}, scope, tenant: nil)
   end
 
-  # The same question with nobody named: may this actor stand in for anybody at
-  # all? It is answerable without a record because what rules an actor out
-  # entirely — a role check — needs none, while the part of a policy that does
-  # need one is a filter, which pre-flight authorization reports as `:maybe` and
-  # `Ash.can?/3` reads as yes. So it turns away whoever could never hold any of
-  # this and leaves naming the target to `authorize!/3`.
+  # Whether this actor may impersonate anybody at all. Asked without a record: a
+  # role check needs none, and a filter policy counts as yes in `Ash.can?/3`.
+  # `authorize!/3` checks the target.
   defp authorize_actor!(scope) do
     if may_impersonate_anybody?(scope), do: :ok, else: refuse!(scope)
   end
@@ -257,13 +243,10 @@ defmodule AshQuick.LiveView.BrowserSessionsLive do
       actor: AshQuick.Scope.actor(scope)
   end
 
-  # The register is read by an actor who could stand in for somebody, and
-  # narrowed to the people they may read. An actor who may stand in for nobody
-  # is shown nothing, which is the same answer they would get if nobody were
-  # signed in.
+  # The register is shown only to an actor who could impersonate somebody, and
+  # only for the people that actor may read.
   #
-  # A diff is every navigation of every tab, so the register is narrowed once
-  # per render and the same list both resolves the actors and becomes the rows.
+  # Presence diffs are frequent, so the list is narrowed once per render.
   defp assign_sessions(socket) do
     tracked = tracked(socket)
     socket = resolve_actors(socket, tracked)
@@ -283,13 +266,10 @@ defmodule AshQuick.LiveView.BrowserSessionsLive do
   end
 
   @doc false
-  # Public only so the library's tests can pin it over an actor resource of
-  # their own, since driving this view needs an endpoint and a register.
+  # Public only for the library's tests.
   #
-  # A tab shows only when the viewer may read both people on it: whoever is at
-  # it, whose row it is, and whoever it is acting as. Hiding the one and not the
-  # other would still tell the viewer where somebody they may not see is
-  # standing in, or who is standing in for them.
+  # A tab is shown only when the viewer may read both people on it: the real
+  # actor and the one being impersonated.
   def visible([], _resource, _scope), do: []
 
   def visible(sessions, resource, scope) do
@@ -302,10 +282,8 @@ defmodule AshQuick.LiveView.BrowserSessionsLive do
     end)
   end
 
-  # One read for the whole register, under the viewer's own scope and tenant,
-  # so the host's read policies and its tenancy are what decide. A read that
-  # fails, such as one a tenant-required resource refuses for a viewer with no
-  # tenant, leaves the register empty rather than whole.
+  # One read under the viewer's own scope and tenant, so the host's policies
+  # decide. A failed read leaves the register empty.
   defp readable_ids(ids, resource, scope) do
     [key] = Ash.Resource.Info.primary_key(resource)
     ids = ids |> Enum.reject(&is_nil/1) |> Enum.uniq()
@@ -320,9 +298,8 @@ defmodule AshQuick.LiveView.BrowserSessionsLive do
       {:ok, records} ->
         MapSet.new(records, &Map.fetch!(&1, key))
 
-      # Said out loud, because an empty register is otherwise indistinguishable
-      # from nobody being signed in, and a host whose primary read refuses this
-      # call (a required argument, required pagination) has no other clue.
+      # Logged, because an empty register otherwise looks like nobody is signed
+      # in.
       {:error, error} ->
         Logger.warning("""
         the Live Users page could not read #{inspect(resource)} under the viewer's \
@@ -333,8 +310,7 @@ defmodule AshQuick.LiveView.BrowserSessionsLive do
     end
   end
 
-  # Read fresh rather than off the assign: a handler resolving an id is asking
-  # what is tracked now, not what was drawn.
+  # Read fresh, not from the assign: a handler needs what is tracked now.
   defp current_sessions(socket), do: current_sessions(socket, tracked(socket))
 
   defp current_sessions(socket, tracked) do
@@ -343,17 +319,12 @@ defmodule AshQuick.LiveView.BrowserSessionsLive do
     Enum.map(tracked, &Map.put(&1, :openable?, allowed?(actors[target_id(&1)], scope)))
   end
 
-  # Whether this row offers anything, which is the only thing the per-record
-  # policy decides here. A target that has since been deleted is nobody's to
-  # stand in for.
+  # A deleted target cannot be impersonated.
   defp allowed?(nil, _scope), do: false
   defp allowed?(actor, scope), do: may_impersonate?(actor, scope)
 
-  # Every diff re-renders the page, and a diff is now every navigation of every
-  # tab, so re-reading the same handful of people each time is the one cost here
-  # that would grow with how busy the place is. They are kept for as long as the
-  # page is open; the permission is re-asked on every render regardless, which is
-  # what a privilege lost mid-session has to land on.
+  # Actors are cached while the page is open, because every presence diff
+  # re-renders. The permission is still checked on every render.
   defp resolve_actors(socket, sessions) do
     scope = socket.assigns.scope
 
@@ -380,19 +351,14 @@ defmodule AshQuick.LiveView.BrowserSessionsLive do
 
   defp matches?(_session, ""), do: true
 
-  # Both people, because somebody ringing up about a user is as likely to be
-  # found in the row where a colleague is standing in for them as in their own
-  # — and each by their hint as well as their label, which is what a caller
-  # sharing a name gives instead.
+  # Searches both people on a tab, by label and by hint.
   defp matches?(session, search) do
     [session.real_actor_label, session.real_actor_hint, session.actor_label, session.actor_hint]
     |> Enum.reject(&is_nil/1)
     |> Enum.any?(&String.contains?(String.downcase(&1), String.downcase(search)))
   end
 
-  # One group per person at a browser, because that is the unit somebody rings
-  # up about: they have a name and they have two tabs open, one of which is
-  # wrong.
+  # One group per real actor.
   defp group(sessions) do
     sessions
     |> Enum.group_by(& &1.real_actor_id)
@@ -407,10 +373,8 @@ defmodule AshQuick.LiveView.BrowserSessionsLive do
     |> Enum.sort_by(& &1.label)
   end
 
-  # The detail page of whoever a tab is. Fixed rather than derived: the actor
-  # resource is routed at more than one path in a host that has both an admin
-  # listing and a self-service page, and nothing in a route can say which of the
-  # two an actor belongs on. `/profile` is the one every host has.
+  # The detail page of an actor. Fixed, because the actor resource can be routed
+  # at more than one path and nothing says which one to use.
   defp actor_path(actor_id), do: "/profile/#{actor_id}"
 
   @impl true
@@ -588,8 +552,7 @@ defmodule AshQuick.LiveView.BrowserSessionsLive do
     ngettext("%{count} tab", "%{count} tabs", count, count: count)
   end
 
-  # The three ways this page is empty are three different pieces of news, and
-  # only one of them means nobody is here.
+  # Three different reasons for an empty page.
   defp empty_message([], _search, _impersonations_only),
     do: gettext("Nobody is signed in right now.")
 
@@ -599,8 +562,7 @@ defmodule AshQuick.LiveView.BrowserSessionsLive do
   defp empty_message(_sessions, _search, _impersonations_only),
     do: gettext("Nobody matches that name.")
 
-  # The card has no header row to name its columns, so each value carries its
-  # own label.
+  # The card has no header row, so each value has its own label.
   attr(:label, :string, required: true)
   attr(:class, :string, default: nil)
   slot(:inner_block, required: true)

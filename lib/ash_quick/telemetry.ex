@@ -137,9 +137,9 @@ defmodule AshQuick.Telemetry do
   """
 
   @doc false
-  # A span named under `:ash_quick`. `fun` answers `{result, stop_metadata}`
-  # or `{result, extra_measurements, stop_metadata}`, as `:telemetry.span/3`
-  # takes it; the start metadata is merged under the stop metadata.
+  # A span under `:ash_quick`. `fun` returns `{result, stop_metadata}` or
+  # `{result, extra_measurements, stop_metadata}`. The start metadata is merged
+  # into the stop metadata.
   def span(event, metadata, fun) when is_list(event) and is_map(metadata) do
     :telemetry.span([:ash_quick | event], metadata, fn ->
       case fun.() do
@@ -153,7 +153,7 @@ defmodule AshQuick.Telemetry do
   end
 
   @doc false
-  # A single event named under `:ash_quick`, measured by when it happened.
+  # A single event under `:ash_quick`.
   def event(event, metadata) when is_list(event) and is_map(metadata) do
     :telemetry.execute(
       [:ash_quick | event],

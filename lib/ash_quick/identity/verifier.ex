@@ -1,40 +1,15 @@
 defmodule AshQuick.Identity.Verifier do
   @moduledoc false
-  # Refuses to compile a resource carrying AshQuick whose rows an `:id` does not
-  # address: one without the attribute at all, or one where the attribute does
-  # not single out a row.
+  # Refuses to compile a resource with the AshQuick extension that has no unique
+  # `:id`.
   #
-  # AshQuick's views address a row by `:id`, and none of it is about what the
-  # record is called. `AshQuick.LiveView.Components.ListView` builds its DOM ids
-  # out of `record.id` (`"#{id}-row-actions-dropdown"`, `"#{id}-action-#{name}"`)
-  # and pushes the same value back over the socket as `%{id: record.id}` for
-  # `row_actions_open` and `row_action_click`, which
-  # `AshQuick.LiveView.ListUtils` then resolves the record from. The details
-  # route (`/brands/:id`) is the same requirement seen from the router.
+  # The views address a row by `:id`: DOM ids, row action events and the details
+  # route (`/brands/:id`) all use it. Without a unique `:id`, row actions and
+  # details pages pick the wrong row or none. A join resource with a composite
+  # key is the usual case.
   #
-  # So a resource without one does not merely render a poor label — its row
-  # actions have no identity to send back, and every row's DOM ids collide with
-  # every other row's. Composite-keyed join resources are the realistic way in:
-  # a membership resource keying on a pair of `belongs_to`s has no `:id`, and
-  # `AshQuick`'s requirement that every resource it names carries the extension
-  # puts one a single ordinary PR away.
-  #
-  # Uniqueness is the same requirement and not a second one, which is why both
-  # halves live here: `AshQuick.LiveView.DetailsUtils.load_record!/3` filters
-  # `id == ^id` and takes the answer through `Ash.read_one/2`, and
-  # `ListUtils.row_action/4` finds the first record on the page whose `:id`
-  # matches what was clicked. A repeated `:id` makes the first answer with an
-  # error the details page renders as not-found, and the second hand back
-  # whichever row was loaded first.
-  #
-  # What is deliberately not required is that `:id` be the primary key. The
-  # views read the attribute and never `Ash.Resource.Info.primary_key/1`, so a
-  # resource keyed on something else satisfies them by declaring the uniqueness
-  # its `:id` already has.
-  #
-  # Not a reason, so nobody re-derives it: the list view does not sort by `:id`.
-  # `sort_by` has no default, and `ListRead.maybe_apply_sort(query, nil)` is the
-  # identity — a list is unsorted unless a QuickView opts in.
+  # `:id` does not have to be the primary key. An identity over `:id` alone is
+  # enough.
   use Spark.Dsl.Verifier
 
   alias Spark.Dsl.Verifier
@@ -48,8 +23,7 @@ defmodule AshQuick.Identity.Verifier do
     end
   end
 
-  # Sole primary key, or an identity over `:id` alone. `:id` as one column of a
-  # composite key is neither — it repeats across the rows sharing it.
+  # `:id` as one column of a composite key is not unique.
   defp unique_id?(dsl_state) do
     Ash.Resource.Info.primary_key(dsl_state) == [:id] or
       Enum.any?(Ash.Resource.Info.identities(dsl_state), &(&1.keys == [:id]))

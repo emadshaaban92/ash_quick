@@ -1,11 +1,9 @@
 defmodule AshQuick.LiveView.Components.PickerInput do
   @moduledoc false
   # A form field drawn as an `AshQuick.LiveView.Picker`, with its label, help
-  # and errors, for `ChoiceInput`, `BelongsToInput` and `HasManyInput`, which
-  # each draw it in their own root tag, as a live component must. The
-  # picker's text box takes the field's id, so the label points at it, and it
-  # is described by the help and the errors drawn under it. Kept out of
-  # `AshQuick.Components`, which a host's QuickView imports whole.
+  # and errors, for `ChoiceInput`, `BelongsToInput` and `HasManyInput`. The
+  # picker's text box takes the field's id, so the label points at it. Kept out
+  # of `AshQuick.Components`, which a host's QuickView imports whole.
   use Phoenix.Component
   import AshQuick.LiveView.Components.RecordOption
 

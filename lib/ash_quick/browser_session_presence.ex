@@ -58,10 +58,9 @@ defmodule AshQuick.BrowserSessionPresence do
 
   @topic "ash_quick:browser_sessions"
 
-  # `Phoenix.Presence` wants the PubSub server in the child spec, and the
-  # endpoint's `config/1` is unreadable until the endpoint has started, which is
-  # after this. So it is read where the endpoint reads it: the application
-  # environment, under the application the endpoint belongs to.
+  # `Phoenix.Presence` needs the PubSub server in the child spec, but the
+  # endpoint's `config/1` cannot be read before the endpoint starts. So it is
+  # read from the application environment.
   defoverridable child_spec: 1
 
   def child_spec(opts) do
@@ -75,7 +74,7 @@ defmodule AshQuick.BrowserSessionPresence do
   def subscribe, do: Phoenix.PubSub.subscribe(pubsub_server(), @topic)
 
   @doc false
-  # Shared with `AshQuick.Impersonation.Revocations`, which rides the same server.
+  # Also used by `AshQuick.Impersonation.Revocations`.
   def pubsub_server do
     endpoint = Config.endpoint() || raise ArgumentError, no_endpoint()
     app = Application.get_application(endpoint)
@@ -113,41 +112,34 @@ defmodule AshQuick.BrowserSessionPresence do
   """
   def track_session(%BrowserSession{real_actor: real_actor} = session, path) do
     track_or_update(identifier(real_actor), %{
-      # The tab's own identity, minted in the browser. Two processes carrying it
-      # are one tab reconnecting, not two people.
+      # The tab's own id, made in the browser. Two processes with the same id
+      # are one tab reconnecting.
       session_id: session.id,
-      # What `revoke/1` sends to. Keeping it in the meta is what lets one
-      # session be ended from another node without a topic per session.
+      # `revoke/1` sends to this pid, so a session can be ended from another
+      # node.
       pid: self(),
       real_actor_label: label(real_actor),
-      # A label can be shared — two people with one name — and the register is
-      # where telling them apart matters most, so each label travels with its
-      # resource's display hint.
+      # Two people can share a label, so the display hint is kept too.
       real_actor_hint: hint(real_actor),
-      # All three nil unless the tab is standing in for somebody, which is how
-      # every reader here tells the two kinds of session apart.
+      # All three are nil unless the tab is impersonating.
       actor_id: identifier(session.actor),
       actor_label: label(session.actor),
       actor_hint: hint(session.actor),
       impersonating_since: session.impersonating_since,
-      # What `revoke/1` records, so the token stops resolving wherever it is
-      # replayed next.
+      # `revoke/1` records this id so the token stops working.
       impersonation_id: session.impersonation_id,
       started_at: session.started_at,
       ip: session.ip,
       path: path,
-      # When this connection last said so. `started_at` is the tab's and is the
-      # same for every connection of a session, so it cannot order them; this is
-      # what `sessions/0` reads the freshest connection by.
+      # When this connection last reported. `sessions/0` picks the newest
+      # connection by it.
       at: DateTime.utc_now()
     })
   end
 
-  # A connection is registered once and then moved along. `track/4` refuses the
-  # second call as already tracked, which is the signal to update instead — the
-  # same process navigating, not a new one. Every other failure is the
-  # tracker's, and this register is not worth failing a page load over — which
-  # matters more now that the page it would fail is every page.
+  # `track/4` refuses a second call for the same process, and then the entry is
+  # updated. Any other failure is ignored: the register is not worth failing a
+  # page load.
   defp track_or_update(key, meta) do
     case track(self(), @topic, key, meta) do
       {:ok, _ref} -> :ok
@@ -155,11 +147,8 @@ defmodule AshQuick.BrowserSessionPresence do
       {:error, reason} -> warn(reason)
     end
   rescue
-    # Not started is the one failure the tracker cannot return: with no
-    # register in the tree there is no table to answer from, and it raises
-    # instead. It gets the same treatment as a returned error, or a host that
-    # left `AshQuick` out of its tree would find every page 500ing rather than a
-    # sidebar's worth of feature missing.
+    # The tracker raises when it is not started. That is ignored too, so a host
+    # that left `AshQuick` out of its tree still serves pages.
     error -> unsupervised(error)
   end
 
@@ -212,18 +201,15 @@ defmodule AshQuick.BrowserSessionPresence do
   end
 
   defp session(real_actor_id, connections) do
-    # The token's claims are the same on every connection of a session, but the
-    # path and the address are the connection's own — so the freshest one
-    # answers. A reconnecting tab briefly has two, and the one still reporting
-    # is the one to believe.
+    # The path and address belong to the connection, so the newest one is used.
+    # A reconnecting tab briefly has two.
     meta = Enum.max_by(connections, & &1.at, DateTime)
 
     %{
       id: meta.session_id,
       real_actor_id: real_actor_id,
       real_actor_label: meta.real_actor_label,
-      # Read loosely: a node still running a release from before the hint was
-      # tracked reports a meta without it.
+      # A node on an older release may report a meta without the hint.
       real_actor_hint: Map.get(meta, :real_actor_hint),
       actor_id: meta.actor_id,
       actor_label: meta.actor_label,
@@ -238,13 +224,10 @@ defmodule AshQuick.BrowserSessionPresence do
     }
   end
 
-  # The path came from the tab, and the register renders it as a link and hands
-  # it to "Open as them", which navigates there. A router happily serves
-  # `//host/...` when its first segment is dynamic, and a browser reads that as
-  # another origin, as it does a leading backslash or one hidden behind a tab or
-  # newline it strips. So whatever leads the path collapses to the one slash
-  # that keeps it on this site. Done on the way out rather than in, so a node
-  # still running a release that tracked the raw path is answered the same.
+  # The path came from the browser and is rendered as a link. A leading `//`,
+  # backslash or whitespace could point at another origin, so the start is
+  # collapsed to one slash. Done on read, so paths tracked by an older release
+  # are covered too.
   defp local_path(nil), do: nil
   defp local_path(path) when is_binary(path), do: Regex.replace(~r{\A[/\\\s]*}u, path, "/")
 
@@ -277,9 +260,7 @@ defmodule AshQuick.BrowserSessionPresence do
     end
   end
 
-  # Every process replaying the same token, not only the row that was clicked:
-  # a duplicated tab, or one its sessionStorage was copied into, is a row of
-  # its own holding the same impersonation.
+  # Every process using the same token, such as a duplicated tab.
   defp holders(sessions, %{impersonation_id: id, pids: pids}) when is_binary(id) do
     sessions
     |> Enum.filter(&(&1.impersonation_id == id))
@@ -290,17 +271,15 @@ defmodule AshQuick.BrowserSessionPresence do
 
   defp holders(_sessions, %{pids: pids}), do: pids
 
-  # A node still running a release from before the id was tracked reports a
-  # session without it. Its processes are still told, and still end.
+  # A node on an older release may report a session without the id. Its
+  # processes are still told to end.
   defp revoke_token(%{impersonation_id: id, impersonating_since: %DateTime{} = since})
        when is_binary(id),
        do: Revocations.revoke(id, since)
 
   defp revoke_token(_session), do: :ok
 
-  # The label is the one identifier the resource has declared, so the register
-  # names people the same way every other AshQuick surface does. A host wanting
-  # more in it points `display do label ... end` at a composed calculation.
+  # The resource's declared label, as everywhere else in AshQuick.
   defp label(nil), do: nil
 
   defp label(record) do

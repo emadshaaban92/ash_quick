@@ -1,24 +1,17 @@
 defmodule AshQuick.Verify do
   @moduledoc false
-  # Runs AshQuick's verifiers so that an error in one fails the build.
+  # Runs AshQuick's verifiers so that an error fails the build.
   #
-  # Spark runs a DSL's verifiers in `@after_verify` and turns each error they
-  # return, and anything raised there, into a compile warning
-  # (`Spark.Dsl.__verify_spark_dsl__/6`), so a misdeclared resource would
-  # compile unless the host builds with `--warnings-as-errors`. AshQuick's
-  # verifiers are therefore not handed to Spark. `AshQuick.Verify.Transformer`
-  # registers `verify/2` as the module's `@after_compile` callback instead, and
-  # an exception raised there is a compile error in the module's file, the same
-  # as one raised by a transformer.
+  # Spark turns verifier errors into compile warnings. So AshQuick's verifiers
+  # are not given to Spark. `AshQuick.Verify.Transformer` registers `verify/2`
+  # as an `@after_compile` callback, where a raise is a compile error.
   #
   # `@after_compile` runs once the module is loaded, so reading another module
-  # there (the audit store, the actor resource) waits for that one to compile
-  # without making it a compile-time dependency, and a module waiting on this
-  # one is not held up. Ash's own verifiers stay in Spark's `@after_verify`.
+  # there (the audit store, the actor resource) adds no compile-time dependency.
   #
-  # `AshQuick.Test.VerifierErrors` compiles a probe with a collector pid under
-  # `{AshQuick.Verify, :collector}` in its process dictionary, the process the
-  # callback runs in, and the errors are sent there instead of raised.
+  # `AshQuick.Test.VerifierErrors` puts a collector pid in the process
+  # dictionary under `{AshQuick.Verify, :collector}`. The errors are then sent
+  # there and not raised.
 
   alias Spark.Error.DslError
 
@@ -40,12 +33,11 @@ defmodule AshQuick.Verify do
   }
 
   @doc false
-  # Each extension's verifiers, read by the test that no verifier is left out.
+  # Used by the test that checks no verifier is left out.
   def verifiers, do: @verifiers
 
   @doc false
-  # The `@after_compile` callback: raises the module's errors, or sends them to
-  # the collector it is compiled under.
+  # The `@after_compile` callback.
   def verify(%Macro.Env{module: module}, _bytecode) do
     dsl_state = module.spark_dsl_config()
 

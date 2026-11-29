@@ -977,9 +977,8 @@ defmodule AshQuick do
     ]
   }
 
-  # Spark writes a module for every section, named after it under the prefix.
-  # Under `AshQuick` itself, the `labels` section's would be `AshQuick.Labels`,
-  # which is the public module that draws labels.
+  # Spark names each section's module after the section. Without the prefix the
+  # `labels` section's module would clash with the public `AshQuick.Labels`.
   use Spark.Dsl.Extension,
     module_prefix: AshQuick.Dsl,
     sections: [@ash_quick],
@@ -1012,9 +1011,8 @@ defmodule AshQuick do
       uses. Defaults to the one the configured `:endpoint` uses.
   """
   def child_spec(opts) do
-    # Here rather than in the supervisor's `init/1`, so a misspelt option
-    # fails as the host's child list is built, naming the key, instead of
-    # inside a start failure.
+    # Validated here, so a misspelt option fails while the host's child list is
+    # built and the error names the key.
     opts = Keyword.validate!(opts, [:pubsub_server])
 
     %{

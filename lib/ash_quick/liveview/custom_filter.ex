@@ -12,31 +12,28 @@ defmodule AshQuick.LiveView.CustomFilter do
   require Ash.Expr
   import Ash.Expr, only: [expr: 1, ref: 1]
 
-  # The operators that compare a field with no value.
+  # Operators that take no value.
   @valueless ~w(is_nil is_not_nil)
 
-  # Every operator `FilterForm` offers a row, and so the only ones a row is
-  # read by: a link can name any, and Ash's filter input reads the name as an
-  # operator, a field, or a relationship to filter through.
+  # Every operator `FilterForm` offers. Only these are read from a link: Ash's
+  # filter input would read any other name as an operator, a field or a
+  # relationship to filter through.
   @operators ~w(equals not_equals gt gte lt lte contains not_contains starts_with ends_with
                 in has_any on) ++ @valueless
 
-  # The operators a row on a map asks whether its key is there by, which
-  # compare with no value either. Read only on such a row.
+  # Operators that ask whether a map has a key. They take no value either.
   @key_operators MapFilter.key_operators()
 
-  # And the ones a group joins its rows by.
+  # The operators that join a group's rows.
   @group_operators ~w(and or)
 
-  # The operators a record row compares by: whether its relationship holds
-  # any record picked, none at all, or any.
+  # The operators of a record row.
   @record_operators ~w(in) ++ @valueless
 
-  # The operators a `Money` row compares by, its amount in its currency.
+  # The operators of a `Money` row.
   @money_operators ~w(equals not_equals gt gte lt lte)
 
-  # AshMoney's type, named rather than referenced: AshQuick does not depend on
-  # `ash_money`, so a host without it has no such module, and no field of it.
+  # Written as a bare name: AshQuick does not depend on `ash_money`.
   @money_type AshMoney.Types.Money
 
   @string_types [Ash.Type.String, Ash.Type.CiString]
@@ -327,9 +324,8 @@ defmodule AshQuick.LiveView.CustomFilter do
     for name <- names, field = filterable_field(resource, name, by_name), do: field
   end
 
-  # `:defaults` stands for the fields offered unsaid, in their order, read
-  # off the resource as it is now, so a field it gains is offered too. A field
-  # named before the marker keeps its place and is not offered again.
+  # `:defaults` stands for the default fields, in their order. A field named
+  # before the marker keeps its place.
   defp expand_defaults(:defaults, own), do: Enum.map(own, & &1.name)
   defp expand_defaults(name, _own), do: [name]
 
@@ -352,10 +348,9 @@ defmodule AshQuick.LiveView.CustomFilter do
 
   defp filterable_field(_resource, _name, _by_name), do: nil
 
-  # A record row asks whether any related record is one picked, inside an
-  # `exists`, so its first hop may be to-many. Its second is a belongs_to,
-  # and there is no third: each hop is a join, and the picked records are of
-  # the last destination, which its picker searches.
+  # A record row asks, inside an `exists`, whether any related record is one of
+  # the picked ones. The first hop may be to-many, the second must be a
+  # belongs_to, and there is no third.
   defp record_field(resource, [name]) do
     with %{} = relationship <- record_relationship(resource, name, @to_many ++ [:belongs_to]),
          %{} = key <- record_key(relationship.destination) do
@@ -383,9 +378,8 @@ defmodule AshQuick.LiveView.CustomFilter do
     end
   end
 
-  # The records are picked by one value each, held in the URL, and named the
-  # way a relationship dropdown names them, which takes AshQuick's display
-  # label and a lookup action to search them with.
+  # Picked records are held in the URL by one key value each. Naming them needs
+  # AshQuick's display label and a lookup action.
   defp record_key(destination) do
     with [key] <- Ash.Resource.Info.primary_key(destination),
          true <- AshQuick in Spark.extensions(destination),
@@ -396,11 +390,7 @@ defmodule AshQuick.LiveView.CustomFilter do
     end
   end
 
-  # One hop through a belongs_to, and only one: a row compares a product with
-  # the one brand it has. A to-many relationship would ask whether any of its
-  # records match, which is another question, and a longer path joins a table
-  # for each hop. Ash reads the brand with the relationship's read, so one
-  # with none to read it with could never answer a row.
+  # Only one hop, through a belongs_to. The relationship needs a read action.
   defp filterable_relationship(resource, name) do
     case Ash.Resource.Info.public_relationship(resource, name) do
       %Ash.Resource.Relationships.BelongsTo{} = relationship ->
@@ -426,9 +416,8 @@ defmodule AshQuick.LiveView.CustomFilter do
 
     resource
     |> Ash.Resource.Info.fields([:attributes, :aggregates, :calculations])
-    # A `sensitive?` field shows as a mask on every page, and a filter on it
-    # would give the value back: rows that start with "4", then "43", and so
-    # on, a character at a time, with only the list to read the answer off.
+    # A filter on a `sensitive?` field would leak its value one character at a
+    # time.
     |> Enum.reject(
       &(&1.name in belongs_to_source_attributes or AshQuick.Info.sensitive?(resource, &1.name))
     )
@@ -436,12 +425,9 @@ defmodule AshQuick.LiveView.CustomFilter do
     |> Enum.filter(&(&1.public? and filterable?(&1) and offered_type?(resource, &1)))
   end
 
-  # A field typed with an `Ash.Type.NewType`, as `AshQuick.AshTypes.Text`
-  # is, read as the type it is built on: offered, compared, typed in and
-  # checked as that type is. Its constraints are already the two types'
-  # together, as Ash initialised them. Ash's filter casts the value by the
-  # field's own type when it reads it. A `Money` is matched through its
-  # NewType by `money?/1`, and kept, as is a list.
+  # A field typed with an `Ash.Type.NewType`, such as `AshQuick.AshTypes.Text`,
+  # is treated as the type it is built on. A `Money` and a list are kept as they
+  # are.
   defp built_on(%{type: type} = field) do
     type = Ash.Type.get_type(type)
 
@@ -450,15 +436,11 @@ defmodule AshQuick.LiveView.CustomFilter do
       else: field
   end
 
-  # `filterable? :simple_equality` lets Ash compare a field only once in a
-  # filter, by `==`, outside any `or` or `not`, and a row of the form can sit
-  # in an Any group, beside another on the same field, or under Is Not
-  # Empty's `not`: Ash would refuse the read. Such a field is left out.
+  # A `filterable? :simple_equality` field is left out: the form can put a row
+  # in an Any group or under a `not`, which Ash would refuse.
   #
-  # A calculation is asked in the filter by its expression, so one computed
-  # in Elixir only, with `calculate/3` and no `expression/2`, cannot be: the
-  # read raises on a data layer that filters in SQL, as AshPostgres does.
-  # Sorting asks the same of a calculation, `Ash.Resource.Info.sortable?/3`.
+  # A calculation without an `expression/2` is left out too: it cannot be
+  # filtered in SQL.
   defp filterable?(%{filterable?: filterable?}) when filterable? != true, do: false
 
   defp filterable?(%Ash.Resource.Calculation{calculation: {module, _opts}}),
@@ -546,9 +528,8 @@ defmodule AshQuick.LiveView.CustomFilter do
   defp visible_names(names, resource, read, scope, opts),
     do: Utils.visible_fields(names, resource, read, scope, opts)
 
-  # The context Ash reads a related field's policies in, inside the `exists`
-  # a path row is built as: one naming the relationship it was reached
-  # through.
+  # The context for a related field's policies: it names the relationship the
+  # field was reached through.
   defp through(nil, opts), do: opts
 
   defp through(relationship, opts) do
@@ -556,10 +537,8 @@ defmodule AshQuick.LiveView.CustomFilter do
     Keyword.update(opts, :context, accessing_from, &Map.merge(&1, accessing_from))
   end
 
-  # Only a definite refusal hides a destination: a read policy refuses a read
-  # by filtering it to nothing, which `Ash.can/3` answers as allowed, so it is
-  # the filter it would read with that is asked. Run without queries, a
-  # policy that filters by the record stays a filter, and its fields offered.
+  # Only a definite refusal hides a destination. A read policy that filters
+  # counts as allowed in `Ash.can/3`.
   defp readable?(nil, _resource, _read, _scope, _opts), do: true
   defp readable?(_relationship, _resource, nil, _scope, _opts), do: true
 
@@ -593,11 +572,9 @@ defmodule AshQuick.LiveView.CustomFilter do
   """
   def filterable_field?(resource, name), do: filterable_fields(resource, [name]) != []
 
-  # A field with a fixed set of values is offered whatever its type: an
-  # `Ash.Type.Enum` is a module of its own, so no list of types could name it.
-  # So is a list of such values, which Has Any Of asks about. An atom without
-  # `one_of` is offered too, and typed in. So is a map on Postgres, whose rows
-  # name a key path inside it (`MapFilter`).
+  # A field with a fixed set of values is offered whatever its type, and so is a
+  # list of them. An atom without `one_of` is offered too. So is a map on
+  # Postgres (`MapFilter`).
   defp offered_type?(resource, field),
     do:
       EnumOptions.kind(field) in [:single, :array] or field.type in @offered_types or
@@ -687,8 +664,7 @@ defmodule AshQuick.LiveView.CustomFilter do
   """
   def cast_row_value(field, operator, value, timezone \\ AshQuick.Config.timezone())
 
-  # A map row's value is compared with whatever the map holds at its key, of
-  # any type, so it is kept as typed.
+  # A map row's value is kept as typed, because the map can hold any type.
   def cast_row_value(%{type: type} = field, operator, value, timezone) do
     if MapFilter.map_type?(type),
       do: {:ok, if(value_shape(operator) != :none, do: value)},
@@ -715,10 +691,7 @@ defmodule AshQuick.LiveView.CustomFilter do
     end
   end
 
-  # One item of a list field, by its type and the constraints its items have.
-  # Any other field is its own item: Has Any Of on one, which only a link
-  # carries, is dropped before the read (`ListFilterGuard`), with the
-  # refused-filter flash.
+  # One item of a list field. Any other field is its own item.
   defp item_field(%{type: {:array, type}} = field),
     do: %{type: type, constraints: (Map.get(field, :constraints) || [])[:items] || []}
 
@@ -807,8 +780,7 @@ defmodule AshQuick.LiveView.CustomFilter do
 
   defp build(%__MODULE__{children: [_ | _]}, _timezone, _fields), do: nil
 
-  # Only an operator the form offers is read, on a field the list offers, as
-  # `:fields` names them, with a value that is one value or a list of them.
+  # Only a known operator on an offered field is read.
   defp build(%__MODULE__{} = row, timezone, fields) do
     cond do
       not readable_row?(row, fields) -> nil
@@ -818,11 +790,9 @@ defmodule AshQuick.LiveView.CustomFilter do
     end
   end
 
-  # A record row keeps a row whose relationship holds any record picked, by
-  # its primary key, inside an `exists`, as a field through a relationship
-  # is asked: the destination's read policies apply, so a record the reader
-  # may not read is never matched. Is Not Empty is any record at all, which
-  # always has its primary key, and Is Empty none.
+  # A record row matches when the relationship has any picked record, by primary
+  # key, inside an `exists`. So the destination's read policies apply. Is Not
+  # Empty means any record, Is Empty means none.
   defp build_records(%__MODULE__{operator: "in", value: value}, %FilterField{} = field) do
     case value |> List.wrap() |> Enum.filter(&has_value?/1) do
       [] -> nil
@@ -872,13 +842,12 @@ defmodule AshQuick.LiveView.CustomFilter do
   def readable?(%__MODULE__{}), do: false
 
   @doc false
-  # The operators a row is read by, and the types a field is offered by, for
-  # the test holding them to what `FilterForm` offers.
+  # For the test that compares them with what `FilterForm` offers.
   def operators, do: @operators ++ @key_operators
   def offered_types, do: @offered_types
 
-  # One value as JSON writes one, a list of them, or none. A link's list can
-  # hold blanks and empty lists beside its values, which hold nothing.
+  # One JSON value, a list of them, or none. A link's list can also hold blanks
+  # and empty lists.
   defp value?(values) when is_list(values), do: Enum.all?(values, &(&1 == [] or one_value?(&1)))
   defp value?(value), do: one_value?(value)
 
@@ -886,8 +855,7 @@ defmodule AshQuick.LiveView.CustomFilter do
 
   defp scalar?(value), do: is_binary(value) or is_number(value) or is_boolean(value)
 
-  # A row on a map, which holds a key path, is asked as `MapFilter` writes it,
-  # through a relationship inside an `exists` as any other row is.
+  # A map row is built by `MapFilter`.
   defp build_row(
          %__MODULE__{field_name: field_name, path: path, operator: operator, value: value},
          _timezone,
@@ -904,9 +872,7 @@ defmodule AshQuick.LiveView.CustomFilter do
     end
   end
 
-  # Is Empty on a field through a relationship asks that no related record
-  # holds a value: a row with no owner has an empty owner's name, as one
-  # whose owner the reader may not read does, which its column shows blank.
+  # Is Empty on a related field means no related record has a value.
   defp build_row(%__MODULE__{field_name: field_name, operator: operator}, _timezone, fields)
        when is_binary(field_name) and operator in @valueless do
     empty = fields[field_name] && empty_value(fields[field_name].field.type)
@@ -918,7 +884,7 @@ defmodule AshQuick.LiveView.CustomFilter do
     end
   end
 
-  # A link can hand Any Of one value rather than a list.
+  # A link can give Any Of one value, not a list.
   defp build_row(
          %__MODULE__{field_name: field_name, operator: "in", value: value},
          _timezone,
@@ -931,13 +897,9 @@ defmodule AshQuick.LiveView.CustomFilter do
     end
   end
 
-  # On Day filters by a day only when it can read one: a date that will not
-  # parse, or a zone that will not load, filters by nothing, as a row without
-  # a value does. The form refuses either under the row, with
-  # `cast_row_value/4`, and the list drops a link's before the read, with the
-  # refused-filter flash, so neither is applied as something else: compared
-  # as written, a timestamp would cast a bare date as its midnight UTC, and a
-  # datetime string as that instant.
+  # On Day needs a date that parses and a zone that loads. Otherwise the row
+  # filters by nothing. The form shows an error for it (`cast_row_value/4`), and
+  # the list drops such a row from a link.
   defp build_row(
          %__MODULE__{field_name: field_name, operator: "on", value: value},
          timezone,
@@ -950,9 +912,7 @@ defmodule AshQuick.LiveView.CustomFilter do
     end
   end
 
-  # Has Any Of keeps a row whose list holds any value picked. Ash's
-  # `intersects/2`, which AshPostgres reads as `&&`, rather than its
-  # `overlaps` operator, which a filter's input cannot name.
+  # Has Any Of uses Ash's `intersects/2`, which AshPostgres runs as `&&`.
   defp build_row(
          %__MODULE__{field_name: field_name, operator: "has_any", value: value},
          _timezone,
@@ -981,20 +941,16 @@ defmodule AshQuick.LiveView.CustomFilter do
        )
        when is_binary(field_name) and operator in ["starts_with", "ends_with"] and
               is_binary(value) and value != "" do
-    # Ash's own predicates rather than `like`, which only AshPostgres defines
-    # and which would read a `%` or `_` in the value as a wildcard.
+    # Ash's own predicates, not `like`, which would read `%` and `_` in the
+    # value as wildcards.
     at(field_name, %{"string_#{operator}" => value})
   end
 
-  # A `Money` compares by its amount, and only with one in the same currency:
-  # AshMoney's own comparison of two in different currencies raises, on
-  # Postgres for any row the list holds in another, so it is never asked.
-  # `EUR 10` is a `Money` in euros. The form holds each row with its
-  # currency, `with_currencies/2`; a bare `10`, which only a link typed by
-  # hand carries, is cast as its form input casts it: in the field's default
-  # currency, or with none, that of Localize's locale. A value that will not
-  # cast is compared as written, and the read refuses it, with the
-  # refused-filter flash, as it does any value its field's type cannot cast.
+  # A `Money` is compared by amount, and only with rows in the same currency,
+  # because AshMoney raises when the currencies differ. The form keeps each row
+  # with its currency (`with_currencies/2`). A bare `10` from a hand-typed link
+  # gets the field's default currency, or the locale's. A value that does not
+  # cast is left for the read to refuse.
   defp build_row(
          %__MODULE__{field_name: field_name, operator: operator, value: value},
          _timezone,
@@ -1024,15 +980,11 @@ defmodule AshQuick.LiveView.CustomFilter do
 
   defp at(field_name, predicate), do: on(field_name, &%{&1 => predicate})
 
-  # The statement `statement` makes of a row's field, as Ash's filter input
-  # reads it. A field through a relationship, `"brand.name"`, is asked inside
-  # `exists(brand, ...)`, rather than as the nested `%{"brand" => %{"name" =>
-  # ...}}`: Ash applies the brand's read policies inside an `exists`, so a row
-  # is never kept for a brand its reader may not read, while a nested
-  # reference makes the whole branch of the filter holding it demand a
-  # readable brand, which drops a row with none even from an `or` beside it.
-  # A relationship name the VM does not know is no relationship of the
-  # resource, and is left to the read, which refuses it.
+  # Wraps `statement` for the row's field. A related field such as
+  # `"brand.name"` is asked inside `exists(brand, ...)`, so the brand's read
+  # policies apply only to that row of the filter. A nested reference would drop
+  # rows without a readable brand even from an `or`. An unknown relationship
+  # name is left for the read to refuse.
   defp on(field_name, statement) do
     case String.split(field_name, ".", parts: 2) do
       [name] ->
@@ -1049,10 +1001,8 @@ defmodule AshQuick.LiveView.CustomFilter do
     end
   end
 
-  # A `Money` field's amount compared with `amount`, on a row holding one in
-  # `currency`. The currency is read as a string: the data layer holds a code,
-  # and Ash, reading a `Money` itself, the atom it names. Not Equal keeps a
-  # row in another currency, whose amount is not the one named.
+  # Compares a `Money` field's amount on rows in `currency`. Not Equal also
+  # keeps rows in another currency.
   defp money(name, "not_equals", currency, amount),
     do: expr(not (^money(name, "equals", currency, amount)))
 
@@ -1069,8 +1019,7 @@ defmodule AshQuick.LiveView.CustomFilter do
   defp amount(held, "lt", amount), do: expr(^held < ^amount)
   defp amount(held, "lte", amount), do: expr(^held <= ^amount)
 
-  # Whether a field has no value: `nil`, or the empty value its type also
-  # reads as empty with, when it has one.
+  # Whether a field has no value: `nil`, or its type's empty value.
   defp blank(name, nil), do: %{name => %{"is_nil" => true}}
 
   defp blank(name, empty),
@@ -1081,9 +1030,8 @@ defmodule AshQuick.LiveView.CustomFilter do
   defp filled(name, empty),
     do: %{"and" => [%{name => %{"is_nil" => false}}, %{name => %{"not_eq" => empty}}]}
 
-  # The value besides `nil` a field reads as empty with: `""` for a string,
-  # or a type built on one, as `AshQuick.AshTypes.Text` is, and `[]` for a
-  # list. `nil` for any other.
+  # The empty value of a type besides `nil`: `""` for a string and `[]` for a
+  # list.
   defp empty_value({:array, _type}), do: []
 
   defp empty_value(type) do
@@ -1153,10 +1101,8 @@ defmodule AshQuick.LiveView.CustomFilter do
   def to_string!(%__MODULE__{} = filter),
     do: filter |> JSON.encode!() |> :base64.encode()
 
-  # A node as a link writes it: without its `uuid`, which only the form
-  # needs, and without `children` or `path` when it holds none, so a row on
-  # a field that is no map adds nothing to the link for them. `from_string/1`
-  # reads a slot left out as `nil`.
+  # A node as a link writes it: without `uuid`, and without `children` or `path`
+  # when they are empty.
   defimpl JSON.Encoder do
     def encode(filter, encoder) do
       filter
@@ -1167,13 +1113,9 @@ defmodule AshQuick.LiveView.CustomFilter do
     end
   end
 
-  # The most a filter may hold, as a link carries it: its text, its rows,
-  # how deep its groups nest, and the values one row compares with. A list
-  # draws a chip and a form row for each row, and Postgres plans each, so a
-  # filter with no bound costs the page and the read with every row a link
-  # adds, and any visitor can send one over the live socket, where no
-  # request line holds it back. Each is well past what a person builds in
-  # the form or a cell menu adds.
+  # Limits on a filter from a link: its text size, its rows, its nesting depth
+  # and the values of one row. Any visitor can send a filter over the socket,
+  # and each row costs the page and the database.
   @max_encoded_bytes 8_192
   @max_rows 50
   @max_depth 5
@@ -1252,15 +1194,13 @@ defmodule AshQuick.LiveView.CustomFilter do
       :error -> nil
     end
   rescue
-    # `String.to_existing_atom/1` on a key naming no field of this struct.
+    # `String.to_existing_atom/1` on a key that is not a field of this struct.
     ArgumentError -> nil
     JSON.DecodeError -> nil
   end
 
-  # The form draws its root as a group, and reads its rows from it, so a
-  # root that is one row, as a link can write one, is that row in an And
-  # group, which filters as the row does, and an empty root is a group with
-  # no rows.
+  # The form needs a group as root. A root that is one row becomes an And group
+  # with that row.
   defp root(nil), do: nil
   defp root(%__MODULE__{children: [_ | _]} = group), do: group
 
@@ -1271,27 +1211,20 @@ defmodule AshQuick.LiveView.CustomFilter do
   defp root(%__MODULE__{} = row),
     do: %__MODULE__{uuid: Ash.UUID.generate(), operator: "and", children: [row]}
 
-  # A group joins its rows by `"and"` or `"or"`, the only ones the form
-  # writes; any other name reads as no filter, as a group whose operator is
-  # no string does.
+  # A group's operator must be `"and"` or `"or"`. Anything else means no filter.
   defp from_map(%{"children" => [_ | _] = children} = filter_map) do
     if filter_map["operator"] in @group_operators and well_formed?(filter_map),
       do: group(filter_map, children)
   end
 
-  # Each slot holds what the form writes there, and nothing else reaches the
-  # form or the read: text for the operator and field name, one value or a
-  # list of them for the value, a list for the children, and a list of keys
-  # for a map row's path. Every slot is
-  # JSON, so an object or a list could stand anywhere, and the form reads the
-  # operator and field name as text.
+  # Each slot must have the shape the form writes: text for the operator and
+  # field name, one value or a list for the value, a list for the children and a
+  # list of keys for a map row's path.
   defp from_map(%{} = filter_map) do
     if well_formed?(filter_map), do: row(filter_map)
   end
 
-  # Valid JSON that is not a filter — a bare list, a number, or one of those
-  # nested under `"children"`. Answered here so that a `FunctionClauseError`
-  # from this module stays distinguishable from a real bug.
+  # Valid JSON that is not a filter, such as a bare list or a number.
   defp from_map(_), do: nil
 
   defp well_formed?(filter_map) do

@@ -133,14 +133,13 @@ defmodule AshQuick.LiveView.BulkActions do
     """
   end
 
-  # The fields `FormUploads` serves with `allow_upload`, at any depth an embed
-  # puts them.
+  # The fields `FormUploads` allows uploads for, at any embed depth.
   defp upload_field(resource, %{name: name}) do
     resource
     |> Utils.action_fields(name)
     |> Enum.find_value(fn
-      # An accepted `belongs_to` attribute comes back as its relationship,
-      # whose `:type` is the kind of relationship, not a type to look into.
+      # An accepted `belongs_to` attribute comes back as its relationship, whose
+      # `:type` is not an Ash type.
       %Ash.Resource.Relationships.BelongsTo{} -> nil
       field -> uploads?(Map.get(field, :type), MapSet.new()) && field.name
     end)
