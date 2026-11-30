@@ -75,6 +75,7 @@ defmodule AshQuick.MixProject do
       {:phoenix_html, "~> 4.4"},
       {:gettext, "~> 1.0"},
       {:jason, "~> 1.4"},
+      {:nimble_options, "~> 1.2"},
       # The events `AshQuick.Telemetry` lists. Ash and Phoenix require it
       # already; named here because AshQuick calls it itself.
       {:telemetry, "~> 1.4"},
