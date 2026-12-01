@@ -1,12 +1,15 @@
 defmodule AshQuick.GuidesTest do
   @moduledoc """
-  Keeps the README and the guides in step with the code: their `iex>`
-  examples run as doctests, their Elixir examples parse, and each module,
-  function or callback they name in full, in backticks of its own, exists.
+  Keeps the README, the guides and the agent skill in step with the code:
+  their `iex>` examples run as doctests, their Elixir examples parse, and
+  each module, function or callback they name in full, in backticks of its
+  own, exists and is public.
   """
   use ExUnit.Case, async: true
 
-  @files ["README.md", "usage-rules.md" | Path.wildcard("guides/*.md")]
+  @skill "usage-rules/skills/ash-quick/SKILL.md"
+
+  @files ["README.md", "usage-rules.md", @skill | Path.wildcard("guides/*.md")]
 
   for file <- @files, File.read!(file) =~ "iex>" do
     doctest_file(file)
@@ -29,6 +32,24 @@ defmodule AshQuick.GuidesTest do
         assert exists?(reference), "#{@file_name} names `#{reference}`, which does not exist"
       end
     end
+
+    # The skill is not an ExDoc extra, so `mix docs --warnings-as-errors`
+    # does not catch a hidden name in it.
+    test "#{file}: every module and function it names is public" do
+      for reference <- references(@text), exists?(reference) do
+        refute hidden?(reference), "#{@file_name} names `#{reference}`, which is hidden"
+      end
+    end
+  end
+
+  # Agents pick a skill by the frontmatter alone, and skill loaders refuse a
+  # description over 1024 characters.
+  test "the skill has a name and a description" do
+    [_, frontmatter | _] = @skill |> File.read!() |> String.split("---\n", parts: 3)
+
+    assert frontmatter =~ ~r/^name: ash-quick$/m
+    assert [_, description] = Regex.run(~r/^description: "(.+)"$/m, frontmatter)
+    assert String.length(description) <= 1024
   end
 
   defp elixir_blocks(text) do
@@ -80,6 +101,34 @@ defmodule AshQuick.GuidesTest do
       module ->
         Code.ensure_loaded?(module)
     end
+  end
+
+  defp hidden?("c:" <> reference) do
+    {module, _name, _arity} = split(reference)
+    hidden?(inspect(module))
+  end
+
+  defp hidden?(reference) do
+    case split(reference) do
+      {module, name, arity} ->
+        hidden?(inspect(module)) or hidden_function?(module, name, arity)
+
+      module ->
+        match?({:docs_v1, _, _, _, :hidden, _, _}, Code.fetch_docs(module))
+    end
+  end
+
+  # A function with default arguments has one entry, under its highest arity.
+  defp hidden_function?(module, name, arity) do
+    {:docs_v1, _, _, _, _, _, docs} = Code.fetch_docs(module)
+
+    Enum.any?(docs, fn
+      {{kind, ^name, max}, _, _, :hidden, meta} when kind in [:function, :macro] ->
+        arity in (max - Map.get(meta, :defaults, 0))..max//1
+
+      _ ->
+        false
+    end)
   end
 
   defp split(reference) do
