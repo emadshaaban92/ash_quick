@@ -478,7 +478,7 @@ defmodule AshQuick do
   The rules:
 
     * A write that fails records nothing.
-    * A write with no actor records nothing.
+    * A write with no actor is recorded with `actor_id: nil`.
     * The store itself and embedded resources are never audited.
     * `exclude_actions` lists actions that record nothing.
     * A resource that audits needs a store. It does not compile when its

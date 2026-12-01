@@ -21,15 +21,12 @@ usage_rules: [
 ```
 
 Then `mix usage_rules.sync` writes it to
-`.claude/skills/ash-quick/SKILL.md`. It covers routing, navigation, view
-options, field and widget formats, loading, lifecycle hooks, the action
-modal, custom action templates, which controls are shown, bulk actions,
-printing, filters, real-time updates, every `ash_quick do` section with its
-default, what a resource must have, configuration, the modules your app
-provides, and common mistakes.
-
-That file is the only copy of the rules. This file does not repeat them, so
-the two cannot disagree. If you do not use skills, read it directly.
+`.claude/skills/ash-quick/SKILL.md`. It covers how a request reaches a
+page, the generators, what the extension adds and what a resource must
+have, the page options, how to customize a page from the smallest change
+up, policies and controls, live updates, printing, testing and common
+mistakes. It also says which guide or moduledoc holds the details of each
+topic. If you do not use skills, read it directly.
 
 ## The three most important things
 

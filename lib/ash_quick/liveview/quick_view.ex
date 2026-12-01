@@ -134,8 +134,13 @@ defmodule AshQuick.LiveView.QuickView do
         form lists it as "Customer › Name", a link names it
         `customer.name`, and Ash applies the customer's read policies to
         the filter.
-      * Any other entry does not compile. That includes a to-many
-        relationship and a longer path.
+      * An entry can also name a relationship on its own, to filter by the
+        related records themselves: a `belongs_to` (`:brand`), a
+        `has_many` or `many_to_many` (`:tags`), or a `belongs_to` reached
+        through one of those (`[tags: :group]`). See the
+        [Lists guide](lists.md).
+      * Any other entry does not compile. That includes a field reached
+        through a to-many relationship, and a longer path.
       * Left out, the form offers every field of the resource that it can,
         and no related field. `:defaults` in the list stands for those
         fields, in their order, so `[:defaults, customer: :name]` adds one

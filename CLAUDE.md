@@ -43,8 +43,11 @@ that describes it in the same PR. Before you open the PR:
    names a function or type that is gone, or a module or function that is
    hidden. It does not catch a module that does not exist. CI runs it too.
 4. Run `mix test test/guides_test.exs test/doctests_test.exs`. They run the
-   `iex>` examples, parse every Elixir example in the guides, and check
-   that every module and function the guides name exists.
+   `iex>` examples, parse every Elixir example in the README, the guides and
+   the agent skill (`usage-rules/skills/ash-quick/SKILL.md`), and check that
+   every module and function they name exists and is public.
+5. When a change alters what a host writes or sees, check the agent skill
+   too. It is a short map of the library, and agents trust it.
 
 A reviewer checks the same things: the docs and comments in the diff match
 the code, and nothing outside the diff still describes removed behaviour.
