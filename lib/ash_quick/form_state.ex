@@ -84,9 +84,9 @@ defmodule AshQuick.FormState do
     * An error on a hidden or disabled field has no input to show under, so
       it is shown as a flash.
 
-  The callback runs for QuickView forms only. Bulk forms, an API, code that
-  calls the action and a post made by hand never run it. So write every
-  rule a save must keep in the resource:
+  The callback runs for QuickView forms only. An API, code that calls the
+  action and a post made by hand never run it. So write every rule a save
+  must keep in the resource:
 
       validate present(:discount_reason),
         where: [attribute_equals(:kind, :discount)]
@@ -105,6 +105,21 @@ defmodule AshQuick.FormState do
   destroy's form, which has no inputs. A function called with a field the
   action does not take raises. So match on the actions that take the fields
   you name, as in the example above, and pass any other state through.
+
+  ## Bulk forms
+
+  The callback runs for a bulk action's form too, with the same `action`.
+  That form is for every selected row, so it is not built over one of
+  them. Its `record` is an empty record: it holds no row's values, and its
+  primary key is `nil`. A rule that reads `state.record` must allow for
+  that:
+
+      defp adjust_form(%{action: %{name: :reprice}} = state, _options) do
+        FormState.disable(state, :price, state.record.locked? == true)
+      end
+
+  A field hidden or disabled on a bulk form is not posted, so each row
+  keeps its own value.
 
   ## Keep it cheap
 
@@ -719,8 +734,9 @@ defmodule AshQuick.FormState do
     end
   end
 
+  @doc false
   # The input `FormView` draws for the field, in the order it picks one.
-  defp kind(source, form, widgets) do
+  def kind(source, form, widgets) do
     cond do
       is_function(Map.get(widgets, source.name)) -> :widget
       Map.get(source, :sensitive?) == true -> :password

@@ -276,7 +276,8 @@ Things that are easy to get wrong:
   hop (`customer: :name`), or a relationship alone (`:brand`, `:tags`,
   `[tags: :group]`), which filters by the related records.
 - **`bulk_actions` left out** offers every public update and destroy that
-  takes no input. Given, it is exactly that list.
+  takes no input. Given, it is exactly that list. An action that takes an
+  upload, an embed or managed related records does not compile there.
 - **A `sensitive?` field's value is never shown, and it is never sorted or
   filtered.** Naming one in
   `sortable:`, `filterable:` or `sort_by:` does not compile.
@@ -339,9 +340,11 @@ Reach for the first step that does the job.
    - Guard on the action. It runs for every form, a destroy's too, and a
      field the action does not take raises.
    - It runs on every event, so state the whole rule each time.
-   - It only changes what is drawn. Bulk forms, the API and hand-made posts
-     never run it. Put every rule a save must keep in the resource, such
-     as `validate present(:discount_reason), where: [...]`.
+   - It only changes what is drawn. The API and hand-made posts never run
+     it. Put every rule a save must keep in the resource, such as
+     `validate present(:discount_reason), where: [...]`.
+   - It runs on a bulk action's form too. There `state.record` is an empty
+     record: it holds no row's values.
    - Also: `disable/3`, `put_label/3`, `put_help/3`, `filter/3` (narrow a
      picker), `options/3` (narrow a fixed set) and `update_each/3` (every
      sub-form row).

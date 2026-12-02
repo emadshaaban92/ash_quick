@@ -257,8 +257,8 @@ defmodule AshQuick.LiveView.Components.FormView do
   end
 
   # The root form is drawn from the page's form state, after `adjust_form/2`,
-  # and each sub-form from its own state in it. A bulk form, or a sub-form
-  # without a state, gets one built here.
+  # and each sub-form from its own state in it. A sub-form without a state
+  # gets one built here.
   def form_fields(%{form: form, scope: scope} = assigns) do
     assigns =
       assigns

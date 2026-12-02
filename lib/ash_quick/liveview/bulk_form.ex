@@ -9,9 +9,13 @@ defmodule AshQuick.LiveView.BulkForm do
   # the form's source is replaced by one that only casts the inputs and checks
   # the required ones. Anything that depends on a record is checked when the
   # action runs.
+  #
+  # The form has no sub-forms: `BulkActions.check!/2` refuses an action whose
+  # form would draw them. AshPhoenix shows an embed row's errors from its
+  # parent's source, and here that source is the replaced one.
 
   alias Ash.Error.Changes.Required
-  alias AshQuick.LiveView.FormParams
+  alias AshQuick.LiveView.FormUtils
   alias AshQuick.LiveView.Utils
 
   @doc """
@@ -28,11 +32,11 @@ defmodule AshQuick.LiveView.BulkForm do
 
     resource
     |> struct(Map.new(hidden, &{&1, %Ash.ForbiddenField{field: &1, type: :attribute}}))
-    |> build(action.type, action.name,
-      as: "form",
-      forms: Utils.nested_forms(resource, action.name, hidden),
-      scope: scope,
-      prepare_source: &hold/1
+    |> build(
+      action.type,
+      action.name,
+      [as: "form", prepare_source: &hold/1] ++
+        FormUtils.build_opts(resource, action.name, hidden, scope)
     )
     |> check_inputs(action)
   end
@@ -61,13 +65,21 @@ defmodule AshQuick.LiveView.BulkForm do
   end
 
   @doc "`form` with `params` posted to it."
-  def validate(form, params, action) do
-    params = FormParams.normalize_digits(params, form.resource, action.name)
-    form |> AshPhoenix.Form.validate(params) |> check_inputs(action)
-  end
+  def validate(form, params, action),
+    do: form |> AshPhoenix.Form.validate(params) |> check_inputs(action)
 
   @doc "Whether the posted inputs are all acceptable."
   def valid?(form), do: form.source.valid?
+
+  @doc """
+  `form` after a save its inputs refused.
+
+  AshPhoenix marks a form submitted when it submits it, and a bulk form is
+  never submitted. Without the mark, an input that shows its error only once
+  it was used (`FieldErrors`), such as a picker, would refuse the save and
+  show nothing.
+  """
+  def refused(form), do: %{form | submitted_once?: true}
 
   @doc "The input the run takes: the action's own inputs, as posted."
   def input(form, resource, action) do

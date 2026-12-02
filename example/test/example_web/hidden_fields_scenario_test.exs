@@ -206,7 +206,7 @@ defmodule ExampleWeb.HiddenFieldsScenarioTest do
         |> assert_has("#{@modal} label", text: "Code")
 
       session =
-        Enum.reduce(~w(salary memo address owner_id), session, fn field, session ->
+        Enum.reduce(~w(salary memo owner_id), session, fn field, session ->
           refute_has(session, ~s(#{@modal} [name^="form[#{field}]"]))
         end)
 
@@ -218,7 +218,6 @@ defmodule ExampleWeb.HiddenFieldsScenarioTest do
       for row <- rows do
         stored = Ash.get!(HiddenFields, row.id, authorize?: false)
         assert stored.salary == row.salary
-        assert stored.address.street == row.address.street
         assert stored.owner_id == row.owner_id
         assert stored.memo == row.memo
       end

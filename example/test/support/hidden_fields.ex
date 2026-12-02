@@ -164,8 +164,8 @@ defmodule Example.Test.HiddenFields do
   writing, so the action takes all of them from whoever runs it: what the form
   draws, uploads and carries is the page's choice, which is what is under test.
   `:set_salary` accepts `:salary` alone, so an editor may change nothing it
-  offers. `:retag` is `:edit` without its uploads, for the bulk menu,
-  `:probe_arg` takes an argument named `:salary` (in bulk too), `:probe_tags`
+  offers. `:retag` is `:edit` without its uploads and its embed, for the bulk
+  menu, `:probe_arg` takes an argument named `:salary` (in bulk too), `:probe_tags`
   a list argument named `:tags`, `:edit_lines` manages related lines, and
   `:edit_keeper` edits a related keeper whose `:phone` only an admin sees.
 
@@ -228,9 +228,9 @@ defmodule Example.Test.HiddenFields do
       accept [:salary]
     end
 
-    # `:edit` without the uploads, which a bulk menu refuses.
+    # `:edit` without the uploads and the embed, which a bulk menu refuses.
     update :retag do
-      accept [:code, :salary, :memo, :address, :owner_id]
+      accept [:code, :salary, :memo, :owner_id]
     end
 
     # Manages `:lines`, on a record whose embed an editor may not see.

@@ -131,16 +131,14 @@ defmodule AshQuick.LiveView.FormUtils do
   defp managed_load(_action_type, _resource, _action), do: []
 
   defp set_form(socket, :create, _options) do
+    %{resource: resource, ash_action: %{name: action}, scope: scope} = socket.assigns
+
     form =
-      AshPhoenix.Form.for_create(socket.assigns.resource, socket.assigns.ash_action.name,
-        forms:
-          FormParams.with_nested_digits(
-            Utils.nested_forms(socket.assigns.resource, socket.assigns.ash_action.name, [])
-          ),
-        transform_params: &FormParams.transform_nested_params/3,
-        transform_errors: &ActionErrors.renderable_vars/2,
-        scope: socket.assigns.scope,
-        context: stage_context(AshQuick.form_build_stage())
+      resource
+      |> AshPhoenix.Form.for_create(
+        action,
+        [context: stage_context(AshQuick.form_build_stage())] ++
+          build_opts(resource, action, [], scope)
       )
       |> then(&add_nested_forms(&1, &1.form_keys))
       |> opened()
@@ -171,18 +169,15 @@ defmodule AshQuick.LiveView.FormUtils do
   # A field hidden by a field policy gets no sub-form. See
   # `Utils.form_fields/1`.
   defp set_form(socket, :update, _options) do
-    %{record: record, resource: resource, ash_action: %{name: action}} = socket.assigns
+    %{record: record, resource: resource, ash_action: %{name: action}, scope: scope} =
+      socket.assigns
 
     form =
-      AshPhoenix.Form.for_update(record, action,
-        forms:
-          resource
-          |> Utils.nested_forms(action, Utils.hidden_field_names(record))
-          |> FormParams.with_nested_digits(),
-        transform_params: &FormParams.transform_nested_params/3,
-        transform_errors: &ActionErrors.renderable_vars/2,
-        scope: socket.assigns.scope,
-        context: stage_context(AshQuick.form_build_stage())
+      record
+      |> AshPhoenix.Form.for_update(
+        action,
+        [context: stage_context(AshQuick.form_build_stage())] ++
+          build_opts(resource, action, Utils.hidden_field_names(record), scope)
       )
       |> then(&add_nested_forms(&1, &1.form_keys))
       |> FormParams.prefill_form_has_many_args(socket)
@@ -190,6 +185,18 @@ defmodule AshQuick.LiveView.FormUtils do
       |> opened()
 
     socket |> assign(form: form) |> AttachmentKeys.assign_issued_attachment_keys()
+  end
+
+  # A bulk form is built with these too, so it reads a post and words an error
+  # as a single form does.
+  @doc false
+  def build_opts(resource, action, hidden, scope) do
+    [
+      forms: resource |> Utils.nested_forms(action, hidden) |> FormParams.with_nested_digits(),
+      transform_params: &FormParams.transform_nested_params/3,
+      transform_errors: &ActionErrors.renderable_vars/2,
+      scope: scope
+    ]
   end
 
   # Building the form ran the action's changes once, under the build stage.

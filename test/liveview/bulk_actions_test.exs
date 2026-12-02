@@ -79,6 +79,27 @@ defmodule AshQuick.LiveView.BulkActionsTest do
       assert message =~ ":relabel takes uploads (:labels)"
     end
 
+    test "naming an action whose form has sub-forms does not compile" do
+      message = refusal([:retag])
+
+      assert message =~ ":retag takes :tags, which a form draws as sub-forms"
+      assert message =~ "A bulk form is not built over a record"
+
+      assert refusal([:retag_main]) =~ ":retag_main takes :main_tag, which a form draws"
+      assert refusal([:repack]) =~ ":repack takes :parts, which a form draws"
+    end
+
+    test "an input the page's own widget draws is not a sub-form" do
+      options =
+        Options.new(__MODULE__.SomeQuickView, Crate,
+          resource: Crate,
+          list: [bulk_actions: [:retag_main]],
+          form: [widgets: %{main_tag: fn _assigns -> nil end}]
+        )
+
+      assert [%{title: "Retag Main"}] = BulkActions.menu(options, socket())
+    end
+
     test "an entry that is neither a name nor an item does not compile" do
       message = refusal(["close"])
 
@@ -122,9 +143,8 @@ defmodule AshQuick.LiveView.BulkActionsTest do
     test "gets every public update and destroy that takes no input" do
       options = Options.new(__MODULE__.SomeQuickView, Crate, resource: Crate)
 
-      # `:rename`, `:attach` and `:relabel` take input. `:retire` is a destroy
-      # that takes input too, so it is not derived: it would run without its
-      # argument.
+      # Every other update takes input. `:retire` is a destroy that takes input
+      # too, so it is not derived: it would run without its argument.
       assert options |> BulkActions.menu(socket()) |> Enum.map(& &1.title) == ["Close", "Delete"]
     end
   end

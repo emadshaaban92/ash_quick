@@ -80,6 +80,7 @@ defmodule AshQuick.LiveView.Components.BulkActionView do
         </p>
         <FormView.form_fields
           form={@bulk.form}
+          state={@bulk.state}
           scope={@scope}
           uploads={nil}
           widgets={@widgets}

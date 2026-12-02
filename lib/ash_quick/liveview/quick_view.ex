@@ -104,9 +104,10 @@ defmodule AshQuick.LiveView.QuickView do
 
       The menu is this list, in this order. Left out, the menu is every
       public update and destroy that takes no input. A name that is not a
-      public update or destroy is refused, and so is an action that takes
-      an upload. A list is checked when the QuickView compiles, and a
-      function's result when the menu is built.
+      public update or destroy is refused. So is an action that takes an
+      upload, or an input that a form draws as sub-forms: an embed, or
+      related records the action manages. A list is checked when the
+      QuickView compiles, and a function's result when the menu is built.
     * `:sortable` — The columns a visitor can sort by with a click on the
       header: `[:name, :inserted_at, [seller: :name]]`.
       * Each must be one of the list's `:fields`, and a public attribute,
@@ -330,6 +331,11 @@ defmodule AshQuick.LiveView.QuickView do
   themselves: each is cast to its type, and each required one must be
   present. Anything that depends on a record is checked by the run.
 
+  The form takes plain inputs only. It is not built over a record, so it
+  cannot draw sub-forms, and an upload belongs to one record. It reads what
+  is typed as the action's own form does: a blank `sensitive?` input, for
+  example, keeps each row's value.
+
   Closing it, with ✕ or Cancel, leaves the list and its selection as they
   were. The run takes the selected rows the list still holds, with
   `AshQuick.form_source/0`. A row it did not write stays selected and is
@@ -446,7 +452,8 @@ defmodule AshQuick.LiveView.QuickView do
       end
 
   The state is built again from the form on every event, and the callback
-  runs every time. So write the whole rule each time.
+  runs every time. So write the whole rule each time. It runs for a bulk
+  action's form too, where `state.record` is an empty record.
 
     * A hidden field is not drawn.
     * A disabled field shows its value read-only.

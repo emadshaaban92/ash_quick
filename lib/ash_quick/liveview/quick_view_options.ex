@@ -125,7 +125,7 @@ defmodule AshQuick.LiveView.QuickView.Options do
   # A function's list is only known with a socket, so
   # `AshQuick.LiveView.BulkActions.menu/2` checks it then.
   defp validate_bulk_actions!(%__MODULE__{bulk_actions: items} = options) when is_list(items) do
-    AshQuick.LiveView.BulkActions.check!(items, options.resource, options.module)
+    AshQuick.LiveView.BulkActions.check!(items, options)
     options
   end
 

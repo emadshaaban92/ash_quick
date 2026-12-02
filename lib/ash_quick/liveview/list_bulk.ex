@@ -14,6 +14,8 @@ defmodule AshQuick.LiveView.ListBulk do
   alias AshQuick.LiveView.DownloadUtils
   alias AshQuick.LiveView.FieldErrors
   alias AshQuick.LiveView.FormParams
+  alias AshQuick.LiveView.FormSaveErrors
+  alias AshQuick.LiveView.FormStateFlow
   alias AshQuick.LiveView.ListRead
   alias AshQuick.LiveView.ListRows
   alias AshQuick.LiveView.ListUtils
@@ -43,24 +45,27 @@ defmodule AshQuick.LiveView.ListBulk do
   end
 
   def handle_list_events("bulk_validate", %{"form" => params} = event, socket, _options) do
-    {:halt, update_bulk_form(socket, params, event["_target"])}
+    {:halt, update_bulk_form(socket, params, event["_target"], :validate)}
   end
 
   def handle_list_events("bulk_save", %{"form" => params}, socket, options) do
-    socket = update_bulk_form(socket, params, nil)
+    socket = update_bulk_form(socket, params, nil, :submit)
 
     case socket.assigns.ash_quick_bulk do
       %{form: %AshPhoenix.Form{} = form} = bulk ->
-        if BulkForm.valid?(form),
-          do:
-            {:halt,
-             run_bulk_action(
-               bulk,
-               BulkForm.input(form, options.resource, bulk.action),
-               socket,
-               options
-             )},
-          else: {:halt, socket}
+        if BulkForm.valid?(form) do
+          input = BulkForm.input(form, options.resource, bulk.action)
+          {:halt, run_bulk_action(bulk, input, socket, options)}
+        else
+          form = BulkForm.refused(form)
+
+          # An error on a field the state holds back has no input, so it is
+          # flashed.
+          {:halt,
+           socket
+           |> FormSaveErrors.flash_unplaced_errors(form, socket.assigns.scope, bulk.state)
+           |> put_bulk_form(bulk, form, :validate)}
+        end
 
       bulk ->
         {:halt, run_bulk_action(bulk, %{}, socket, options)}
@@ -92,7 +97,7 @@ defmodule AshQuick.LiveView.ListBulk do
       if form && Utils.form_fields(form, scope) == [] do
         refuse_bulk_action(socket)
       else
-        assign(socket, :ash_quick_bulk, %{action: action, form: form})
+        put_bulk_form(socket, %{action: action, form: nil, state: nil}, form, :build)
       end
     end
   end
@@ -100,20 +105,27 @@ defmodule AshQuick.LiveView.ListBulk do
   defp refuse_bulk_action(socket),
     do: socket |> assign(:ash_quick_bulk, nil) |> ListUtils.refuse_action()
 
-  defp update_bulk_form(socket, params, target) do
+  defp update_bulk_form(socket, params, target, stage) do
     case socket.assigns.ash_quick_bulk do
       %{form: %AshPhoenix.Form{} = form, action: action} = bulk ->
         params =
           params
           |> FieldErrors.mark_used(target)
           |> FormParams.put_emptied_selections()
-          |> FormParams.maybe_put_has_many(form)
+          |> FormParams.maybe_put_has_many(form, FormStateFlow.held_names(bulk.state))
 
-        assign(socket, :ash_quick_bulk, %{bulk | form: BulkForm.validate(form, params, action)})
+        put_bulk_form(socket, bulk, BulkForm.validate(form, params, action), stage)
 
       _confirmation ->
         socket
     end
+  end
+
+  # The form's state is built again from the form each time, after the
+  # QuickView's `adjust_form/2`, as on a single form.
+  defp put_bulk_form(socket, bulk, form, stage) do
+    state = form && FormStateFlow.build(form, stage, socket)
+    assign(socket, :ash_quick_bulk, %{bulk | form: form, state: state})
   end
 
   defp run_bulk_action(%{action: action}, input, socket, options) do
