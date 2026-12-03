@@ -152,6 +152,44 @@ defmodule ExampleWeb.AccessibilityScenarioTest do
       assert_menu(view, "export-menu")
     end
 
+    # A row holds its button alone until its menu is opened: a shut box in
+    # every row would add its weight to each of them.
+    test "a row's box is drawn in one row, the one opened last", ctx do
+      %{conn: conn, product: product, admin: admin} = ctx
+      other = product(name: "Menu lamp", actor: admin)
+      {:ok, view, _html} = conn |> log_in(admin) |> live("/products")
+      boxes = "[id$='-row-actions-dropdown'] [data-menu-content]"
+      controls = "[id$='-row-actions-dropdown'] [data-menu-trigger][aria-controls]"
+
+      refute has_element?(view, boxes)
+      refute has_element?(view, controls)
+
+      for record <- [product, other] do
+        row = "#{record.id}-row-actions-dropdown"
+        view |> element("##{row} [data-menu-trigger]") |> render_click()
+        html = view |> render() |> LazyHTML.from_fragment()
+
+        assert html |> LazyHTML.query(boxes) |> LazyHTML.attribute("id") == ["#{row}-content"]
+
+        assert html |> LazyHTML.query(controls) |> LazyHTML.attribute("id") ==
+                 ["#{row}-trigger"]
+      end
+    end
+
+    test "a row's with nothing to offer says so", %{conn: conn, viewer: viewer, product: product} do
+      {:ok, view, _html} = conn |> log_in(viewer) |> live("/products")
+      row = "#{product.id}-row-actions-dropdown"
+      view |> element("##{row} [data-menu-trigger]") |> render_click()
+
+      assert_menu(view, row)
+
+      assert has_element?(
+               view,
+               "##{row} [role='menuitem'][aria-disabled='true']",
+               "No actions available"
+             )
+    end
+
     test "a cell's, once opened", %{view: view, product: product} do
       cell = "#{product.id}-cell-filter-name"
       view |> element(~s([id="#{cell}"] [data-menu-trigger])) |> render_click()

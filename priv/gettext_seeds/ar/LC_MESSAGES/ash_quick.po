@@ -190,11 +190,6 @@ msgstr "المستخدمون المتصلون الآن"
 
 #: lib/ash_quick/liveview/components/list_view.ex
 #, elixir-autogen, elixir-format
-msgid "Loading…"
-msgstr "جارٍ التحميل…"
-
-#: lib/ash_quick/liveview/components/list_view.ex
-#, elixir-autogen, elixir-format
 msgid "Next page"
 msgstr "الصفحة التالية"
 
@@ -724,7 +719,7 @@ msgstr "فتح"
 msgid "Previous"
 msgstr "السابق"
 
-#: lib/ash_quick/liveview/components/field_value.ex
+#: lib/ash_quick/components.ex
 #, elixir-autogen, elixir-format
 msgid "View %{name}"
 msgstr "عرض %{name}"

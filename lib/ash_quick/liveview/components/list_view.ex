@@ -605,17 +605,34 @@ defmodule AshQuick.LiveView.Components.ListView do
   # row would make render time grow with rows × actions. See `ListUtils`
   # "row_actions_open".
   #
+  # A row draws its button alone. The box is drawn in one row of the table, the
+  # one whose menu was opened last (`@row_actions`): a shut box in every row
+  # would add its weight to each of them.
+  #
   # Only the button opens the menu (`Menu`). A click that closes it asks again,
   # which costs one more round trip.
   defp record_actions(assigns) do
+    assigns =
+      assign(assigns,
+        actions:
+          case assigns.row_actions do
+            %{id: id, actions: actions} when id == assigns.record.id -> actions
+            _ -> nil
+          end
+      )
+
     ~H"""
+    <%!-- The button pulses while the server is asked for the entries, because
+    nothing else shows until they come. --%>
     <Menu.menu
       id={"#{@record.id}-row-actions-dropdown"}
       class="dropdown-end"
-      trigger_class="btn btn-ghost btn-xs btn-square"
+      trigger_class="btn btn-ghost btn-xs btn-square [&.phx-click-loading]:animate-pulse"
       content_class="menu w-44 p-2"
       label={gettext("Row actions")}
-      on_open={JS.push("row_actions_open", value: %{id: @record.id})}
+      on_open="row_actions_open"
+      trigger_attrs={["phx-value-id": @record.id]}
+      drawn={@actions != nil}
     >
       <:trigger>
         <svg
@@ -628,38 +645,13 @@ defmodule AshQuick.LiveView.Components.ListView do
           <path d="M6 10a2 2 0 11-4 0 2 2 0 014 0zM12 10a2 2 0 11-4 0 2 2 0 014 0zM16 12a2 2 0 100-4 2 2 0 000 4z" />
         </svg>
       </:trigger>
-      <.row_action_items record={@record} row_actions={@row_actions} />
+      <li :for={action <- @actions || []} role="none">
+        <.row_action record={@record} action={action} />
+      </li>
+      <li :if={@actions == []} class="menu-disabled" role="none">
+        <span role="menuitem" aria-disabled="true">{gettext("No actions available")}</span>
+      </li>
     </Menu.menu>
-    """
-  end
-
-  # Anything other than "this row, resolved" is shown as pending: a row whose
-  # menu was never opened, or one replaced by another row's.
-  defp row_action_items(%{record: %{id: id}, row_actions: %{id: id, actions: [_ | _]}} = assigns) do
-    ~H"""
-    <li :for={action <- @row_actions.actions} role="none">
-      <.row_action record={@record} action={action} />
-    </li>
-    """
-  end
-
-  defp row_action_items(%{record: %{id: id}, row_actions: %{id: id, actions: []}} = assigns) do
-    ~H"""
-    <li class="menu-disabled" role="none">
-      <span role="menuitem" aria-disabled="true">{gettext("No actions available")}</span>
-    </li>
-    """
-  end
-
-  defp row_action_items(assigns) do
-    ~H"""
-    <li class="menu-disabled" role="none">
-      <span role="menuitem" aria-disabled="true">
-        <span class="loading loading-spinner loading-xs" aria-hidden="true"></span> {gettext(
-          "Loading…"
-        )}
-      </span>
-    </li>
     """
   end
 

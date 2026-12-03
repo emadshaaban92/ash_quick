@@ -186,11 +186,6 @@ msgstr ""
 
 #: lib/ash_quick/liveview/components/list_view.ex
 #, elixir-autogen, elixir-format
-msgid "Loading…"
-msgstr ""
-
-#: lib/ash_quick/liveview/components/list_view.ex
-#, elixir-autogen, elixir-format
 msgid "Next page"
 msgstr ""
 

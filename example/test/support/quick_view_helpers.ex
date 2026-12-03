@@ -7,9 +7,9 @@ defmodule ExampleWeb.QuickViewHelpers do
 
     * **Row actions** resolve when their menu is opened, not when the row
       renders — authorizing every row's actions up front is what makes a large
-      `?limit=` slow. Until `open_row_actions/2` runs, a row offers a
-      placeholder, and both `assert_has` and `refute_has` over its actions mean
-      nothing.
+      `?limit=` slow. Until `open_row_actions/2` runs, a row draws its menu's
+      button alone, and both `assert_has` and `refute_has` over its actions
+      mean nothing.
     * **A forged row action**, and the forged confirmation after it, are the
       only way to test the policy rather than the UI. A missing link or button
       stops nobody from pushing the event behind it.

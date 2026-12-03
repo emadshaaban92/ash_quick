@@ -150,10 +150,6 @@ msgid "Live Users"
 msgstr ""
 
 #, elixir-format
-msgid "Loading…"
-msgstr ""
-
-#, elixir-format
 msgid "Next page"
 msgstr ""
 

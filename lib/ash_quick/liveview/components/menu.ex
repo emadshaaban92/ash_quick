@@ -31,10 +31,10 @@ defmodule AshQuick.LiveView.Components.Menu do
   # too.
   #
   # `drawn: false` draws the button without its box, for a menu a page holds
-  # very many of: a list draws one per filterable cell, and a shut box in each
-  # would make a row several times heavier. The caller draws the box for the
-  # one menu whose entries it holds, and the hook opens a menu whether or not
-  # its box is there yet.
+  # very many of: a list draws one per row and per filterable cell, and a shut
+  # box in each would make a row several times heavier. The caller draws the
+  # box for the one menu whose entries it holds, and the hook opens a menu
+  # whether or not its box is there yet.
 
   @doc """
   The hook a page's section carries so its menus answer: one for all of
