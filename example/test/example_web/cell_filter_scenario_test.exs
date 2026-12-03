@@ -66,12 +66,20 @@ defmodule ExampleWeb.CellFilterScenarioTest do
       refute has_element?(view, "[data-cell-filter='store']")
     end
 
-    # Each cell drawing its menu's words would make every cell read them.
-    test "draws its entries only once it is opened", %{conn: conn, admin: admin, prefix: prefix} do
+    # A shut box in every cell would make a row several times heavier, and every
+    # cell would read its menu's words.
+    test "draws its box in one cell, the one opened last", %{
+      conn: conn,
+      admin: admin,
+      prefix: prefix
+    } do
       product = product(actor: admin, name: "#{prefix}a")
+      other = product(actor: admin, name: "#{prefix}b")
       view = products(conn, prefix)
+      boxes = "[data-cell-filter] [data-menu-content]"
 
-      refute has_element?(view, choice(product, "name", "equals"))
+      refute has_element?(view, boxes)
+      refute has_element?(view, "[data-cell-filter] [data-menu-trigger][aria-controls]")
       assert "#{prefix}a" in texts(view, "td")
 
       open_menu(view, product, "name")
@@ -80,6 +88,24 @@ defmodule ExampleWeb.CellFilterScenarioTest do
                "Filter by this value",
                "Filter out this value"
              ]
+
+      assert has_element?(view, menu(product, "name") <> " [data-menu-trigger][aria-controls]")
+
+      open_menu(view, other, "brand.name")
+
+      assert [_one] =
+               view
+               |> render()
+               |> LazyHTML.from_fragment()
+               |> LazyHTML.query(boxes)
+               |> Enum.to_list()
+
+      assert has_element?(view, menu(other, "brand.name") <> " [data-menu-content]")
+
+      refute has_element?(
+               view,
+               "[data-cell-filter] [data-menu-trigger][aria-controls]:not([id^='#{other.id}'])"
+             )
     end
   end
 

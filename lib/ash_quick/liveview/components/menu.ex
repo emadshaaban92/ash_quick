@@ -29,6 +29,12 @@ defmodule AshQuick.LiveView.Components.Menu do
   # trigger), they arrive after it opens, and the first or last is focused then.
   # ↓ and ↑ open a shut menu by clicking its button, so they ask for the entries
   # too.
+  #
+  # `drawn: false` draws the button without its box, for a menu a page holds
+  # very many of: a list draws one per filterable cell, and a shut box in each
+  # would make a row several times heavier. The caller draws the box for the
+  # one menu whose entries it holds, and the hook opens a menu whether or not
+  # its box is there yet.
 
   @doc """
   The hook a page's section carries so its menus answer: one for all of
@@ -43,7 +49,17 @@ defmodule AshQuick.LiveView.Components.Menu do
   attr :kind, :atom, values: [:menu, :panel], default: :menu
   attr :label, :string, default: nil, doc: "the button's name, when its content does not give one"
   attr :title, :string, default: nil
-  attr :on_open, :any, default: nil, doc: "a `JS` command run as the button is clicked"
+
+  attr :on_open, :any,
+    default: nil,
+    doc: "the button's `phx-click`: an event name or a `JS` command"
+
+  attr :trigger_attrs, :list, default: [], doc: "more attributes for the button"
+
+  attr :drawn, :boolean,
+    default: true,
+    doc: "whether the box is drawn. `false` leaves the button alone in the wrapper"
+
   attr :rest, :global, doc: "attributes for the wrapper"
 
   slot :trigger, required: true
@@ -63,15 +79,22 @@ defmodule AshQuick.LiveView.Components.Menu do
         class={@trigger_class}
         aria-haspopup={@kind == :menu && "menu"}
         aria-expanded="false"
-        aria-controls={"#{@id}-content"}
+        aria-controls={@drawn && "#{@id}-content"}
         aria-label={@label}
         title={@title}
         phx-click={@on_open}
         data-menu-trigger
+        {@trigger_attrs}
       >
         {render_slot(@trigger)}
       </button>
-      <.content id={"#{@id}-content"} kind={@kind} class={@content_class} trigger={"#{@id}-trigger"}>
+      <.content
+        :if={@drawn}
+        id={"#{@id}-content"}
+        kind={@kind}
+        class={@content_class}
+        trigger={"#{@id}-trigger"}
+      >
         {render_slot(@inner_block)}
       </.content>
     </div>
@@ -80,6 +103,9 @@ defmodule AshQuick.LiveView.Components.Menu do
       // (`Menu.hook/0`), its listeners delegated from there: a list holds a
       // menu per row and per filterable cell, thousands on a long page, and a
       // hook each would cost a mount and a page-wide listener each.
+      //
+      // A menu may have no box yet (`drawn: false`): it opens all the same,
+      // and its box shows when the server draws it.
       //
       // A menu is opened and closed through `js()`, so its state outlives
       // the server's patches of it, which always render it shut. `js()`
@@ -121,7 +147,7 @@ defmodule AshQuick.LiveView.Components.Menu do
         trigger(menu) { return menu.querySelector(":scope > [data-menu-trigger]") },
         content(menu) { return menu.querySelector(":scope > [data-menu-content]") },
         items(menu) {
-          return [...this.content(menu).querySelectorAll("[role=menuitem]")]
+          return [...(this.content(menu)?.querySelectorAll("[role=menuitem]") || [])]
             .filter((item) => item.getAttribute("aria-disabled") !== "true")
         },
         clicked(event) {
@@ -201,7 +227,8 @@ defmodule AshQuick.LiveView.Components.Menu do
           this.js().removeClass(menu, "dropdown-open")
           this.js().addClass(menu, "dropdown-close")
           this.js().setAttribute(this.trigger(menu), "aria-expanded", "false")
-          this.js().removeAttribute(this.content(menu), "style")
+          const content = this.content(menu)
+          if (content) this.js().removeAttribute(content, "style")
           if (refocus) this.trigger(menu).focus()
         },
         patched() {
@@ -219,6 +246,7 @@ defmodule AshQuick.LiveView.Components.Menu do
         // both sides, its start edge stays in view.
         fit(menu) {
           const content = this.content(menu)
+          if (!content) return
           const shift = parseFloat(content.style.translate) || 0
           const box = content.getBoundingClientRect()
           if (box.width === 0) return

@@ -33,8 +33,8 @@ defmodule ExampleWeb.Browser.MenusTest do
     |> connected()
   end
 
-  # The menu's entries, once the server has sent them: until then it holds
-  # one disabled "Loading…".
+  # The menu's entries, once the server has sent them: until then a row's
+  # menu holds one disabled "Loading…", and a cell's has no box.
   defp entries(conn, menu) do
     conn
     |> assert_has(~s|[id="#{menu}-content"] [role=menuitem]:not([aria-disabled])|)
@@ -204,6 +204,30 @@ defmodule ExampleWeb.Browser.MenusTest do
       last = conn |> entries(cell) |> List.last()
 
       assert_has(conn, ~s([id="#{cell}-content"] [role=menuitem]:focus), text: last)
+    end
+
+    # A cell holds its button alone until it is opened, and the table draws
+    # one box, in the cell opened last.
+    test "a cell's menu opens with no box drawn yet, and the next cell opened takes the box",
+         ctx do
+      %{conn: conn, admin: admin, product: product} = ctx
+      cell = "#{product.id}-cell-filter-name"
+      next = "#{product.id}-cell-filter-price"
+
+      conn
+      |> open_list(admin)
+      |> refute_has("[data-cell-filter] [data-menu-content]")
+      |> click(trigger(cell))
+      |> assert_open(cell)
+      |> assert_has(~s([id="#{cell}-content"] [data-cell-filter-choice=equals]))
+      |> click(trigger(next))
+      |> assert_shut(cell)
+      |> assert_open(next)
+      |> assert_has(~s([id="#{next}-content"] [role=menuitem]))
+      |> refute_has(~s([id="#{cell}-content"]))
+      |> press(trigger(next), "Escape")
+      |> assert_shut(next)
+      |> assert_has(~s(#{trigger(next)}:focus))
     end
   end
 
