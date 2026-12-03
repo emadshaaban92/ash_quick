@@ -20,7 +20,7 @@ defmodule AshQuick.LiveView.FormStateFlow do
   def store(socket, _stage), do: assign(socket, @assign, nil)
 
   # The state of `form`, after the hook.
-  def build(form, stage, socket), do: state(form, stage, socket)
+  def build(form, stage, socket, opts \\ []), do: state(form, stage, socket, opts)
 
   # Adjusts `form` and `params` for every field that `drawn` (the state the page
   # was drawn from) hides or disables. The page draws no input for such a field,
@@ -158,14 +158,15 @@ defmodule AshQuick.LiveView.FormStateFlow do
   defp taken?(state, name),
     do: state |> FormState.taken_sub_forms() |> Enum.any?(&(&1.form.name == name))
 
-  defp state(form, stage, socket) do
+  defp state(form, stage, socket, opts \\ []) do
     assigns = socket.assigns
     options = assigns[:options]
 
     built =
       FormState.new(form, stage,
         scope: assigns[:scope],
-        widgets: (options && options.form_widgets) || %{}
+        widgets: (options && options.form_widgets) || %{},
+        bulk?: opts[:bulk?]
       )
 
     FormState.narrow(built, adjust(built, socket.view, options))

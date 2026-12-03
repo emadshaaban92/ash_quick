@@ -343,8 +343,9 @@ Reach for the first step that does the job.
    - It only changes what is drawn. The API and hand-made posts never run
      it. Put every rule a save must keep in the resource, such as
      `validate present(:discount_reason), where: [...]`.
-   - It runs on a bulk action's form too. There `state.record` is an empty
-     record: it holds no row's values.
+   - It runs on a bulk action's form too. There `state.bulk?` is `true`
+     and `state.record` is an empty record: it holds no row's values.
+     Branch on `bulk?`, and hide a field there, do not disable it.
    - Also: `disable/3`, `put_label/3`, `put_help/3`, `filter/3` (narrow a
      picker), `options/3` (narrow a fixed set) and `update_each/3` (every
      sub-form row).

@@ -89,6 +89,11 @@ defmodule AshQuick.LiveView.BulkActionsTest do
       assert refusal([:repack]) =~ ":repack takes :parts, which a form draws"
     end
 
+    test "naming an action that takes a union does not compile" do
+      assert refusal([:remark]) =~ ":remark takes :mark, which a form draws as sub-forms"
+      assert refusal([:resize]) =~ ":resize takes :size, which a form draws as sub-forms"
+    end
+
     test "an input the page's own widget draws is not a sub-form" do
       options =
         Options.new(__MODULE__.SomeQuickView, Crate,

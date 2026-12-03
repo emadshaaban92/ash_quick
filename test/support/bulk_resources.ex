@@ -79,6 +79,14 @@ defmodule AshQuick.Test.Bulk.Crate do
 
     attribute :tags, {:array, AshQuick.Test.Bulk.Tag}, public?: true
     attribute :main_tag, AshQuick.Test.Bulk.Tag, public?: true
+
+    attribute :mark, :union,
+      public?: true,
+      constraints: [types: [tag: [type: AshQuick.Test.Bulk.Tag], note: [type: :string]]]
+
+    attribute :size, :union,
+      public?: true,
+      constraints: [types: [count: [type: :integer], word: [type: :string]]]
   end
 
   relationships do
@@ -126,6 +134,16 @@ defmodule AshQuick.Test.Bulk.Crate do
 
     update :retag_main do
       accept [:main_tag]
+      require_atomic? false
+    end
+
+    update :remark do
+      accept [:mark]
+      require_atomic? false
+    end
+
+    update :resize do
+      accept [:size]
       require_atomic? false
     end
 

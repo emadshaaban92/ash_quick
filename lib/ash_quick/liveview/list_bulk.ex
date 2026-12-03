@@ -124,7 +124,7 @@ defmodule AshQuick.LiveView.ListBulk do
   # The form's state is built again from the form each time, after the
   # QuickView's `adjust_form/2`, as on a single form.
   defp put_bulk_form(socket, bulk, form, stage) do
-    state = form && FormStateFlow.build(form, stage, socket)
+    state = form && FormStateFlow.build(form, stage, socket, bulk?: true)
     assign(socket, :ash_quick_bulk, %{bulk | form: form, state: state})
   end
 

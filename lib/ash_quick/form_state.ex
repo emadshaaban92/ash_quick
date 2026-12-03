@@ -110,16 +110,23 @@ defmodule AshQuick.FormState do
 
   The callback runs for a bulk action's form too, with the same `action`.
   That form is for every selected row, so it is not built over one of
-  them. Its `record` is an empty record: it holds no row's values, and its
-  primary key is `nil`. A rule that reads `state.record` must allow for
-  that:
+  them. `bulk?` is `true` on its state, and `false` on every other form's.
+  Its `record` is an empty record: it holds no row's values, and its
+  primary key is `nil`. So branch on `bulk?` before a rule reads
+  `state.record`:
+
+      defp adjust_form(%{action: %{name: :reprice}, bulk?: true} = state, _options) do
+        FormState.hide(state, :price)
+      end
 
       defp adjust_form(%{action: %{name: :reprice}} = state, _options) do
         FormState.disable(state, :price, state.record.locked? == true)
       end
 
   A field hidden or disabled on a bulk form is not posted, so each row
-  keeps its own value.
+  keeps its own value. A field disabled on a bulk form is drawn as an
+  empty read-only box, because there is no row value to show, so hide it
+  instead.
 
   ## Keep it cheap
 
@@ -224,6 +231,7 @@ defmodule AshQuick.FormState do
           resource: module(),
           action: struct(),
           record: struct() | nil,
+          bulk?: boolean(),
           scope: term(),
           form: AshPhoenix.Form.t(),
           fields: [Field.t()],
@@ -232,7 +240,18 @@ defmodule AshQuick.FormState do
         }
 
   @enforce_keys [:stage, :resource, :action, :form, :fields]
-  defstruct [:stage, :resource, :action, :record, :scope, :form, :parent, fields: [], forms: %{}]
+  defstruct [
+    :stage,
+    :resource,
+    :action,
+    :record,
+    :scope,
+    :form,
+    :parent,
+    bulk?: false,
+    fields: [],
+    forms: %{}
+  ]
 
   @doc """
   The value the form holds for the field `name`, cast by Ash: an atom for an
@@ -566,6 +585,7 @@ defmodule AshQuick.FormState do
       resource: resource,
       action: action,
       record: if(form.type in [:update, :destroy], do: form.data),
+      bulk?: opts[:bulk?] == true,
       scope: scope,
       form: form,
       fields: fields,
@@ -573,7 +593,7 @@ defmodule AshQuick.FormState do
     }
 
     # A sub-form has no widgets.
-    sub_opts = [scope: scope, parent: state]
+    sub_opts = [scope: scope, parent: state, bulk?: state.bulk?]
 
     forms =
       for %Field{kind: :nested, name: name} <- fields, into: %{} do

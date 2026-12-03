@@ -453,7 +453,8 @@ defmodule AshQuick.LiveView.QuickView do
 
   The state is built again from the form on every event, and the callback
   runs every time. So write the whole rule each time. It runs for a bulk
-  action's form too, where `state.record` is an empty record.
+  action's form too. There `state.bulk?` is `true` and `state.record` is
+  an empty record, so branch on `bulk?`.
 
     * A hidden field is not drawn.
     * A disabled field shows its value read-only.
