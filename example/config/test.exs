@@ -36,12 +36,17 @@ config :phoenix_test, :endpoint, ExampleWeb.Endpoint
 # `PW_SCREENSHOT=true` keeps a screenshot of each test's last page under
 # `screenshots/`, and `PW_TRACE=true` a Playwright trace under `traces/`.
 # `PW_CHROMIUM` names a Chromium to use on a machine that cannot download one.
+# A cold Chromium on a CI runner can take more than phoenix_test_playwright's
+# default 4s to launch, and a launch that times out fails the whole first
+# browser test module. The browser launches once per run, so a 30s limit costs
+# nothing when the launch is quick.
 config :phoenix_test,
   otp_app: :example,
   playwright:
     [
       browser_pools: [[id: :chromium, browser: :chromium, size: 1]],
       browser_pool: :chromium,
+      browser_launch_timeout: to_timeout(second: 30),
       timeout: to_timeout(second: 5),
       trace: System.get_env("PW_TRACE", "false") in ~w(t true),
       screenshot: System.get_env("PW_SCREENSHOT", "false") in ~w(t true)
