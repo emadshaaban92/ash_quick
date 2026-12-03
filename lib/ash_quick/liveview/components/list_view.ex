@@ -214,7 +214,10 @@ defmodule AshQuick.LiveView.Components.ListView do
                 </thead>
                 <tbody id={@id}>
                   <tr
-                    :for={{kind, row} <- screen_rows(@data.results, @row_order, @gone_rows)}
+                    :for={
+                      {kind, row, cell_menu, row_actions} <-
+                        screen_rows(@data.results, @row_order, @gone_rows, @cell_menu, @row_actions)
+                    }
                     id={row.id}
                     :key={row.id}
                     data-gone={kind == :gone}
@@ -244,7 +247,7 @@ defmodule AshQuick.LiveView.Components.ListView do
                         />
                       </td>
                       <td
-                        :for={{field, column} <- Enum.with_index(@fields)}
+                        :for={{field, column, choices} <- row_cells(@fields, cell_menu)}
                         class={[
                           @cell_filters[QuickField.data_field(field)] && "group/cell relative pe-7",
                           QuickField.data_field(field) in @number_columns &&
@@ -263,7 +266,7 @@ defmodule AshQuick.LiveView.Components.ListView do
                           record={row}
                           field={field}
                           column_filter={@cell_filters[QuickField.data_field(field)]}
-                          cell_menu={@cell_menu}
+                          choices={choices}
                           toward_start={column >= div(length(@fields), 2)}
                           scope={@scope}
                         />
@@ -283,7 +286,7 @@ defmodule AshQuick.LiveView.Components.ListView do
                             <.icon name="hero-eye" class="w-5 h-5" />
                           </.link>
 
-                          <.record_actions record={row} row_actions={@row_actions} />
+                          <.record_actions record={row} row_actions={row_actions} />
                         </div>
                       </td>
                     <% end %>
@@ -333,12 +336,25 @@ defmodule AshQuick.LiveView.Components.ListView do
     if label in [nil, ""], do: to_string(Map.get(row, :id)), else: label
   end
 
-  # The rows in the order they were drawn: `{:row, record}` for one still read
-  # back, `{:gone, %{id: id}}` for one that was not. A live refetch never moves
-  # a row. See `AshQuick.LiveView.ListRows`.
-  defp screen_rows(results, nil, _gone), do: Enum.map(results, &{:row, &1})
+  # The rows in the order they were drawn: `:row` with the record for one still
+  # read back, `:gone` with `%{id: id}` for one that was not. A live refetch
+  # never moves a row. See `AshQuick.LiveView.ListRows`.
+  #
+  # Each row comes with the open menus that are its own, and `nil` for one
+  # that is another row's. The template reads them from here and never from
+  # `@cell_menu` or `@row_actions`: LiveView sends again every row that reads
+  # an assign that changed, but only the rows whose own `:for` values changed.
+  # So opening a menu sends the menu it opens and the one it shuts, not the
+  # table. `row_cells/2` does the same for the cells of a row.
+  defp screen_rows(results, order, gone, cell_menu, row_actions) do
+    for {kind, row} <- ordered_rows(results, order, gone) do
+      {kind, row, own_menu(cell_menu, to_string(row.id)), own_menu(row_actions, row.id)}
+    end
+  end
 
-  defp screen_rows(results, order, gone) do
+  defp ordered_rows(results, nil, _gone), do: Enum.map(results, &{:row, &1})
+
+  defp ordered_rows(results, order, gone) do
     by_id = Map.new(results, &{&1.id, &1})
 
     for id <- order,
@@ -348,6 +364,21 @@ defmodule AshQuick.LiveView.Components.ListView do
             else: by_id[id] && {:row, by_id[id]}
           ),
         do: slot
+  end
+
+  defp own_menu(%{id: id} = menu, id), do: menu
+  defp own_menu(_menu, _id), do: nil
+
+  # A row's cells: each field, its place in the row, and the entries of its
+  # filter menu when it is the open one.
+  defp row_cells(fields, nil) do
+    for {field, column} <- Enum.with_index(fields), do: {field, column, nil}
+  end
+
+  defp row_cells(fields, %{column: open, choices: choices}) do
+    for {field, column} <- Enum.with_index(fields) do
+      {field, column, if(QuickField.data_field(field) == open, do: choices)}
+    end
   end
 
   # A cell's own menu, which filters the list by what the cell holds. See
@@ -362,7 +393,7 @@ defmodule AshQuick.LiveView.Components.ListView do
   attr(:record, :map, required: true)
   attr(:field, QuickField, required: true)
   attr(:column_filter, :map, required: true, doc: "the column's entry of `@cell_filters`")
-  attr(:cell_menu, :map, default: nil)
+  attr(:choices, :list, default: nil, doc: "the menu's entries when it is the open one")
   attr(:toward_start, :boolean, default: false)
   attr(:scope, :any, default: nil)
 
@@ -376,11 +407,6 @@ defmodule AshQuick.LiveView.Components.ListView do
         id: id,
         column: column,
         filter_field: filter_field,
-        choices:
-          case assigns.cell_menu do
-            %{id: ^id, column: ^column, choices: choices} -> choices
-            _ -> nil
-          end,
         # Asked the same way the menu's events ask (`CellFilterMenu`), so a cell
         # offers a menu only when it has an entry.
         offered?:
