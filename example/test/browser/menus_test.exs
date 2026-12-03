@@ -254,6 +254,175 @@ defmodule ExampleWeb.Browser.MenusTest do
     end
   end
 
+  describe "a menu whose entries the server sends" do
+    # The page's socket drops and joins again, as it does when a phone sleeps
+    # or the server restarts. The join draws every menu without its entries.
+    # Two frames after it, the hook's changes of classes have been applied.
+    defp rejoin(conn) do
+      true =
+        read(conn, """
+        new Promise((resolve) => {
+          const joined = () => document.querySelector("[data-phx-main].phx-connected")
+          const until = (met, then) => {
+            const poll = setInterval(() => { if (met()) { clearInterval(poll); then() } }, 20)
+          }
+          liveSocket.disconnect()
+          until(() => !joined(), () => {
+            liveSocket.connect()
+            until(joined, () =>
+              requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))
+          })
+        })
+        """)
+
+      conn
+    end
+
+    # A click from a script moves no focus, as some assistive technology's
+    # activation does not. The page holds the focus first, as it does under a
+    # person's hands: a window without it matches no `:focus`.
+    defp script_click(conn, selector) do
+      read(conn, "document.querySelector(#{JSON.encode!(selector)}).click()")
+      conn
+    end
+
+    test "a cell's menu left open is shut when the page joins again, and opens by one click",
+         ctx do
+      %{conn: conn, admin: admin, product: product} = ctx
+      cell = "#{product.id}-cell-filter-name"
+
+      conn
+      |> open_list(admin)
+      |> click(trigger(cell))
+      |> assert_open(cell)
+      |> assert_has(~s([id="#{cell}-content"] [data-cell-filter-choice=equals]))
+      |> rejoin()
+      |> assert_shut(cell)
+      |> click(trigger(cell))
+      |> assert_open(cell)
+      |> assert_has(~s([id="#{cell}-content"] [data-cell-filter-choice=equals]))
+    end
+
+    test "a row's menu left open is shut when the page joins again, and opens by one click",
+         ctx do
+      %{conn: conn, admin: admin, row: row} = ctx
+      conn = conn |> open_list(admin) |> click(trigger(row)) |> assert_open(row)
+      items = entries(conn, row)
+      conn = conn |> rejoin() |> assert_shut(row) |> click(trigger(row)) |> assert_open(row)
+
+      assert entries(conn, row) == items
+    end
+
+    # The join draws the menu without the entry that held the focus.
+    test "a cell's menu left open on an entry hands the focus to its button when the page joins again",
+         ctx do
+      %{conn: conn, admin: admin, product: product} = ctx
+      cell = "#{product.id}-cell-filter-name"
+
+      conn
+      |> open_list(admin)
+      |> press(trigger(cell), "Enter")
+      |> assert_has(~s([id="#{cell}-content"] [role=menuitem]:focus))
+      |> rejoin()
+      |> assert_shut(cell)
+      |> assert_has(~s(#{trigger(cell)}:focus))
+    end
+
+    test "a row's menu left open on an entry hands the focus to its button when the page joins again",
+         ctx do
+      %{conn: conn, admin: admin, row: row} = ctx
+
+      conn
+      |> open_list(admin)
+      |> press(trigger(row), "Enter")
+      |> assert_has(~s([id="#{row}-content"] [role=menuitem]:focus))
+      |> rejoin()
+      |> assert_shut(row)
+      |> assert_has(~s(#{trigger(row)}:focus))
+    end
+
+    test "a cell's button says it is busy until its entries arrive", ctx do
+      %{conn: conn, admin: admin, product: product} = ctx
+      cell = "#{product.id}-cell-filter-name"
+      conn = open_list(conn, admin)
+      # Kept in the test's own browser context, which ends with the test.
+      read(conn, "liveSocket.enableLatencySim(1500)")
+
+      conn
+      |> refute_has("[data-menu-trigger][aria-busy]")
+      |> click(trigger(cell))
+      |> assert_has(~s(#{trigger(cell)}[aria-busy=true]))
+      |> assert_has(~s([id="#{cell}-content"] [role=menuitem]))
+      |> refute_has("[data-menu-trigger][aria-busy]")
+      # Opened again, it shows the entries it holds while it asks.
+      |> press(trigger(cell), "Escape")
+      |> click(trigger(cell))
+      |> assert_open(cell)
+      |> refute_has("[data-menu-trigger][aria-busy]")
+    end
+
+    test "a row's button says it is busy until its entries arrive", ctx do
+      %{conn: conn, admin: admin, row: row} = ctx
+      conn = open_list(conn, admin)
+      # Kept in the test's own browser context, which ends with the test.
+      read(conn, "liveSocket.enableLatencySim(1500)")
+
+      conn
+      |> click(trigger(row))
+      |> assert_has(~s(#{trigger(row)}[aria-busy=true]))
+      |> assert_has(~s|[id="#{row}-content"] [role=menuitem]|)
+      |> refute_has("[data-menu-trigger][aria-busy]")
+    end
+
+    test "a cell's button is busy no longer once its menu is shut before the entries arrive",
+         ctx do
+      %{conn: conn, admin: admin, product: product} = ctx
+      cell = "#{product.id}-cell-filter-name"
+      conn = open_list(conn, admin)
+      # Kept in the test's own browser context, which ends with the test.
+      read(conn, "liveSocket.enableLatencySim(1500)")
+
+      conn
+      |> click(trigger(cell))
+      |> assert_has(~s(#{trigger(cell)}[aria-busy=true]))
+      |> press(trigger(cell), "Escape")
+      |> assert_shut(cell)
+      |> refute_has("[data-menu-trigger][aria-busy]")
+    end
+
+    test "a cell's menu opened while another cell's entry holds the focus stays open", ctx do
+      %{conn: conn, admin: admin, product: product} = ctx
+      cell = "#{product.id}-cell-filter-name"
+      next = "#{product.id}-cell-filter-price"
+
+      conn
+      |> open_list(admin)
+      |> click("#simple-search")
+      |> script_click(trigger(cell))
+      |> assert_has(~s([id="#{cell}-content"] [role=menuitem]:focus))
+      |> script_click(trigger(next))
+      |> assert_has(~s([id="#{next}-content"] [role=menuitem]:focus))
+      |> assert_open(next)
+      |> assert_shut(cell)
+    end
+
+    test "a row's menu opened while another row's entry holds the focus stays open", ctx do
+      %{conn: conn, admin: admin, row: row} = ctx
+      other = product(name: unique("Menu tarp "), actor: admin)
+      next = "#{other.id}-row-actions-dropdown"
+
+      conn
+      |> open_list(admin)
+      |> click("#simple-search")
+      |> script_click(trigger(row))
+      |> assert_has(~s([id="#{row}-content"] [role=menuitem]:focus))
+      |> script_click(trigger(next))
+      |> assert_has(~s|[id="#{next}-content"] [role=menuitem]:not([aria-disabled]):focus|)
+      |> assert_open(next)
+      |> assert_shut(row)
+    end
+  end
+
   describe "the Filter panel" do
     test "keeps open while Tab walks into it, and Escape shuts it onto its button", ctx do
       %{conn: conn, admin: admin} = ctx

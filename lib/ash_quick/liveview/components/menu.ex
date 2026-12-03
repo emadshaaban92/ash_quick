@@ -17,6 +17,10 @@ defmodule AshQuick.LiveView.Components.Menu do
   # button. Tab, a click outside, focus leaving it and picking an entry close it
   # too.
   #
+  # The page joining again after its socket dropped closes the open menu: the
+  # join draws a menu without the entries the server sent it. The focus goes to
+  # the menu's button, unless it is on something outside the menu.
+  #
   # An open box that runs past the window, or past an ancestor that clips its
   # overflow, slides sideways back into view.
   #
@@ -34,7 +38,9 @@ defmodule AshQuick.LiveView.Components.Menu do
   # very many of: a list draws one per row and per filterable cell, and a shut
   # box in each would make a row several times heavier. The caller draws the
   # box for the one menu whose entries it holds, and the hook opens a menu
-  # whether or not its box is there yet.
+  # whether or not its box is there yet. While such a menu is open with no box,
+  # its button carries `aria-busy="true"`. The hook sets it on that one button,
+  # so no row or cell draws the attribute.
 
   @doc """
   The hook a page's section carries so its menus answer: one for all of
@@ -105,7 +111,9 @@ defmodule AshQuick.LiveView.Components.Menu do
       // hook each would cost a mount and a page-wide listener each.
       //
       // A menu may have no box yet (`drawn: false`): it opens all the same,
-      // and its box shows when the server draws it.
+      // and its box shows when the server draws it. Until then its button
+      // is `aria-busy`, which tells assistive technology what the button's
+      // pulse shows.
       //
       // A menu is opened and closed through `js()`, so its state outlives
       // the server's patches of it, which always render it shut. `js()`
@@ -120,12 +128,22 @@ defmodule AshQuick.LiveView.Components.Menu do
       export default {
         mounted() {
           this.openId = null
+          this.busyId = null
+          this.dropped = null
           this.arrowed = null
           this.el.addEventListener("click", (event) => this.clicked(event))
           this.el.addEventListener("keydown", (event) => this.keydown(event))
+          // Only focus leaving the open menu closes it. A `focusout` also
+          // comes from an entry the server removed from another menu's box,
+          // after the open menu took that one's place.
           this.el.addEventListener("focusout", (event) => {
             const menu = this.openMenu()
-            if (menu && !menu.contains(event.relatedTarget)) this.close(menu, false)
+            if (!menu || !menu.contains(event.target)) return
+            if (menu.contains(event.relatedTarget)) return
+            // No element took the focus: the entry that held it may have
+            // been removed, so `reconnected()` may still hand the focus to
+            // the button.
+            this.close(menu, false, !event.relatedTarget)
           })
           this.outside = (event) => {
             const menu = this.openMenu()
@@ -138,6 +156,26 @@ defmodule AshQuick.LiveView.Components.Menu do
         destroyed() {
           document.removeEventListener("pointerdown", this.outside)
           this.observer.disconnect()
+        },
+        // The join after a dropped socket draws every menu as the server
+        // holds it after a mount: without the entries it sent before. A menu
+        // left open would show none, and its button's next click would only
+        // close it, so it is closed. The join also removes the entry that
+        // held the focus, which leaves the focus on the page's body: it
+        // goes to the menu's button, unless the person moved it since.
+        disconnected() {
+          const menu = this.openMenu()
+          const inside = menu && menu.contains(document.activeElement)
+          this.dropped = inside ? this.trigger(menu).id : null
+        },
+        reconnected() {
+          const menu = this.openMenu()
+          const at = document.activeElement
+          const lost = !at || at === document.body
+          const dropped = this.dropped
+          if (menu) this.close(menu, lost || menu.contains(at))
+          else if (dropped && lost) document.getElementById(dropped)?.focus()
+          this.dropped = null
         },
         menuOf(node) { return node instanceof Element ? node.closest("[data-menu]") : null },
         openMenu() {
@@ -213,13 +251,15 @@ defmodule AshQuick.LiveView.Components.Menu do
             this.js().addClass(menu, "dropdown-open")
             this.js().setAttribute(this.trigger(menu), "aria-expanded", "true")
           }
+          this.busy(menu)
           this.pending = focus
           requestAnimationFrame(() => {
             this.fit(menu)
             this.arrived()
           })
         },
-        close(menu, refocus) {
+        close(menu, refocus, keepDropped) {
+          if (!keepDropped) this.dropped = null
           if (this.openId === menu.id) {
             this.openId = null
             this.pending = null
@@ -227,12 +267,24 @@ defmodule AshQuick.LiveView.Components.Menu do
           this.js().removeClass(menu, "dropdown-open")
           this.js().addClass(menu, "dropdown-close")
           this.js().setAttribute(this.trigger(menu), "aria-expanded", "false")
+          this.busy(menu)
           const content = this.content(menu)
           if (content) this.js().removeAttribute(content, "style")
           if (refocus) this.trigger(menu).focus()
         },
+        // The button of the open menu is busy while its box is yet to be
+        // drawn. Which button is marked is held here, not read from the
+        // page, because `js()` changes an attribute a frame later.
+        busy(menu) {
+          const waits = this.openId === menu.id && !this.content(menu)
+          if (waits === (this.busyId === menu.id)) return
+          this.busyId = waits ? menu.id : null
+          if (waits) this.js().setAttribute(this.trigger(menu), "aria-busy", "true")
+          else this.js().removeAttribute(this.trigger(menu), "aria-busy")
+        },
         patched() {
           const menu = this.openMenu()
+          if (menu) this.busy(menu)
           if (menu) this.fit(menu)
           this.arrived()
           this.reclaim()
@@ -276,8 +328,11 @@ defmodule AshQuick.LiveView.Components.Menu do
           const items = this.items(menu)
           if (items.length === 0) return
           const item = this.pending === "last" ? items[items.length - 1] : items[0]
-          this.pending = null
           item.focus()
+          // The server can answer before the frame that shows the box, and
+          // an entry that does not show takes no focus: `open()` asks again
+          // on that frame.
+          if (document.activeElement === item) this.pending = null
         },
         reclaim() {
           const picked = this.picked
