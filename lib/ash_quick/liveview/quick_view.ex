@@ -165,8 +165,10 @@ defmodule AshQuick.LiveView.QuickView do
     * `:fields` — The fields of the details page. Same format as the list's.
     * `:load` — Extra fields or relationships to load for the details page
       only. Added to the top-level `:load`.
-    * `:default_action` — The read action the details page uses. Defaults to
-      `:read`.
+    * `:default_action` — The read action the details page uses. An update
+      form and a destroy confirmation read their record through it too.
+      Defaults to `:read`, or to the primary read when the resource has no
+      read action with that name.
     * `:featured_actions` — The action names shown as buttons in the details
       header. Every other action the visitor may run goes in a "More
       actions" menu. Defaults to `[:update, :destroy]`.

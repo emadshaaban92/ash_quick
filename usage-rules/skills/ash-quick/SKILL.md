@@ -245,7 +245,9 @@ The options, in short. The QuickView moduledoc has the full rules.
 - `:list`: `:fields`, `:load`, `:default_action` (defaults to the lookup
   action), `:new_action_label`, `:bulk_actions`, `:sortable`,
   `:filterable`.
-- `:details`: `:fields`, `:load`, `:default_action` (defaults to `:read`),
+- `:details`: `:fields`, `:load`, `:default_action` (defaults to `:read`,
+  or to the primary read when there is no `:read`; update and destroy forms
+  read their record through it too),
   `:featured_actions` (defaults to `[:update, :destroy]`; the rest go in a
   "More actions" menu).
 - `:form`: `:widgets`.

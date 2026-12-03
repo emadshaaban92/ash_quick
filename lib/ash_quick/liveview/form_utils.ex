@@ -76,7 +76,13 @@ defmodule AshQuick.LiveView.FormUtils do
 
   defp set_record!(socket, :create, _action_name, _params, _options), do: socket
 
-  defp set_record!(socket, action_type, action_name, %URLParams{id: id}, options)
+  defp set_record!(
+         socket,
+         action_type,
+         action_name,
+         %URLParams{id: id, read_args: read_args},
+         options
+       )
        when action_type in [:update, :destroy] do
     # A relationship is loaded whole. A picker shows its selected option from
     # this record, and `load_fields/3` loads the destination's display label
@@ -96,15 +102,28 @@ defmodule AshQuick.LiveView.FormUtils do
       # A confirmation names the record by its label.
       |> then(&[AshQuick.Info.display_label(options.resource) | &1])
 
+    read = Ash.Resource.Info.action(options.resource, options.details_default_action)
+
+    # The URL's read arguments can be those of the list the form was opened
+    # from, and Ash refuses an input the action does not declare.
+    read_args = Map.take(read_args, Enum.map(read.arguments, & &1.name))
+
     record =
       options.resource
-      |> Ash.Query.for_read(:read, %{}, scope: socket.assigns.scope)
+      |> Ash.Query.for_read(read.name, read_args, scope: socket.assigns.scope)
       |> Ash.Query.filter(id == ^id)
       |> Ash.Query.load(options.load, strict?: true)
       |> Utils.load_fields(fields, strict?: true)
       |> then(&Ash.Query.load(&1, picked_hint_load(action_type, action_fields, &1.tenant)))
       |> Ash.Query.load(managed_load(action_type, options.resource, action_name))
-      |> Ash.read_one!()
+      |> Ash.read_one()
+      |> case do
+        {:ok, record} -> record
+        # The read refused its arguments. The details page shows not found
+        # for the same URL.
+        {:error, %Ash.Error.Invalid{}} -> nil
+        {:error, error} -> raise error
+      end
 
     socket |> assign(record: record)
   end

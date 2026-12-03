@@ -36,6 +36,7 @@ for resource <- [
       Example.Test.NestedItems,
       Example.Test.NestedItems.Item,
       Example.Test.OffsetPages,
+      Example.Test.OpenedRows,
       Example.Test.PickedLabels,
       Example.Test.PickedLabels.Label,
       Example.Test.PickedLabels.Labelling,

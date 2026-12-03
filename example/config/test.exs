@@ -122,6 +122,8 @@ test_pages = [
   "/test/named_rows_counted",
   "/test/nested_items",
   "/test/offset_pages",
+  "/test/opened_rows",
+  "/test/opened_rows_primary",
   "/test/picked_labels",
   "/test/picked_rows",
   "/test/printable",
