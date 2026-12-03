@@ -104,7 +104,10 @@ and `updated_by` relationships. If you set them in `runtime.exs`, the
 resources would compile against `nil`, and `compile_env` stops the app from
 booting. Every other key is read at runtime, so it can go in either file.
 
-`AshQuick.Config` documents every key.
+`AshQuick.Config` documents every key. The configuration is checked when
+`AshQuick` starts in your supervision tree (see "Supervision tree"
+below). A misspelled key, or a value AshQuick cannot use, stops the app from
+booting, with an error that names the key.
 
 ## Assets
 
@@ -233,15 +236,16 @@ children = [
 ]
 ```
 
-It starts three processes under `AshQuick.Supervisor`:
+It checks the configuration with `AshQuick.Config.validate!/0`, and then
+starts three processes under `AshQuick.Supervisor`:
 
 - the register of signed-in tabs;
 - the record of ended impersonations;
 - the sweeper that deletes old exports.
 
-If you leave it out, the pages still work, but the mount logs a warning on
-every navigation, the Live Users console fails, and exports on local disk
-are never deleted.
+If you leave it out, the pages still work, but the configuration is not
+checked, the mount logs a warning on every navigation, the Live Users
+console fails, and exports on local disk are never deleted.
 
 AshQuick uses the PubSub server named in your endpoint's configuration. If
 your endpoint is configured under another application's name, pass the

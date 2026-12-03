@@ -126,8 +126,8 @@ defmodule AshQuick.LiveView.Mount do
   A missing key raises no error. `connect_ip/1` returns `nil`, and every
   audited write records no address. So assert in a test that
   `connect_info_violations/1` is empty. See also
-  `AshQuick.Scope.contract_violations/1`, and
-  `AshQuick.ClientIp.config_violations/1`, which checks the setting itself.
+  `AshQuick.Scope.contract_violations/1`. The `:client_ip` setting itself
+  is checked when `AshQuick` starts (`AshQuick.Config.validate!/0`).
   """
 
   alias AshQuick.BrowserSession

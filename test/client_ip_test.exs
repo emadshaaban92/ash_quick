@@ -1,10 +1,10 @@
 defmodule AshQuick.ClientIpTest do
   @moduledoc """
-  The controller's way in, and the check a host runs on its setting.
+  The controller's way in, and the check of the setting.
 
   `AshQuick.LiveView.MountTest` covers what each `:client_ip` form reads. This
   covers `from_conn/1` reading the same way off a `Plug.Conn`, and
-  `config_violations/1` catching a setting before anything connects.
+  `config_violations/1`, which `AshQuick.Config.validate!/0` runs at start.
 
   `from_conn/1` reads global config, so this module runs alone.
   """

@@ -16,6 +16,10 @@ defmodule AshQuick.Supervisor do
   before the endpoint so that no page is served before the list of
   signed-in tabs is running.
 
+  Before it starts anything, it checks the configuration with
+  `AshQuick.Config.validate!/0`. A wrong setting stops the application from
+  starting, so it is not found by the first page that reads it.
+
   It runs three processes:
 
     * `AshQuick.BrowserSessionPresence`, the live list of signed-in tabs.
@@ -36,8 +40,9 @@ defmodule AshQuick.Supervisor do
   the host's, because the host's PubSub server does not exist yet at that
   point.
 
-  Without it in the tree, only those three are missing. The mount logs a
-  warning on each navigation and still serves the page.
+  Without it in the tree, the configuration is not checked and those three
+  are missing. The mount logs a warning on each navigation and still serves
+  the page.
   `AshQuick.LiveView.BrowserSessionsLive`, which reads the list, fails, and
   no export is ever deleted.
   """
@@ -51,6 +56,8 @@ defmodule AshQuick.Supervisor do
 
   @impl Supervisor
   def init(opts) do
+    AshQuick.Config.validate!()
+
     children = [
       {AshQuick.BrowserSessionPresence, opts},
       {AshQuick.Impersonation.Revocations, opts},

@@ -494,6 +494,9 @@ declares nothing.
 - Setting `:endpoint`, `:actor_resource`, `:audit_resource` or
   `:form_inputs` in `runtime.exs`. Resources and QuickViews read them while
   they compile, so they belong in `config.exs`.
+- Putting a key of your own under `config :ash_quick`. `AshQuick` checks
+  the configuration when it starts (`AshQuick.Config.validate!/0`). A key
+  it does not know, or a value it cannot use, stops the app from booting.
 - Swallowing `StaleRecord`, or turning versioning off to get an atomic bulk
   write.
 - Hiding a button with a policy and leaving the action open to a typed URL.
