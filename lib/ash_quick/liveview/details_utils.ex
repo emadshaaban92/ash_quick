@@ -47,10 +47,14 @@ defmodule AshQuick.LiveView.DetailsUtils do
   end
 
   def load_record!(socket, %URLParams{id: id, read_args: read_args}, %Options{} = options) do
+    read = Ash.Resource.Info.action(options.resource, read_action_name(socket, options))
+
+    # The URL's read arguments can be those of the list the page was opened
+    # from, and Ash refuses an input the action does not declare.
+    read_args = Map.take(read_args, Enum.map(read.arguments, & &1.name))
+
     options.resource
-    |> Ash.Query.for_read(read_action_name(socket, options), read_args,
-      scope: socket.assigns.scope
-    )
+    |> Ash.Query.for_read(read.name, read_args, scope: socket.assigns.scope)
     |> Ash.Query.filter(id == ^id)
     |> Utils.load_fields(options.details_fields, strict?: true)
     |> Ash.Query.load(options.load ++ options.details_load, strict?: true)
