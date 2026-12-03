@@ -52,7 +52,8 @@ defmodule AshQuick.Audit.Preparation do
   A record opened twice is recorded twice. A QuickView details page whose
   `details: [default_action: ...]` is a listed action reads its record once
   when it connects, and again each time a change elsewhere makes it read
-  the record again. So one visit can write several rows.
+  the record again. An update form or a destroy confirmation over the record
+  reads it through the same action. So one visit can write several rows.
 
   ## Failure
 

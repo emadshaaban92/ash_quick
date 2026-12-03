@@ -529,9 +529,19 @@ defmodule AshQuick.LiveView.QuickView.Options do
       options
       | details_fields: normalize_fields(details_opts[:fields], default_attrs, options.resource),
         details_load: details_opts[:load] || [],
-        details_default_action: details_opts[:default_action] || :read,
+        details_default_action:
+          details_opts[:default_action] || default_details_action(options.resource),
         details_featured_actions: details_opts[:featured_actions] || [:update, :destroy]
     }
+  end
+
+  defp default_details_action(resource) do
+    with nil <- Ash.Resource.Info.action(resource, :read, :read),
+         nil <- Ash.Resource.Info.primary_action(resource, :read) do
+      :read
+    else
+      %{name: name} -> name
+    end
   end
 
   # Forms have no field list, so a form widget is keyed by field name.

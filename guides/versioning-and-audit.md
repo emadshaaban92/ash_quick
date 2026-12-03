@@ -144,7 +144,9 @@ be recorded fails.
 A QuickView details page can read its record more than once. If its
 `default_action` is a listed action, each visit records a read when the
 socket connects, and one more each time a change somewhere else makes the
-page reload the record. See `AshQuick.Audit.Preparation`.
+page reload the record. An update form or a destroy confirmation reads its
+record through the same action, so opening one records a read too. See
+`AshQuick.Audit.Preparation`.
 
 ## Context
 
