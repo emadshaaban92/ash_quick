@@ -97,6 +97,12 @@ defmodule AshQuick.FormInput do
   end
 
   @doc false
+  def validate_config! do
+    for {type, module} <- configured(), module, do: loaded!(type, module)
+    :ok
+  end
+
+  @doc false
   # Whether an input is named for `field`. Does not load the module, because a
   # QuickView asks at compile time.
   def named?(field), do: named(field) != nil

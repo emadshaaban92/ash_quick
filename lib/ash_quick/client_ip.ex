@@ -17,8 +17,8 @@ defmodule AshQuick.ClientIp do
   the proxy's address in one, the client's in the other. Use `from_conn/1`
   so the two agree.
 
-  Run `config_violations/1` in the host's tests. A wrong `:client_ip` only
-  raises when something connects.
+  A wrong `:client_ip` stops the application from starting. See
+  `AshQuick.Config.validate!/0`.
   """
 
   alias AshQuick.Config
@@ -64,17 +64,8 @@ defmodule AshQuick.ClientIp do
   sentences. The list is empty when nothing is wrong. `source` defaults to
   the configured value.
 
-  AshQuick never calls this, and it has no application of its own to call
-  it at boot. A bad value only raises when something connects. To find it
-  before a deploy, assert in a test that the list is empty:
-
-      test "the client IP source can be read" do
-        assert AshQuick.ClientIp.config_violations() == []
-      end
-
-  Run that test with the configuration production uses. The test
-  environment does not see a value that `runtime.exs` sets for production
-  only.
+  `AshQuick.Config.validate!/0` raises with these sentences when `AshQuick`
+  starts, so a bad value stops the application from starting.
   """
   @spec config_violations(term()) :: [String.t()]
   def config_violations(source \\ Config.client_ip())

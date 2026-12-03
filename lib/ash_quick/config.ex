@@ -10,6 +10,11 @@ defmodule AshQuick.Config do
   in `config.exs`, not `runtime.exs`. Resources and QuickViews read them
   while they compile.
 
+  The whole configuration is checked when `AshQuick` starts in your
+  supervision tree. A key AshQuick does not know, or a value it cannot use,
+  stops the application from starting, with an error that names the key.
+  See `validate!/0`.
+
   ## Options
 
   ### Application
@@ -138,6 +143,108 @@ defmodule AshQuick.Config do
   """
 
   @otp_app :ash_quick
+
+  @schema NimbleOptions.new!(
+            endpoint: [type: {:custom, __MODULE__, :loadable, []}],
+            nav: [type: {:custom, __MODULE__, :loadable, []}],
+            actor_resource: [type: {:custom, __MODULE__, :loadable, []}],
+            actor_assign: [type: :atom],
+            audit_resource: [type: {:custom, __MODULE__, :loadable, []}],
+            check: [
+              type: :keyword_list,
+              keys: [
+                exempt: [type: :keyword_list, keys: [*: [type: {:list, :any}]]],
+                gates: [type: {:list, {:or, [:atom, {:tuple, [:atom, :any]}]}}]
+              ]
+            ],
+            gettext: [type: {:custom, __MODULE__, :loadable, []}],
+            locale: [type: :string],
+            timezone: [type: :string],
+            timezones: [type: :any],
+            error_translator: [type: {:or, [{:tuple, [:atom, :atom]}, nil]}],
+            form_inputs: [type: :any],
+            refetch_window: [type: :non_neg_integer],
+            export_max_rows: [type: :any],
+            export_retention: [type: :any],
+            storage: [type: {:custom, __MODULE__, :loadable, []}],
+            s3_bucket: [type: {:or, [:string, nil]}],
+            s3_host: [type: {:or, [:string, nil]}],
+            pdf_renderer: [type: {:custom, __MODULE__, :loadable, []}],
+            impersonation_max_age: [type: :pos_integer],
+            client_ip: [type: :any],
+            versioning_ignored_attributes: [type: {:list, :atom}],
+            versioning_ignored_relationships: [type: {:list, :atom}]
+          )
+
+  @doc """
+  Checks everything under `config :ash_quick` and returns `:ok`.
+
+  Raises `ArgumentError` for:
+
+    * a key AshQuick does not know, such as a misspelled one. A key that is
+      a module name is not checked. It holds that module's own settings,
+      such as `config :ash_quick, AshQuick.Storage.Local`.
+    * a value of the wrong kind, such as a string for
+      `:impersonation_max_age`.
+    * a module that cannot be loaded, for `:endpoint`, `:nav`,
+      `:actor_resource`, `:audit_resource`, `:gettext`, `:storage` and
+      `:pdf_renderer`.
+    * a `:timezone` the time zone database does not know.
+    * a `:timezones`, `:gettext`, `:export_max_rows`, `:export_retention`,
+      `:client_ip` or `:form_inputs` its own reader refuses.
+
+  `AshQuick` calls it when it starts in your supervision tree, so a wrong
+  setting stops the application from starting. It reads the configuration
+  of the running environment, and so sees what `runtime.exs` sets.
+  """
+  def validate! do
+    settings =
+      Enum.reject(Application.get_all_env(@otp_app), fn {key, _value} -> module_name?(key) end)
+
+    case NimbleOptions.validate(settings, @schema) do
+      {:ok, _settings} ->
+        :ok
+
+      {:error, %NimbleOptions.ValidationError{} = error} ->
+        raise ArgumentError, "config :ash_quick is not valid: " <> Exception.message(error)
+    end
+
+    known_timezone!()
+    timezones()
+    gettext()
+    export_max_rows()
+    export_retention()
+
+    case AshQuick.ClientIp.config_violations() do
+      [] -> :ok
+      violations -> raise ArgumentError, Enum.join(violations, "\n")
+    end
+
+    AshQuick.FormInput.validate_config!()
+  end
+
+  defp module_name?(key), do: key |> Atom.to_string() |> String.starts_with?("Elixir.")
+
+  # Pages shift every timestamp into this zone, so one the database does not
+  # know would raise on each page.
+  defp known_timezone! do
+    if not AshQuick.Timezones.known?(timezone()) do
+      raise ArgumentError,
+            "config :ash_quick, timezone: names #{inspect(timezone())}, which the time " <>
+              "zone database (#{inspect(Calendar.get_time_zone_database())}) does not know. " <>
+              "Elixir's own database knows only \"Etc/UTC\": set " <>
+              "config :elixir, :time_zone_database for any other zone"
+    end
+  end
+
+  @doc false
+  def loadable(module) when is_atom(module) do
+    if is_nil(module) or Code.ensure_loaded?(module),
+      do: {:ok, module},
+      else: {:error, "#{inspect(module)} is not a module that can be loaded"}
+  end
+
+  def loadable(other), do: {:error, "expected a module, got: #{inspect(other)}"}
 
   @doc """
   Returns the configured `AshQuick.Nav` module, or `nil` if not configured.
@@ -312,9 +419,7 @@ defmodule AshQuick.Config do
       Anything else raises `ArgumentError`. A `nil` is not replaced by the
       peer address.
 
-  Any other value raises `ArgumentError` when something connects. To catch
-  that earlier, assert in a test that
-  `AshQuick.ClientIp.config_violations/1` is empty.
+  Any other value stops the application from starting (`validate!/0`).
 
   **Name a header only when nothing but your proxy can reach the app.**
   Anyone who can reach the app can set the header to any address, and their
