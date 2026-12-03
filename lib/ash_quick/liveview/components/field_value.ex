@@ -6,6 +6,7 @@ defmodule AshQuick.LiveView.Components.FieldValue do
   alias AshQuick.Labels
   alias AshQuick.LiveView.EnumOptions
   alias AshQuick.LiveView.Components.MapValue
+  alias AshQuick.LiveView.EmbedValue
   alias AshQuick.LiveView.QuickField
   alias AshQuick.LiveView.StoredMap
 
@@ -116,7 +117,20 @@ defmodule AshQuick.LiveView.Components.FieldValue do
     assigns
     |> assign(:choice, EnumOptions.kind(assigns[:ash_field]))
     |> assign(:stored_map?, assigns.path == [] and StoredMap.field?(assigns[:ash_field]))
+    |> assign(:embed?, assigns.path == [] and EmbedValue.embed?(assigns.value))
     |> field_value()
+  end
+
+  # An embed has no label to be shown by and no page to link to. Its public
+  # attributes are drawn as a stored map's keys are, with each `sensitive?` one
+  # masked.
+  def field_value(%{embed?: true} = assigns) do
+    assigns = assign(assigns, :value, EmbedValue.plain(assigns.value))
+
+    ~H"""
+    <MapValue.details :if={@view == :details} value={@value} id={@dom_id} />
+    <MapValue.cell :if={@view != :details} value={@value} />
+    """
   end
 
   # A map whose shape is only known at runtime, or a list of them. See
@@ -456,8 +470,8 @@ defmodule AshQuick.LiveView.Components.FieldValue do
   end
 
   # A field path that stops at a relationship is a whole record, shown by its
-  # resource's display label. `nil` for anything else (a Money, an embed, an
-  # unloaded relationship), which renders itself.
+  # resource's display label. `nil` for anything else (a struct that is not a
+  # record, an unloaded relationship), which renders itself.
   #
   # A record cannot render itself, so one without a loaded label or an `:id`
   # gives `""`.

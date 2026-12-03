@@ -17,6 +17,7 @@ defmodule AshQuick.LiveView.Components.FormView do
   alias AshQuick.LiveView.Components.FieldHelp
   alias AshQuick.LiveView.Components.FieldValue
   alias AshQuick.LiveView.Components.MapValue
+  alias AshQuick.LiveView.EmbedValue
   alias AshQuick.LiveView.FieldErrors
   alias AshQuick.LiveView.FormInputs
   alias AshQuick.LiveView.Utils
@@ -347,7 +348,7 @@ defmodule AshQuick.LiveView.Components.FormView do
 
     ~H"""
     <div
-      class={if @wide?, do: "sm:col-span-4", else: "sm:col-span-2"}
+      class={["min-w-0", if(@wide?, do: "sm:col-span-4", else: "sm:col-span-2")]}
       role="group"
       aria-labelledby={"#{@id}_label"}
       data-disabled-field={@state_field.name}
@@ -355,7 +356,9 @@ defmodule AshQuick.LiveView.Components.FormView do
       <span id={"#{@id}_label"} class="label text-sm font-medium">{@state_field.label}</span>
       <div class="min-h-10 mt-1 px-3 py-2 rounded-field border border-base-300 bg-base-200 text-base-content/80 break-words">
         <ul :if={@rows} class="flex flex-col gap-1">
-          <li :for={row <- @rows}><MapValue.cell value={row} /></li>
+          <li :for={row <- @rows} class="min-w-0 [&>span]:max-w-full">
+            <MapValue.cell value={row} />
+          </li>
         </ul>
         <AshQuick.LiveView.Components.FieldValue.field_value
           :if={!@rows}
@@ -381,7 +384,7 @@ defmodule AshQuick.LiveView.Components.FormView do
   end
 
   # A field drawn as sub-forms is shown as its rows, each with the public fields
-  # of the embed or map it holds.
+  # of the embed, record or map it holds, a `sensitive?` one masked.
   defp nested_rows(state, field) do
     value =
       case {state.record, field.source} do
@@ -392,18 +395,13 @@ defmodule AshQuick.LiveView.Components.FormView do
     value |> List.wrap() |> Enum.map(&row_pairs/1)
   end
 
-  defp row_pairs(%resource{} = row) do
-    if Ash.Resource.Info.resource?(resource) do
-      resource
-      |> Ash.Resource.Info.public_attributes()
-      |> Map.new(&{to_string(&1.name), Map.get(row, &1.name)})
-    else
-      Map.from_struct(row)
+  defp row_pairs(row) do
+    case EmbedValue.plain(row) do
+      %_{} = struct -> Map.from_struct(struct)
+      %{} = pairs -> pairs
+      value -> %{"value" => value}
     end
   end
-
-  defp row_pairs(row) when is_map(row), do: row
-  defp row_pairs(row), do: %{"value" => row}
 
   # A configured widget replaces the field's input. It gets the assigns the
   # built-in clauses get (`@field`, `@phx_field`, `@form`, `@uploads`, `@scope`,
@@ -418,7 +416,7 @@ defmodule AshQuick.LiveView.Components.FormView do
 
   # A `sensitive?` input never shows the stored value, only what was typed into
   # this form. On an update a blank one keeps the value: `FormParams` drops it
-  # from the params.
+  # from the params the form keeps, in a sub-form too.
   defp field_input(%{field: %{sensitive?: true}} = assigns) do
     assigns =
       assigns

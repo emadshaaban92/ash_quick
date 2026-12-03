@@ -24,6 +24,9 @@ defmodule AshQuick.LiveView.StoredMap do
   stored. AshQuick draws no form for such a value. Writing it is up to the
   host.
 
+  An embedded resource's value is shown the same way, from its public
+  attributes, with each `sensitive?` one masked.
+
   These functions are not in `AshQuick.Components`, because every QuickView
   imports that module, and a public function there could clash with a host
   function of the same name.
@@ -222,8 +225,14 @@ defmodule AshQuick.LiveView.StoredMap do
   end
 
   @doc """
-  Whether `value` is the marker that Ash stores in place of a value it does
-  not print.
+  The marker that Ash stores in place of a value it does not print. A page
+  draws it as a mask.
+  """
+  @spec redacted() :: String.t()
+  def redacted, do: @redacted
+
+  @doc """
+  Whether `value` is the marker `redacted/0` gives.
   """
   @spec redacted?(term) :: boolean
   def redacted?(value), do: value == @redacted

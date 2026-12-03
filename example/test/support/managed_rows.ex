@@ -9,9 +9,10 @@ end
 
 defmodule Example.Test.ManagedRows.Item do
   @moduledoc """
-  One stored row of `Example.Test.ManagedRows`. `:secret` is hidden from every
-  reader by a field policy, so an update sub-form over a stored row must leave
-  it out, and the save must keep it.
+  One stored row of `Example.Test.ManagedRows`. `:secret` is `sensitive?` and
+  hidden from every reader by a field policy, so an update sub-form over a
+  stored row must leave it out, and the save must keep it. The row then holds
+  an `Ash.ForbiddenField` for it, which no save may send back.
   """
   use Ash.Resource,
     domain: Example.Test.ManagedRows.Domain,
@@ -53,7 +54,7 @@ defmodule Example.Test.ManagedRows.Item do
     uuid_v7_primary_key :id
     attribute :status, :string, allow_nil?: true, public?: true
     attribute :note, :string, allow_nil?: true, public?: true
-    attribute :secret, :string, allow_nil?: true, public?: true
+    attribute :secret, :string, allow_nil?: true, public?: true, sensitive?: true
   end
 
   relationships do

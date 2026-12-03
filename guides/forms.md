@@ -32,7 +32,8 @@ The input depends on the field:
   or code points. It gets no `maxlength`: Ash's error under the input says
   when a value is too long.
 - **A `sensitive?` field** gets a password input, which never shows the
-  stored value.
+  stored value. On an update, a blank one keeps the stored value. This
+  holds in a sub-form's row too.
 
 Inputs follow the Ash type through a NewType too. They are only hints for
 the browser: Ash still casts and validates what the form sends.

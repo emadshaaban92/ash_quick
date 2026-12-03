@@ -79,37 +79,37 @@ defmodule AshQuick.LiveView.FormParams do
     attributes ++ arguments
   end
 
-  # Gives each nested form config a `transform_params` that normalizes digits,
-  # before its own. AshPhoenix only runs a nested form's own `transform_params`,
-  # so the root's does not see nested inputs.
+  # Gives each nested form config a `transform_params` that keeps a blank
+  # secret and normalizes digits, before its own. AshPhoenix only runs a nested
+  # form's own `transform_params`, so the root's does not see nested inputs.
   @doc false
-  def with_nested_digits(forms) when is_list(forms) do
+  def with_nested_transforms(forms) when is_list(forms) do
     Enum.map(forms, fn
       {key, opts} when is_atom(key) and key != :auto? and is_list(opts) ->
-        {key, nested_digits(opts)}
+        {key, nested_transforms(opts)}
 
       other ->
         other
     end)
   end
 
-  def with_nested_digits(forms), do: forms
+  def with_nested_transforms(forms), do: forms
 
-  defp nested_digits(opts) do
+  defp nested_transforms(opts) do
     opts
-    |> Keyword.put(:transform_params, digits_first(opts[:transform_params]))
-    |> Keyword.update(:forms, [], &with_nested_digits/1)
+    |> Keyword.put(:transform_params, ours_first(opts[:transform_params]))
+    |> Keyword.update(:forms, [], &with_nested_transforms/1)
     |> wrap_updater()
   end
 
   defp wrap_updater(opts) do
     case opts[:updater] do
       updater when is_function(updater, 1) ->
-        Keyword.put(opts, :updater, fn o -> nested_digits(updater.(o)) end)
+        Keyword.put(opts, :updater, fn o -> nested_transforms(updater.(o)) end)
 
       updater when is_function(updater, 3) ->
         Keyword.put(opts, :updater, fn o, data, params ->
-          nested_digits(updater.(o, data, params))
+          nested_transforms(updater.(o, data, params))
         end)
 
       _ ->
@@ -117,9 +117,12 @@ defmodule AshQuick.LiveView.FormParams do
     end
   end
 
-  defp digits_first(transform) do
+  defp ours_first(transform) do
     fn form, params, type ->
-      params = normalize_digits(params, form.resource, form.action)
+      params =
+        form
+        |> nested_blank_secrets(params, type)
+        |> normalize_digits(form.resource, form.action)
 
       cond do
         is_function(transform, 3) -> transform.(form, params, type)
@@ -131,7 +134,8 @@ defmodule AshQuick.LiveView.FormParams do
 
   # A `sensitive?` input never shows the stored value, so on an update a blank
   # one means "unchanged".
-  defp keep_blank_secrets(%{type: :update, resource: resource, action: action}, params) do
+  defp keep_blank_secrets(%{type: :update, resource: resource, action: action}, params)
+       when is_map(params) do
     resource
     |> sensitive_inputs(action)
     |> Enum.reduce(params, fn name, acc ->
@@ -142,20 +146,61 @@ defmodule AshQuick.LiveView.FormParams do
 
   defp keep_blank_secrets(_form, params), do: params
 
-  defp sensitive_inputs(resource, action) do
-    case Ash.Resource.Info.action(resource, action) do
-      nil ->
-        []
+  # The same for a sub-form over a stored row. AshPhoenix transforms its params
+  # twice, and the two results go to different places:
+  #
+  #   * `:validate` gives the params the sub-form keeps, which its inputs draw
+  #     and which AshPhoenix reads back as posted when a row is added or
+  #     removed. The blank secret is dropped, as on the main form, so these
+  #     never hold a stored value.
+  #   * `:nested` gives the params the parent's changeset casts. For an embed,
+  #     dropping the secret is not enough there. Ash matches a list's embeds by
+  #     primary key, and writes a row that has none as a new one, from the
+  #     params alone, so the secret would be lost. The stored value is put in
+  #     its place.
+  #
+  # A related record is updated in place, so the dropped key keeps its secret.
+  # Its stored value is not put back: a field policy can hide it, and Ash does
+  # not cast the `Ash.ForbiddenField` the record then holds.
+  defp nested_blank_secrets(form, params, :nested), do: restore_blank_secrets(form, params)
+  defp nested_blank_secrets(form, params, _validate), do: keep_blank_secrets(form, params)
 
-      action ->
-        accepted =
-          for name <- action.accept,
-              AshQuick.Info.sensitive?(resource, name),
-              do: name
-
-        accepted ++ for(%{sensitive?: true, name: name} <- action.arguments, do: name)
+  defp restore_blank_secrets(%{type: :update, data: %resource{} = row, action: action}, params)
+       when is_map(params) do
+    if Ash.Resource.Info.embedded?(resource) do
+      for name <- sensitive_attributes(resource, action),
+          Map.get(params, to_string(name)) in [nil, ""],
+          stored = Map.get(row, name),
+          not is_nil(stored),
+          reduce: params do
+        params -> Map.put(params, to_string(name), stored)
+      end
+    else
+      params
     end
   end
+
+  defp restore_blank_secrets(_form, params), do: params
+
+  defp sensitive_inputs(resource, action) do
+    case Ash.Resource.Info.action(resource, action) do
+      nil -> []
+      action -> accepted_secrets(resource, action) ++ sensitive_arguments(action)
+    end
+  end
+
+  defp sensitive_attributes(resource, action) do
+    case Ash.Resource.Info.action(resource, action) do
+      nil -> []
+      action -> accepted_secrets(resource, action)
+    end
+  end
+
+  defp accepted_secrets(resource, action),
+    do: for(name <- action.accept, AshQuick.Info.sensitive?(resource, name), do: name)
+
+  defp sensitive_arguments(action),
+    do: for(%{sensitive?: true, name: name} <- action.arguments, do: name)
 
   # A list sub-form is left as AshPhoenix gives it: `[]` when touched and empty,
   # nothing when untouched. An untouched list is not sent to Ash, so an update
@@ -263,11 +308,13 @@ defmodule AshQuick.LiveView.FormParams do
 
   defp embedded_struct_to_params(nil), do: %{}
 
+  # A `sensitive?` attribute is left out. A sub-form's input draws what its
+  # params hold, and a secret input must never show the stored value. A stored
+  # row keeps its secret through `restore_blank_secrets/2`.
   defp embedded_struct_to_params(%resource{} = struct) do
-    Ash.Resource.Info.public_attributes(resource)
-    |> Map.new(fn attr ->
+    for attr <- Ash.Resource.Info.public_attributes(resource), not attr.sensitive?, into: %{} do
       {attr.name |> to_string(), encode_embedded_value(Map.get(struct, attr.name), attr.type)}
-    end)
+    end
   end
 
   # An attachment is carried as the JSON its hidden input submits.
