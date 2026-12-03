@@ -70,9 +70,19 @@ defmodule ExampleWeb.OpenedRowsScenarioTest do
   test "a read argument the details read does not declare is left out", %{conn: conn} do
     crate = crate(code: "Crate 6")
 
+    query = "arg__shelved=false&arg__search=crate"
+
     conn
-    |> visit(~p"/test/opened_rows/#{crate.id}/update?arg__shelved=false&arg__search=crate")
+    |> visit("/test/opened_rows/#{crate.id}?#{query}")
+    |> assert_has(~s([data-field="code"] dd), text: "Crate 6")
+    |> visit("/test/opened_rows/#{crate.id}/update?#{query}")
     |> assert_has(~s(#{@code_input}[value="Crate 6"]))
+    |> refute_has("h1", text: "404")
+    |> fill_in(@code_input, "Code", with: "Crate 6b")
+    |> click_button("#{@modal} button", "Save")
+    |> refute_has("#flash-error")
+    |> refute_has("h1", text: "404")
+    |> assert_has(~s([data-field="code"] dd), text: "Crate 6b")
   end
 
   test "a URL the details read refuses shows not found, as the details page does", %{conn: conn} do
