@@ -211,7 +211,8 @@ defmodule AshQuick.LiveView.FormUtils do
   @doc false
   def build_opts(resource, action, hidden, scope) do
     [
-      forms: resource |> Utils.nested_forms(action, hidden) |> FormParams.with_nested_digits(),
+      forms:
+        resource |> Utils.nested_forms(action, hidden) |> FormParams.with_nested_transforms(),
       transform_params: &FormParams.transform_nested_params/3,
       transform_errors: &ActionErrors.renderable_vars/2,
       scope: scope

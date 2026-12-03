@@ -282,7 +282,9 @@ Things that are easy to get wrong:
   upload, an embed or managed related records does not compile there.
 - **A `sensitive?` field's value is never shown, and it is never sorted or
   filtered.** Naming one in
-  `sortable:`, `filterable:` or `sort_by:` does not compile.
+  `sortable:`, `filterable:` or `sort_by:` does not compile. One inside an
+  embed is masked too. On an update form a blank one keeps the stored
+  value.
 - **A list of plain values with no fixed set**, such as `{:array, :string}`
   in an action's inputs, does not compile, because one text input cannot
   post a list. Give it `one_of`, an enum, a widget or a `form_inputs`

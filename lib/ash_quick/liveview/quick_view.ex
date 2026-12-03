@@ -60,7 +60,9 @@ defmodule AshQuick.LiveView.QuickView do
             }
           ]
     * `:export_fields` — The fields in Excel and CSV exports. Defaults to
-      the list's `:fields`, and then to all the resource's attributes.
+      the list's `:fields`, and then to all the resource's attributes. An
+      embedded resource is written as the JSON of its public attributes,
+      with each `sensitive?` one masked.
     * `:liveness_options` — Settings for live updates. A view is live when
       its resource publishes (see "Liveness" in `AshQuick`). The topics come
       from `AshQuick.Topics`.
@@ -83,7 +85,9 @@ defmodule AshQuick.LiveView.QuickView do
     * `:fields` — The columns of the list. A field is an atom (`:name`) or a
       path through relationships (`[seller: :name]`). Defaults to all the
       resource's attributes. A relationship on its own (`:seller`) shows the
-      related record's display label.
+      related record's display label. An embedded resource, or a list of
+      them, shows its public attributes the way a stored map is shown (see
+      `AshQuick.LiveView.StoredMap`), with each `sensitive?` one masked.
     * `:load` — Extra fields or relationships to load for the list only.
       Added to the top-level `:load`.
     * `:default_action` — The read action the list uses. Defaults to the

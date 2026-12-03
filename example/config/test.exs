@@ -91,6 +91,7 @@ test_pages = [
   "/test/default_pages",
   "/test/digits_only",
   "/test/downloadable",
+  "/test/embed_pages",
   "/test/enum_picks",
   "/test/field_rows",
   "/test/filter_fields",

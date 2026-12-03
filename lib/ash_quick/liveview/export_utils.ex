@@ -3,6 +3,7 @@ defmodule AshQuick.LiveView.ExportUtils do
   alias AshQuick.Labels
   alias NimbleCSV.RFC4180, as: CSV
   alias AshQuick.LiveView.QuickView.Options
+  alias AshQuick.LiveView.EmbedValue
 
   alias AshQuick.LiveView.Utils
 
@@ -200,7 +201,9 @@ defmodule AshQuick.LiveView.ExportUtils do
         list_export_value(resource, field_name, field_value, ctx)
 
       {false, field_value} ->
-        field_export_value(field_value, [], ctx)
+        if EmbedValue.embed?(field_value),
+          do: embed_export_value(field_value, ctx),
+          else: field_export_value(field_value, [], ctx)
     end
   end
 
@@ -217,11 +220,24 @@ defmodule AshQuick.LiveView.ExportUtils do
     end
   end
 
-  # A list of stored maps is written as a JSON list, `[{"a":1}]`. Any other list
-  # is written as the page shows it.
+  # A list of stored maps or of embeds is written as a JSON list, `[{"a":1}]`.
+  # Any other list is written as the page shows it.
   defp list_export_value(resource, field_name, value, ctx) do
-    if AshQuick.LiveView.StoredMap.field?(Ash.Resource.Info.field(resource, field_name)),
-      do: value |> AshQuick.LiveView.StoredMap.json() |> ctx.text.(),
-      else: field_export_value(value, [], ctx)
+    cond do
+      EmbedValue.embed?(value) ->
+        embed_export_value(value, ctx)
+
+      AshQuick.LiveView.StoredMap.field?(Ash.Resource.Info.field(resource, field_name)) ->
+        value |> AshQuick.LiveView.StoredMap.json() |> ctx.text.()
+
+      true ->
+        field_export_value(value, [], ctx)
+    end
+  end
+
+  # An embed is written as the JSON of what the page shows of it, so a
+  # `sensitive?` attribute inside it is masked in the file too.
+  defp embed_export_value(value, ctx) do
+    value |> EmbedValue.plain() |> AshQuick.LiveView.StoredMap.json() |> ctx.text.()
   end
 end
