@@ -27,6 +27,13 @@ defmodule AshQuick.LiveView.StoredMap do
   An embedded resource's value is shown the same way, from its public
   attributes, with each `sensitive?` one masked.
 
+  A value of an embed's attribute reads on a page as it does in a field of
+  its own: an integer or a float grouped in the reader's locale, and a
+  money, a date, a time or a timestamp in the reader's locale, a timestamp
+  in the reader's zone. A number with no declared type, as in a map column
+  or an embed's `:map` attribute, is shown as stored: it may be an id or a
+  year. The JSON keeps the stored value.
+
   These functions are not in `AshQuick.Components`, because every QuickView
   imports that module, and a public function there could clash with a host
   function of the same name.

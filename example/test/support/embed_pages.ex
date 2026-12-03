@@ -33,6 +33,40 @@ defmodule Example.Test.EmbedPages.Contact do
   end
 end
 
+defmodule Example.Test.EmbedPages.Deal do
+  @moduledoc "What a record was agreed at: an embed of values a page formats in the reader's locale and zone."
+  use Ash.Resource, data_layer: :embedded
+
+  attributes do
+    attribute :price, :money, public?: true
+    attribute :rate, :decimal, public?: true
+    attribute :due_on, :date, public?: true
+    attribute :signed_at, :utc_datetime, public?: true
+  end
+end
+
+defmodule Example.Test.EmbedPages.Terms do
+  @moduledoc "More of what a record was agreed at: numbers, a time of day and a timestamp with no zone."
+  use Ash.Resource, data_layer: :embedded
+
+  attributes do
+    attribute :count, :integer, public?: true
+    attribute :ratio, :float, public?: true
+    attribute :opens_at, :time, public?: true
+    attribute :logged_at, :naive_datetime, public?: true
+  end
+end
+
+defmodule Example.Test.EmbedPages.Extra do
+  @moduledoc "Notes on a record: a map with no declared types beside a typed number."
+  use Ash.Resource, data_layer: :embedded
+
+  attributes do
+    attribute :meta, :map, public?: true
+    attribute :n, :integer, public?: true
+  end
+end
+
 defmodule Example.Test.EmbedPages.Line do
   @moduledoc "One line of a record: a row with no primary key, a `sensitive?` pin and an embed of its own."
   use Ash.Resource, data_layer: :embedded
@@ -141,6 +175,13 @@ defmodule Example.Test.EmbedPages do
   that names no field, routed only in the test build. Every embed has a
   `sensitive?` pin.
 
+  `deal` is an embed of a money, a decimal, a date and a timestamp, and
+  `terms` one of an integer, a float, a time and a naive datetime, and
+  `extra` one of a map with no declared types beside an integer. The
+  record holds each of them at the top level too, so a test can compare how
+  the page draws the same value in both places. No action writes them, so
+  the forms are left as they are: a test seeds them.
+
   The page's `adjust_form/2` draws the embeds read-only on a sealed record.
 
   In ETS rather than Postgres: nothing here is about what lands in a table.
@@ -213,6 +254,17 @@ defmodule Example.Test.EmbedPages do
     attribute :contact, Example.Test.EmbedPages.Contact, public?: true
     attribute :lines, {:array, Example.Test.EmbedPages.Line}, public?: true, default: []
     attribute :seats, {:array, Example.Test.EmbedPages.Seat}, public?: true, default: []
+    attribute :deal, Example.Test.EmbedPages.Deal, public?: true, writable?: false
+    attribute :price, :money, public?: true, writable?: false
+    attribute :rate, :decimal, public?: true, writable?: false
+    attribute :due_on, :date, public?: true, writable?: false
+    attribute :signed_at, :utc_datetime, public?: true, writable?: false
+    attribute :terms, Example.Test.EmbedPages.Terms, public?: true, writable?: false
+    attribute :extra, Example.Test.EmbedPages.Extra, public?: true, writable?: false
+    attribute :count, :integer, public?: true, writable?: false
+    attribute :ratio, :float, public?: true, writable?: false
+    attribute :opens_at, :time, public?: true, writable?: false
+    attribute :logged_at, :naive_datetime, public?: true, writable?: false
   end
 
   relationships do

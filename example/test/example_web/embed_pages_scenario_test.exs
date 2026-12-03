@@ -75,7 +75,7 @@ defmodule ExampleWeb.EmbedPagesScenarioTest do
       refute_secrets(render(view))
 
       assert cell(view, "Contact") ==
-               "born_on: 1990-01-02 · name: Mona · pin: ********Redacted"
+               "born_on: Jan 2, 1990 · name: Mona · pin: ********Redacted"
 
       assert cell(view, "Lines") == "1 item"
       assert cell(view, "Seats") == "1 item"
@@ -96,7 +96,7 @@ defmodule ExampleWeb.EmbedPagesScenarioTest do
       {:ok, view, _html} = live(conn, ~p"/test/embed_pages/#{record.id}")
       refute_secrets(render(view))
 
-      assert tree(view, "contact") == "born_on:1990-01-02name:Monapin:********Redacted"
+      assert tree(view, "contact") == "born_on:Jan 2, 1990name:Monapin:********Redacted"
 
       # The embed inside a line is a branch of its own.
       assert tree(view, "lines") =~
@@ -299,7 +299,8 @@ defmodule ExampleWeb.EmbedPagesScenarioTest do
       refute has_element?(view, "#{@form} [name^='form[contact]']")
       refute has_element?(view, "#{@form} [name^='form[lines]']")
 
-      assert disabled(view, "contact") =~ "name: Mona · pin: ********Redacted"
+      assert disabled(view, "contact") =~
+               "born_on: Jan 2, 1990 · name: Mona · pin: ********Redacted"
 
       assert disabled(view, "lines") =~
                "maker: {name: Acme, token: ********Redacted} · name: First · pin: ********Redacted"

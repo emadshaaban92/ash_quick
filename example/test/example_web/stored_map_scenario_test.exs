@@ -59,6 +59,36 @@ defmodule ExampleWeb.StoredMapScenarioTest do
                "tags: {from: [0 items], to: [8 items]}"
   end
 
+  # A map column has no types, so a number in it may be an id or a year,
+  # which grouping would misread as `2,026`.
+  test "a number reads as stored, ungrouped", %{conn: conn, admin: admin} do
+    entry =
+      AuditLog
+      |> Ash.Changeset.for_create(:create, %{
+        resource_name: :product,
+        resource_id: Ash.UUID.generate(),
+        action_type: :update,
+        action_name: :update,
+        attributes: %{},
+        arguments: %{},
+        context: %{},
+        changes: %{"year" => %{"from" => 2025, "to" => 2026}}
+      })
+      |> Ash.create!(authorize?: false)
+
+    {:ok, view, _html} = live(log_in(conn, admin), ~p"/audit_logs")
+    assert cells(view, entry) == ["year: {from: 2025, to: 2026}"]
+
+    {:ok, view, _html} = live(log_in(conn, admin), ~p"/audit_logs/#{entry.id}")
+
+    assert view
+           |> render()
+           |> LazyHTML.from_fragment()
+           |> LazyHTML.query(~s([data-stored-map="details"] li[data-key="to"]))
+           |> LazyHTML.text()
+           |> String.replace(~r/\s+/, "") == "to:2026"
+  end
+
   test "the details page is a tree, with the raw JSON beside it", ctx do
     %{conn: conn, admin: admin, entry: entry} = ctx
 

@@ -6,6 +6,8 @@ defmodule AshQuick.LiveView.Components.MapValue do
   use Phoenix.Component
   use Gettext, backend: AshQuick.Gettext
 
+  alias AshQuick.LiveView.Components.FieldValue
+  alias AshQuick.LiveView.EmbedValue
   alias AshQuick.LiveView.StoredMap
 
   # A string longer than this shows cut, with a toggle for the rest.
@@ -18,6 +20,10 @@ defmodule AshQuick.LiveView.Components.MapValue do
   @title_length 300
 
   attr :value, :any, required: true
+
+  attr :scope, :any,
+    default: nil,
+    doc: "the page's request scope, whose zone a timestamp reads in"
 
   def cell(assigns) do
     assigns =
@@ -37,7 +43,10 @@ defmodule AshQuick.LiveView.Components.MapValue do
             <span :for={{{key, value}, i} <- Enum.with_index(pairs)}><span
               :if={i != 0}
               class="text-base-content/40"
-            > · </span><span class="text-base-content/60">{key}:{" "}</span><.short value={value} /></span>
+            > · </span><span class="text-base-content/60">{key}:{" "}</span><.short
+              value={value}
+              scope={@scope}
+            /></span>
           </span>
           <span :if={more > 0} class="shrink-0 text-base-content/60">
             {gettext("+%{count}", count: more)}
@@ -48,12 +57,13 @@ defmodule AshQuick.LiveView.Components.MapValue do
   end
 
   attr :value, :any, required: true
+  attr :scope, :any, required: true
 
   defp short(%{value: {:scalar, value}} = assigns) do
     assigns = assign(assigns, :value, value)
 
     ~H"""
-    <.inline_value value={@value} />
+    <.inline_value value={@value} scope={@scope} />
     """
   end
 
@@ -61,7 +71,7 @@ defmodule AshQuick.LiveView.Components.MapValue do
     assigns = assign(assigns, :pairs, Enum.with_index(pairs))
 
     ~H"""
-    <span>&lbrace;<span :for={{{key, value}, i} <- @pairs}>{if i != 0, do: ", "}{key}:{" "}<.short value={value} /></span>&rbrace;</span>
+    <span>&lbrace;<span :for={{{key, value}, i} <- @pairs}>{if i != 0, do: ", "}{key}:{" "}<.short value={value} scope={@scope} /></span>&rbrace;</span>
     """
   end
 
@@ -87,6 +97,10 @@ defmodule AshQuick.LiveView.Components.MapValue do
 
   attr :value, :any, required: true
 
+  attr :scope, :any,
+    default: nil,
+    doc: "the page's request scope, whose zone a timestamp reads in"
+
   def details(assigns) do
     {nodes, omitted} = StoredMap.tree(assigns.value)
 
@@ -107,7 +121,7 @@ defmodule AshQuick.LiveView.Components.MapValue do
       <span :if={@nodes == [] and @omitted == 0} class="text-base-content/50">
         {gettext("Empty")}
       </span>
-      <.tree :if={@nodes != [] or @omitted > 0} nodes={@nodes} omitted={@omitted} />
+      <.tree :if={@nodes != [] or @omitted > 0} nodes={@nodes} omitted={@omitted} scope={@scope} />
       <details :if={@value not in [%{}, []]} class="group">
         <summary class="cursor-pointer text-xs text-base-content/60 select-none">
           {gettext("Raw JSON")}
@@ -165,12 +179,13 @@ defmodule AshQuick.LiveView.Components.MapValue do
 
   attr :nodes, :list, required: true
   attr :omitted, :integer, required: true
+  attr :scope, :any, required: true
 
   defp tree(assigns) do
     ~H"""
     <ul class="space-y-0.5">
       <li :for={node <- @nodes} data-key={node.key}>
-        <.tree_node node={node} />
+        <.tree_node node={node} scope={@scope} />
       </li>
       <li :if={@omitted > 0} class="text-base-content/50 italic">
         {ngettext(
@@ -184,10 +199,11 @@ defmodule AshQuick.LiveView.Components.MapValue do
   end
 
   attr :node, :map, required: true
+  attr :scope, :any, required: true
 
   defp tree_node(%{node: %{kind: :scalar}} = assigns) do
     ~H"""
-    <.key key={@node.key} /> <.leaf value={@node.value} />
+    <.key key={@node.key} /> <.leaf value={@node.value} scope={@scope} />
     """
   end
 
@@ -201,7 +217,7 @@ defmodule AshQuick.LiveView.Components.MapValue do
         <span class="text-base-content/50">{size(@node)}</span>
       </summary>
       <div class="ms-1 border-s border-base-300 ps-3">
-        <.tree nodes={@node.children} omitted={@node.omitted} />
+        <.tree nodes={@node.children} omitted={@node.omitted} scope={@scope} />
       </div>
     </details>
     """
@@ -222,6 +238,7 @@ defmodule AshQuick.LiveView.Components.MapValue do
   end
 
   attr :value, :any, required: true
+  attr :scope, :any, required: true
 
   defp leaf(%{value: value} = assigns) when is_binary(value) do
     cond do
@@ -254,6 +271,7 @@ defmodule AshQuick.LiveView.Components.MapValue do
   defp leaf(assigns), do: inline_value(assigns)
 
   attr :value, :any, required: true
+  attr :scope, :any, required: true
 
   defp inline_value(%{value: nil} = assigns) do
     ~H"""
@@ -279,13 +297,38 @@ defmodule AshQuick.LiveView.Components.MapValue do
     end
   end
 
+  # A number with no declared type, as a jsonb map holds, may be an id, a
+  # year or a postcode, which grouping would misread (`2,026`). It is shown as
+  # stored.
   defp inline_value(%{value: value} = assigns) when is_number(value) do
     ~H"""
     <span class="tabular-nums">{@value}</span>
     """
   end
 
-  # Anything else a map built in memory can hold, such as a date or an atom.
+  # A number of an integer or a float attribute is grouped in the reader's
+  # locale, as the same field at the top level is.
+  defp inline_value(%{value: %EmbedValue.Number{value: value}} = assigns) do
+    assigns = assign(assigns, :value, value)
+
+    ~H"""
+    <bdi><FieldValue.field_value value={@value} path={[]} scope={@scope} /></bdi>
+    """
+  end
+
+  # The structs an embed holds read as they do at the top level: in the
+  # reader's locale, a timestamp in the reader's zone. `<bdi>` keeps the
+  # direction marks of an Arabic date or price apart from the left-to-right
+  # key before it, which would otherwise reorder its parts.
+  defp inline_value(%{value: value} = assigns)
+       when is_struct(value) and
+              value.__struct__ in [Money, Decimal, Date, Time, DateTime, NaiveDateTime] do
+    ~H"""
+    <bdi><FieldValue.field_value value={@value} path={[]} scope={@scope} /></bdi>
+    """
+  end
+
+  # Anything else a map built in memory can hold, such as an atom.
   defp inline_value(assigns) do
     assigns = assign(assigns, :text, text(assigns.value))
 
