@@ -21,9 +21,8 @@ defmodule AshQuick.LiveView.CellFilterMenu do
         socket,
         _options
       ) do
-    # Focus and click both open the menu (see `ListView.record_actions/1`). The
-    # entries are read again each time, because a live update may have changed
-    # the cell.
+    # The entries are read again each time the menu is opened, because a live
+    # update may have changed the cell.
     choices =
       case cell_choices(socket, id, column) do
         {:ok, _filter_field, choices} -> choices

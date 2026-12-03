@@ -354,10 +354,11 @@ defmodule AshQuick.LiveView.Components.ListView do
   # `AshQuick.LiveView.CellFilter`. Its button shows on hover, tap or focus, and
   # sits over the cell's end so no column gets wider.
   #
-  # Entries are drawn only for the cell whose menu was opened last, like a row's
-  # actions (`record_actions/1`). An entry sends the record, the column and
-  # which entry it is. The value is read on the server from the record the page
-  # holds.
+  # A cell draws its button alone. The box and its entries are drawn in one
+  # cell of the table, the one whose menu was opened last (`@cell_menu`): a
+  # shut box in every cell would make a row several times heavier. An entry sends
+  # the record, the column and which entry it is. The value is read on the
+  # server from the record the page holds.
   attr(:record, :map, required: true)
   attr(:field, QuickField, required: true)
   attr(:column_filter, :map, required: true, doc: "the column's entry of `@cell_filters`")
@@ -367,12 +368,19 @@ defmodule AshQuick.LiveView.Components.ListView do
 
   defp cell_filter_menu(assigns) do
     %{filter_field: filter_field, emptiness?: emptiness?} = assigns.column_filter
+    id = to_string(assigns.record.id)
+    column = QuickField.data_field(assigns.field)
 
     assigns =
       assign(assigns,
-        id: to_string(assigns.record.id),
-        column: QuickField.data_field(assigns.field),
+        id: id,
+        column: column,
         filter_field: filter_field,
+        choices:
+          case assigns.cell_menu do
+            %{id: ^id, column: ^column, choices: choices} -> choices
+            _ -> nil
+          end,
         # Asked the same way the menu's events ask (`CellFilterMenu`), so a cell
         # offers a menu only when it has an entry.
         offered?:
@@ -392,42 +400,38 @@ defmodule AshQuick.LiveView.Components.ListView do
     >
       <%!-- Opened from a column of the table's first half toward the line's
       end, and from one of its second half toward its start, so it stays
-      inside the table, which cuts off what passes its edge. --%>
+      inside the table, which cuts off what passes its edge.
+
+      The button pulses while the server is asked for the entries, because
+      nothing else shows until they come. --%>
       <Menu.menu
         id={"#{@id}-cell-filter-#{@column}"}
         class={@toward_start && "dropdown-end"}
-        trigger_class="btn btn-xs btn-square bg-base-100 shadow-sm opacity-0 group-hover/cell:opacity-100 group-focus-within/cell:opacity-100 focus:opacity-100"
+        trigger_class="btn btn-xs btn-square bg-base-100 shadow-sm opacity-0 group-hover/cell:opacity-100 group-focus-within/cell:opacity-100 [&.phx-click-loading]:animate-pulse"
         content_class="menu menu-sm w-max max-w-72 p-2"
         label={gettext("Filter by this cell")}
         title={gettext("Filter by this cell")}
-        on_open={JS.push("cell_filter_open", value: %{id: @id, column: @column})}
+        on_open="cell_filter_open"
+        trigger_attrs={["phx-value-id": @id, "phx-value-column": @column]}
+        drawn={@choices != nil}
       >
         <:trigger><.icon name="hero-funnel-mini" class="w-3.5 h-3.5" /></:trigger>
-        <%= case @cell_menu do %>
-          <% %{id: id, column: column, choices: choices} when id == @id and column == @column -> %>
-            <li :for={{choice, i} <- Enum.with_index(choices)} role="none">
-              <button
-                type="button"
-                role="menuitem"
-                tabindex="-1"
-                class="whitespace-nowrap"
-                data-cell-filter-choice={choice.operator}
-                phx-click={JS.push("cell_filter", value: %{id: @id, column: @column, choice: i})}
-              >
-                <.icon name={choice_icon(choice)} class="w-4 h-4 shrink-0 opacity-70" />
-                <span class="min-w-0 truncate">
-                  {CellFilter.label(choice)}
-                  <.choice_value choice={choice} filter_field={@filter_field} scope={@scope} />
-                </span>
-              </button>
-            </li>
-          <% _ -> %>
-            <li class="menu-disabled" role="none">
-              <span role="menuitem" aria-disabled="true" aria-label={gettext("Loading…")}>
-                <span class="loading loading-spinner loading-xs" aria-hidden="true"></span>
-              </span>
-            </li>
-        <% end %>
+        <li :for={{choice, i} <- Enum.with_index(@choices || [])} role="none">
+          <button
+            type="button"
+            role="menuitem"
+            tabindex="-1"
+            class="whitespace-nowrap"
+            data-cell-filter-choice={choice.operator}
+            phx-click={JS.push("cell_filter", value: %{id: @id, column: @column, choice: i})}
+          >
+            <.icon name={choice_icon(choice)} class="w-4 h-4 shrink-0 opacity-70" />
+            <span class="min-w-0 truncate">
+              {CellFilter.label(choice)}
+              <.choice_value choice={choice} filter_field={@filter_field} scope={@scope} />
+            </span>
+          </button>
+        </li>
       </Menu.menu>
     </div>
     """
