@@ -145,7 +145,7 @@ defmodule Example.Test.BulkInputsLive.Quick do
   alias AshQuick.FormState
 
   defp adjust_form(%{action: %{name: :retag}} = state, _options) do
-    help = if state.record.id, do: "For this crate", else: "For every selected crate"
+    help = if state.bulk?, do: "For every selected crate", else: "For this crate"
 
     state
     |> FormState.put_help(:tag, help)
