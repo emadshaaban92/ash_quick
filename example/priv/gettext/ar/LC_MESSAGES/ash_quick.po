@@ -154,10 +154,6 @@ msgid "Live Users"
 msgstr "المستخدمون المتصلون الآن"
 
 #, elixir-format
-msgid "Loading…"
-msgstr "جارٍ التحميل…"
-
-#, elixir-format
 msgid "Next page"
 msgstr "الصفحة التالية"
 

@@ -73,8 +73,8 @@ defmodule ExampleWeb.ActivationScenarioTest do
       |> open_row_actions(inactive.id)
       |> assert_has("a[id='#{inactive.id}-action-activate']")
       |> refute_has("a[id='#{inactive.id}-action-deactivate']")
-      # Only one menu resolves at a time: opening the second put the first back
-      # to its placeholder. So the row to be clicked is opened again.
+      # Only one menu is drawn at a time: opening the second took the first
+      # row's box away. So the row to be clicked is opened again.
       |> open_row_actions(active.id)
       # Clicking it asks first; confirming dims the row it was clicked on, on the
       # list it was clicked from.

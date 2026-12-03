@@ -301,14 +301,20 @@ defmodule AshQuick.LiveView.ListUtils do
     socket |> put_flash(:error, AshQuick.LiveView.ActionErrors.forbidden_message())
   end
 
+  # The id comes from the button's `phx-value-id`, so it is a string whatever
+  # the key's type, and the open row is kept under the record's own id. An id
+  # of no row on the page opens nothing.
   defp assign_row_actions(socket, id, %Options{resource: resource}) do
-    actions =
-      case Enum.find(socket.assigns.data.results, &(&1.id == id)) do
-        nil -> []
-        record -> record_actions(record, resource, socket.assigns.scope)
+    row_actions =
+      case Enum.find(socket.assigns.data.results, &(to_string(&1.id) == to_string(id))) do
+        nil ->
+          nil
+
+        record ->
+          %{id: record.id, actions: record_actions(record, resource, socket.assigns.scope)}
       end
 
-    assign(socket, :row_actions, %{id: id, actions: actions})
+    assign(socket, :row_actions, row_actions)
   end
 
   # An action changes what the open menu should offer next (Deactivate becomes
