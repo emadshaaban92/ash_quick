@@ -23,11 +23,45 @@ defmodule AshQuick.Test.Bulk.Label do
   end
 end
 
+defmodule AshQuick.Test.Bulk.Tag do
+  @moduledoc "An embed with no upload, which a form draws as sub-forms."
+  use Ash.Resource, data_layer: :embedded
+
+  attributes do
+    attribute :text, :string, public?: true
+  end
+end
+
+defmodule AshQuick.Test.Bulk.Part do
+  @moduledoc "A related record, which `AshQuick.Test.Bulk.Crate`'s `:repack` manages."
+  use Ash.Resource,
+    domain: AshQuick.Test.Bulk.Domain,
+    data_layer: Ash.DataLayer.Ets
+
+  ets do
+    private? true
+  end
+
+  attributes do
+    uuid_primary_key :id
+    attribute :name, :string, public?: true
+  end
+
+  relationships do
+    belongs_to :crate, AshQuick.Test.Bulk.Crate, public?: true
+  end
+
+  actions do
+    defaults [:read, :destroy, create: [:name]]
+  end
+end
+
 defmodule AshQuick.Test.Bulk.Crate do
   @moduledoc """
   One action of every kind a bulk menu may be asked to name: updates and
   destroys with and without input, ones that take uploads directly or inside
-  an embed, a private one, and a read and a create.
+  an embed, ones whose form has sub-forms (a list of embeds, one embed,
+  related records), a private one, and a read and a create.
   """
   use Ash.Resource,
     domain: AshQuick.Test.Bulk.Domain,
@@ -42,6 +76,13 @@ defmodule AshQuick.Test.Bulk.Crate do
     uuid_primary_key :id
     attribute :name, :string, public?: true
     attribute :labels, {:array, AshQuick.Test.Bulk.Label}, public?: true
+
+    attribute :tags, {:array, AshQuick.Test.Bulk.Tag}, public?: true
+    attribute :main_tag, AshQuick.Test.Bulk.Tag, public?: true
+  end
+
+  relationships do
+    has_many :parts, AshQuick.Test.Bulk.Part, public?: true
   end
 
   actions do
@@ -76,6 +117,23 @@ defmodule AshQuick.Test.Bulk.Crate do
     update :relabel do
       accept [:labels]
       require_atomic? false
+    end
+
+    update :retag do
+      accept [:tags]
+      require_atomic? false
+    end
+
+    update :retag_main do
+      accept [:main_tag]
+      require_atomic? false
+    end
+
+    update :repack do
+      accept []
+      require_atomic? false
+      argument :parts, {:array, :map}
+      change manage_relationship(:parts, type: :create)
     end
 
     update :recount do

@@ -3,6 +3,7 @@ defmodule AshQuick.LiveView.BulkActions do
   # The list's bulk menu: what `list: [bulk_actions: ...]` names, or what is
   # derived from the resource when it names nothing.
 
+  alias AshQuick.FormState
   alias AshQuick.Labels
   alias AshQuick.LiveView.QuickView.Options
   alias AshQuick.LiveView.Utils
@@ -21,7 +22,7 @@ defmodule AshQuick.LiveView.BulkActions do
   def menu(%Options{bulk_actions: fun} = options, socket) when is_function(fun, 1) do
     case fun.(socket) do
       items when is_list(items) ->
-        items |> check!(options.resource, options.module) |> resolve(options.resource, socket)
+        items |> check!(options) |> resolve(options.resource, socket)
 
       other ->
         raise ArgumentError, """
@@ -70,19 +71,20 @@ defmodule AshQuick.LiveView.BulkActions do
   @doc """
   Raises unless every action name in `items` is one a bulk menu can run.
 
-  `module` is the QuickView, which every message names: the list is written
-  there, and it is the file to change.
+  Every message names the QuickView: the list is written there, and it is
+  the file to change.
   """
-  def check!(items, resource, module) do
-    Enum.each(items, &check_item!(&1, resource, module))
+  def check!(items, %Options{} = options) do
+    Enum.each(items, &check_item!(&1, options))
     items
   end
 
   # Falsy entries are skipped, so a page can write `if admin?, do: :reprice`.
-  defp check_item!(item, _resource, _module) when item in [nil, false], do: :ok
-  defp check_item!(item, _resource, _module) when is_map(item), do: :ok
+  defp check_item!(item, _options) when item in [nil, false], do: :ok
+  defp check_item!(item, _options) when is_map(item), do: :ok
 
-  defp check_item!(name, resource, module) when is_atom(name) do
+  defp check_item!(name, %Options{resource: resource, module: module} = options)
+       when is_atom(name) do
     case Ash.Resource.Info.action(resource, name) do
       nil ->
         refuse!(module, name, """
@@ -104,21 +106,28 @@ defmodule AshQuick.LiveView.BulkActions do
         """)
 
       action ->
-        case upload_field(resource, action) do
-          nil ->
-            :ok
-
-          field ->
+        cond do
+          field = upload_field(resource, action) ->
             refuse!(module, name, """
             #{inspect(name)} takes uploads (#{inspect(field)}). An upload belongs to one \
             record, so it cannot be applied to every selected row. Remove it from the \
             list; it is still offered on each row.\
             """)
+
+          field = sub_form_field(action, options) ->
+            refuse!(module, name, """
+            #{inspect(name)} takes #{inspect(field)}, which a form draws as sub-forms. A \
+            bulk form is not built over a record, so it has no rows to draw or to add \
+            to. Remove it from the list; it is still offered on each row.\
+            """)
+
+          true ->
+            :ok
         end
     end
   end
 
-  defp check_item!(item, _resource, module) do
+  defp check_item!(item, %Options{module: module}) do
     raise ArgumentError, """
     #{inspect(module)} lists #{inspect(item)} in `list: [bulk_actions: ...]`, which is \
     neither an action name nor a custom item. Name a public update or destroy action \
@@ -131,6 +140,22 @@ defmodule AshQuick.LiveView.BulkActions do
     #{inspect(module)} names #{inspect(name)} in `list: [bulk_actions: ...]`, which \
     cannot run over a selection: #{reason}
     """
+  end
+
+  # `FormState.kind/3` is asked, so the check follows what a form draws. It
+  # reads only these three keys of a form. A field drawn by a widget of the
+  # page's, or by its type's own input (`AshQuick.FormInput`), is no sub-form.
+  defp sub_form_field(%{name: name}, %Options{resource: resource, form_widgets: widgets}) do
+    form = %{
+      resource: resource,
+      action: name,
+      form_keys: AshPhoenix.Form.Auto.auto(resource, name)
+    }
+
+    resource
+    |> Utils.action_fields(name)
+    |> Enum.reject(&(is_nil(&1) or AshQuick.FormInput.named?(&1)))
+    |> Enum.find_value(&(FormState.kind(&1, form, widgets) == :nested && &1.name))
   end
 
   # The fields `FormUploads` allows uploads for, at any embed depth.
