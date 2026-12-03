@@ -228,6 +228,50 @@ defmodule ExampleWeb.EmbedPagesScenarioTest do
       assert [%{name: "Second", pin: "pin-zq-second"}] = stored(record).lines
     end
 
+    test "a save on a record with no contact keeps its lists", %{conn: conn} do
+      record =
+        EmbedPages
+        |> Ash.Changeset.for_create(:create, %{
+          code: unique("EP"),
+          lines: [%{name: "First"}],
+          seats: [%{name: "A1"}]
+        })
+        |> Ash.create!(authorize?: false)
+
+      {:ok, view, _html} = live(conn, ~p"/test/embed_pages/#{record.id}/update")
+      assert has_element?(view, ~s|#{@form} input[name="form[lines][0][name]"]|)
+      assert has_element?(view, ~s|#{@form} input[name="form[seats][0][name]"]|)
+
+      view |> form(@form, %{"form" => %{"code" => record.code <> "x"}}) |> render_submit()
+
+      assert %{lines: [%{name: "First"}], seats: [%{name: "A1"}]} =
+               Ash.get!(EmbedPages, record.id, authorize?: false)
+    end
+
+    test "a save on a record with no contact keeps its tags", %{conn: conn} do
+      tag =
+        EmbedPages.Tag
+        |> Ash.Changeset.for_create(:create, %{name: unique("T")})
+        |> Ash.create!(authorize?: false)
+
+      record =
+        EmbedPages
+        |> Ash.Changeset.for_create(:create, %{code: unique("EP")})
+        |> Ash.create!(authorize?: false)
+
+      EmbedPages.Tagging
+      |> Ash.Changeset.for_create(:create, %{record_id: record.id, tag_id: tag.id})
+      |> Ash.create!(authorize?: false)
+
+      {:ok, view, _html} = live(conn, ~p"/test/embed_pages/#{record.id}/update")
+      view |> form(@form, %{"form" => %{"code" => record.code <> "x"}}) |> render_submit()
+
+      assert [%{id: tag_id}] =
+               Ash.get!(EmbedPages, record.id, authorize?: false, load: :tags).tags
+
+      assert tag_id == tag.id
+    end
+
     test "a create saves the pins typed into its rows", %{conn: conn} do
       code = unique("EP")
       {:ok, view, _html} = live(conn, ~p"/test/embed_pages/create")

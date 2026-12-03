@@ -259,9 +259,13 @@ defmodule AshQuick.LiveView.FormParams do
   # AshPhoenix builds embedded sub-forms from `changeset.data`, so that value
   # would not show. The sub-forms are re-seeded from the changeset's value
   # through params. `carried` is merged under the seeded values, so typed values
-  # are kept.
+  # are kept. By default it is the form's own params: AshPhoenix empties a list
+  # sub-form that an earlier validate touched and these params leave out.
   @doc false
-  def prefill_changed_embedded_forms(form, carried \\ %{}) do
+  def prefill_changed_embedded_forms(form),
+    do: prefill_changed_embedded_forms(form, form.raw_params || %{})
+
+  def prefill_changed_embedded_forms(form, carried) do
     seeded =
       form.form_keys
       |> Enum.flat_map(fn {field, config} ->
