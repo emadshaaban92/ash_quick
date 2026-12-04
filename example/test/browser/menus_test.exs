@@ -258,23 +258,65 @@ defmodule ExampleWeb.Browser.MenusTest do
     # The page's socket drops and joins again, as it does when a phone sleeps
     # or the server restarts. The join draws every menu without its entries.
     # Two frames after it, the hook's changes of classes have been applied.
-    defp rejoin(conn) do
+    defp rejoin(conn), do: conn |> drop() |> join()
+
+    defp drop(conn) do
       true =
         read(conn, """
         new Promise((resolve) => {
-          const joined = () => document.querySelector("[data-phx-main].phx-connected")
-          const until = (met, then) => {
-            const poll = setInterval(() => { if (met()) { clearInterval(poll); then() } }, 20)
-          }
           liveSocket.disconnect()
-          until(() => !joined(), () => {
-            liveSocket.connect()
-            until(joined, () =>
-              requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))
-          })
+          const poll = setInterval(() => {
+            if (!document.querySelector("[data-phx-main].phx-connected")) {
+              clearInterval(poll)
+              resolve(true)
+            }
+          }, 20)
         })
         """)
 
+      conn
+    end
+
+    defp join(conn) do
+      true =
+        read(conn, """
+        new Promise((resolve) => {
+          liveSocket.connect()
+          const poll = setInterval(() => {
+            if (document.querySelector("[data-phx-main].phx-connected")) {
+              clearInterval(poll)
+              requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))
+            }
+          }, 20)
+        })
+        """)
+
+      conn
+    end
+
+    # A property, not an attribute: the join draws the element's attributes
+    # as the server holds them, but keeps the element.
+    defp mark_focus(conn) do
+      true =
+        read(conn, """
+        (() => {
+          const at = document.activeElement
+          if (!at || at === document.body) return false
+          at.heldFocus = true
+          return true
+        })()
+        """)
+
+      conn
+    end
+
+    defp blur(conn) do
+      read(conn, "document.activeElement.blur()")
+      conn
+    end
+
+    defp assert_focus_kept(conn) do
+      assert read(conn, "document.activeElement.heldFocus === true")
       conn
     end
 
@@ -341,6 +383,109 @@ defmodule ExampleWeb.Browser.MenusTest do
       |> assert_has(~s(#{trigger(row)}:focus))
     end
 
+    # The person moved the focus while the socket was down: the join leaves
+    # it where they put it.
+    test "a cell's menu left on an entry when the focus is clicked away keeps it away after the join",
+         ctx do
+      %{conn: conn, admin: admin, product: product} = ctx
+      cell = "#{product.id}-cell-filter-name"
+
+      conn
+      |> open_list(admin)
+      |> press(trigger(cell), "Enter")
+      |> assert_has(~s([id="#{cell}-content"] [role=menuitem]:focus))
+      |> drop()
+      |> click("#simple-search")
+      |> assert_has("#simple-search:focus")
+      |> join()
+      |> assert_shut(cell)
+      |> assert_has("#simple-search:focus")
+      |> refute_has(~s(#{trigger(cell)}:focus))
+    end
+
+    test "a row's menu left on an entry when the focus is clicked away keeps it away after the join",
+         ctx do
+      %{conn: conn, admin: admin, row: row} = ctx
+
+      conn
+      |> open_list(admin)
+      |> press(trigger(row), "Enter")
+      |> assert_has(~s([id="#{row}-content"] [role=menuitem]:focus))
+      |> drop()
+      |> click("#simple-search")
+      |> assert_has("#simple-search:focus")
+      |> join()
+      |> assert_shut(row)
+      |> assert_has("#simple-search:focus")
+      |> refute_has(~s(#{trigger(row)}:focus))
+    end
+
+    test "a cell's menu left on an entry when Tab moves the focus on keeps it there after the join",
+         ctx do
+      %{conn: conn, admin: admin, product: product} = ctx
+      cell = "#{product.id}-cell-filter-name"
+
+      conn
+      |> open_list(admin)
+      |> press(trigger(cell), "Enter")
+      |> assert_has(~s([id="#{cell}-content"] [role=menuitem]:focus))
+      |> drop()
+      |> press(~s([id="#{cell}-content"] [role=menuitem]:focus), "Tab")
+      |> assert_shut(cell)
+      |> refute_has(~s(#{trigger(cell)}:focus))
+      |> mark_focus()
+      |> join()
+      |> assert_shut(cell)
+      |> assert_focus_kept()
+      |> refute_has(~s(#{trigger(cell)}:focus))
+    end
+
+    test "a row's menu left on an entry when Tab moves the focus on keeps it there after the join",
+         ctx do
+      %{conn: conn, admin: admin, row: row} = ctx
+      # A row after it, so Tab lands on the page rather than leaving it.
+      product(name: unique("Menu zip "), actor: admin)
+
+      conn
+      |> open_list(admin)
+      |> press(trigger(row), "Enter")
+      |> assert_has(~s([id="#{row}-content"] [role=menuitem]:focus))
+      |> drop()
+      |> press(~s([id="#{row}-content"] [role=menuitem]:focus), "Tab")
+      |> assert_shut(row)
+      |> refute_has(~s(#{trigger(row)}:focus))
+      |> mark_focus()
+      |> join()
+      |> assert_shut(row)
+      |> assert_focus_kept()
+      |> refute_has(~s(#{trigger(row)}:focus))
+    end
+
+    # The person turns to another app while the socket is down, then comes
+    # back with a click. `blur()` stands in for the window losing the focus:
+    # no element takes it, as when the join removes the entry, so the menu
+    # shuts and its button is still remembered when the click comes.
+    for kind <- [:cell, :row] do
+      test "a #{kind}'s menu shut by the window losing the focus keeps the focus where a click put it after the join",
+           ctx do
+        %{conn: conn, admin: admin, product: product, row: row} = ctx
+        menu = if unquote(kind) == :cell, do: "#{product.id}-cell-filter-name", else: row
+
+        conn
+        |> open_list(admin)
+        |> press(trigger(menu), "Enter")
+        |> assert_has(~s([id="#{menu}-content"] [role=menuitem]:focus))
+        |> drop()
+        |> blur()
+        |> assert_shut(menu)
+        |> click("#simple-search")
+        |> assert_has("#simple-search:focus")
+        |> join()
+        |> assert_has("#simple-search:focus")
+        |> refute_has(~s(#{trigger(menu)}:focus))
+      end
+    end
+
     test "a cell's button says it is busy until its entries arrive", ctx do
       %{conn: conn, admin: admin, product: product} = ctx
       cell = "#{product.id}-cell-filter-name"
@@ -387,6 +532,21 @@ defmodule ExampleWeb.Browser.MenusTest do
       |> assert_has(~s(#{trigger(cell)}[aria-busy=true]))
       |> press(trigger(cell), "Escape")
       |> assert_shut(cell)
+      |> refute_has("[data-menu-trigger][aria-busy]")
+    end
+
+    test "a row's button is busy no longer once its menu is shut before the entries arrive",
+         ctx do
+      %{conn: conn, admin: admin, row: row} = ctx
+      conn = open_list(conn, admin)
+      # Kept in the test's own browser context, which ends with the test.
+      read(conn, "liveSocket.enableLatencySim(1500)")
+
+      conn
+      |> click(trigger(row))
+      |> assert_has(~s(#{trigger(row)}[aria-busy=true]))
+      |> press(trigger(row), "Escape")
+      |> assert_shut(row)
       |> refute_has("[data-menu-trigger][aria-busy]")
     end
 
