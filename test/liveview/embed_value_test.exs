@@ -43,6 +43,17 @@ defmodule AshQuick.LiveView.EmbedValueTest do
     end
   end
 
+  defmodule Tally do
+    @moduledoc false
+    use Ash.Resource, data_layer: :embedded
+
+    attributes do
+      attribute :count, :integer, public?: true
+      attribute :sizes, {:array, :float}, public?: true
+      attribute :meta, :map, public?: true
+    end
+  end
+
   @redacted "**redacted**"
 
   defp part, do: %Part{name: "Lid", serial: "serial-zq"}
@@ -61,6 +72,19 @@ defmodule AshQuick.LiveView.EmbedValueTest do
   end
 
   describe "plain/1" do
+    test "marks a number of a numeric attribute, and leaves one of a map bare" do
+      tally = %Tally{count: 2026, sizes: [1.5], meta: %{"year" => 2026}}
+
+      assert EmbedValue.plain(tally) == %{
+               "count" => %EmbedValue.Number{value: 2026},
+               "sizes" => [%EmbedValue.Number{value: 1.5}],
+               "meta" => %{"year" => 2026}
+             }
+
+      assert tally |> EmbedValue.plain() |> AshQuick.LiveView.StoredMap.json() ==
+               ~s({"count":2026,"meta":{"year":2026},"sizes":[1.5]})
+    end
+
     test "keys the public attributes by name, and leaves out a private one" do
       assert EmbedValue.plain(%Box{name: "Crate", packed_on: ~D[2026-11-02], note: "internal"}) ==
                %{

@@ -357,7 +357,7 @@ defmodule AshQuick.LiveView.Components.FormView do
       <div class="min-h-10 mt-1 px-3 py-2 rounded-field border border-base-300 bg-base-200 text-base-content/80 break-words">
         <ul :if={@rows} class="flex flex-col gap-1">
           <li :for={row <- @rows} class="min-w-0 [&>span]:max-w-full">
-            <MapValue.cell value={row} />
+            <MapValue.cell value={row} scope={@scope} />
           </li>
         </ul>
         <AshQuick.LiveView.Components.FieldValue.field_value

@@ -128,8 +128,8 @@ defmodule AshQuick.LiveView.Components.FieldValue do
     assigns = assign(assigns, :value, EmbedValue.plain(assigns.value))
 
     ~H"""
-    <MapValue.details :if={@view == :details} value={@value} id={@dom_id} />
-    <MapValue.cell :if={@view != :details} value={@value} />
+    <MapValue.details :if={@view == :details} value={@value} id={@dom_id} scope={@scope} />
+    <MapValue.cell :if={@view != :details} value={@value} scope={@scope} />
     """
   end
 
@@ -138,8 +138,8 @@ defmodule AshQuick.LiveView.Components.FieldValue do
   def field_value(%{stored_map?: true, value: value} = assigns)
       when is_non_struct_map(value) or is_list(value) do
     ~H"""
-    <MapValue.details :if={@view == :details} value={@value} id={@dom_id} />
-    <MapValue.cell :if={@view != :details} value={@value} />
+    <MapValue.details :if={@view == :details} value={@value} id={@dom_id} scope={@scope} />
+    <MapValue.cell :if={@view != :details} value={@value} scope={@scope} />
     """
   end
 
