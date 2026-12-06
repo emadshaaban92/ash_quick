@@ -52,12 +52,17 @@ defmodule AshQuick.MixProject do
       # is not loaded yet, and ash_phoenix 2.3.20, for the dynamic `keep_live`
       # subscriptions `AshQuick.LiveView.Liveness` re-targets. ash_phoenix
       # sits at 2.3.25 because that release fixed CVE-2026-82724..82727. ash
-      # sits at 3.39.0 because that release fixed CVE-2026-126333
-      # (`forbid_if` and `authorize_unless` let through the records a runtime
-      # check should forbid), CVE-2026-135701 (a runtime check decided on
-      # attributes a read did not select) and CVE-2026-137159 (an atomic bulk
-      # update or destroy skipped the read policies of related records in its
-      # filter). Earlier floors it covers: 3.38.1 fixed CVE-2026-120299 (client
+      # sits at 3.39.2 because that release fixed CVE-2026-137446 (a generic
+      # action ran its transaction hooks before it was authorized) and the
+      # `on_lookup` update action that 3.39.1 broke, which AshPhoenix forms
+      # with `on_lookup: :relate` read. Earlier floors it covers: 3.39.1 fixed
+      # CVE-2026-140867 (aggregates skipped the read policies of the records
+      # they read), 3.39.0 fixed CVE-2026-126333 (`forbid_if` and
+      # `authorize_unless` let through the records a runtime check should
+      # forbid), CVE-2026-135701 (a runtime check decided on attributes a read
+      # did not select, or on an update or destroy) and CVE-2026-137159 (an
+      # atomic bulk update or destroy skipped the read policies of related
+      # records in its filter), 3.38.1 fixed CVE-2026-120299 (client
       # input cast to an `Ash.Type.Keyword` reached its fields' storage
       # casting, as if it were trusted), 3.38.0 fixed CVE-2026-124283 (a
       # forged keyset cursor was decoded as Erlang terms), 3.37.1 fixed
@@ -72,7 +77,7 @@ defmodule AshQuick.MixProject do
       # CVE-2026-129344 (an unserializable channel message took down a shared
       # topic) and CVE-2026-128361 (an unsanitized presence key crashed the
       # Presence tracker AshQuick's browser sessions use).
-      {:ash, "~> 3.39"},
+      {:ash, "~> 3.39 and >= 3.39.2"},
       {:ash_phoenix, "~> 2.3 and >= 2.3.25"},
       {:spark, "~> 2.7"},
       {:phoenix, "~> 1.8 and >= 1.8.17"},
