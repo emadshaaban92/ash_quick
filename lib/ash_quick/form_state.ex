@@ -21,7 +21,7 @@ defmodule AshQuick.FormState do
 
           state
           |> FormState.hide(:discount_reason, not discount?)
-          |> FormState.require(:discount_reason, discount?)
+          |> FormState.mark_required(:discount_reason, discount?)
         end
 
         defp adjust_form(state, _options), do: state
@@ -50,10 +50,10 @@ defmodule AshQuick.FormState do
   action's inputs, without those a field policy hides on the record and
   those `read_only_fields` stops the actor from writing.
 
-  The functions here can hide, disable, require and relabel these fields.
-  They cannot add a field, bring back one Ash left out, or make a field Ash
-  requires optional. Only these flags are taken from what the callback
-  returns.
+  The functions here can hide, disable, mark required and relabel these
+  fields. They cannot add a field, bring back one Ash left out, or make a
+  field Ash requires optional. Only these flags are taken from what the
+  callback returns.
 
   So the fields in the state depend on the actor:
 
@@ -74,9 +74,9 @@ defmodule AshQuick.FormState do
       it, and an update keeps the record's value. The server makes sure of
       that where AshPhoenix or Ash would read the missing field as a blank.
       "Sub-forms" below names the one case left, on embed rows.
-    * A field marked with `require/3` is drawn as required, and the browser
-      asks for a value. The save does not refuse a blank one. Only Ash
-      does, for a field Ash requires.
+    * A field marked with `mark_required/3` is drawn as required, and the
+      browser asks for a value. The save does not refuse a blank one. Only
+      Ash does, for a field Ash requires.
     * A narrowed picker or fixed set offers less, but the save takes
       whatever is posted. See "Picker filters and options" below.
     * A template or widget that draws an input for a hidden or disabled
@@ -190,7 +190,7 @@ defmodule AshQuick.FormState do
 
         line
         |> FormState.hide(:serial, not device?)
-        |> FormState.require(:serial, device?)
+        |> FormState.mark_required(:serial, device?)
         |> FormState.disable(:discount, not wholesale?)
       end)
 
@@ -298,10 +298,10 @@ defmodule AshQuick.FormState do
 
   A field Ash already requires stays required either way.
   """
-  @spec require(t(), atom(), boolean()) :: t()
-  def require(state, name, condition \\ true)
-  def require(state, name, true), do: update!(state, name, &%{&1 | required?: true})
-  def require(state, name, false), do: tap(state, &fetch(&1, name))
+  @spec mark_required(t(), atom(), boolean()) :: t()
+  def mark_required(state, name, condition \\ true)
+  def mark_required(state, name, true), do: update!(state, name, &%{&1 | required?: true})
+  def mark_required(state, name, false), do: tap(state, &fetch(&1, name))
 
   @doc """
   Disables the field `name` when `condition` is true: it shows its value,

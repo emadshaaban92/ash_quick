@@ -451,7 +451,7 @@ defmodule AshQuick.LiveView.QuickView do
 
           state
           |> FormState.hide(:discount_reason, not discount?)
-          |> FormState.require(:discount_reason, discount?)
+          |> FormState.mark_required(:discount_reason, discount?)
         end
 
         defp adjust_form(state, _options), do: state
