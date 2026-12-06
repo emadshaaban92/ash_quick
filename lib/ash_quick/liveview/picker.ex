@@ -1,8 +1,7 @@
 defmodule AshQuick.LiveView.Picker do
   @moduledoc false
   # A searchable picker: one value (`mode: :single`) or several shown as tags
-  # (`mode: :tags`), in one daisyUI input box. Internal for now, and kept out of
-  # `AshQuick.Components`, which a host's QuickView imports whole.
+  # (`mode: :tags`), in one daisyUI input box. Internal for now.
   #
   #     <.live_component
   #       module={AshQuick.LiveView.Picker}

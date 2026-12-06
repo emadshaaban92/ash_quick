@@ -1,8 +1,7 @@
 defmodule AshQuick.LiveView.Components.FieldHelp do
   @moduledoc false
   # The help text under a form input (`AshQuick.Labels.help/3`) and the
-  # `aria-describedby` that points at it and at the input's errors. Kept out of
-  # `AshQuick.Components`, which a host's QuickView imports whole.
+  # `aria-describedby` that points at it and at the input's errors.
   use Phoenix.Component
 
   attr :id, :string, default: nil, doc: "the input's id; the help's is derived from it"

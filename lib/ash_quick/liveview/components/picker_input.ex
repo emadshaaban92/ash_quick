@@ -2,8 +2,7 @@ defmodule AshQuick.LiveView.Components.PickerInput do
   @moduledoc false
   # A form field drawn as an `AshQuick.LiveView.Picker`, with its label, help
   # and errors, for `ChoiceInput`, `BelongsToInput` and `HasManyInput`. The
-  # picker's text box takes the field's id, so the label points at it. Kept out
-  # of `AshQuick.Components`, which a host's QuickView imports whole.
+  # picker's text box takes the field's id, so the label points at it.
   use Phoenix.Component
   import AshQuick.LiveView.Components.RecordOption
 

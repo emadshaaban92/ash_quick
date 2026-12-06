@@ -373,27 +373,24 @@ Reach for the first step that does the job.
    page or `action_approve.html.heex` for a form. It gets every socket
    assign (`@record`, `@resource`, `@params`, `@scope`, `@options`) and,
    for a form, `@ash_quick_form_state`.
-   - `AshQuick.Components` is imported. Draw a timestamp input with
-     `zoned_datetime_input/1`, not a bare `datetime-local`, which reads as
-     UTC.
+   - A QuickView imports no components. Call one with its module name
+     (`<AshQuick.Components.icon name="hero-check" />`), or add
+     `import AshQuick.Components, only: [icon: 1]` to the QuickView module
+     to write `<.icon>`. Your own components work the same way.
+   - Draw a timestamp input with `AshQuick.Components.zoned_datetime_input/1`,
+     not a bare `datetime-local`, which reads as UTC.
    - A template with its own `<.form>` gives it an `id` and
      `phx-hook="AshQuick.Components.SubmitLock"`, so it locks while it
-     saves. `simple_form/1` with an `id` does this already.
+     saves. `AshQuick.Components.simple_form/1` with an `id` does this
+     already.
    - Draw a resource's names with `AshQuick.Labels`, so they match the
      other pages.
-   - To use your own components, `import MyAppWeb.CoreComponents` before
-     the `use` line.
 
 8. **Lifecycle hooks and events.** Define `after_mount/2` or
    `after_handle_params/2` (both private, `(socket, options)`, returning the
    socket) to add assigns or redirect. Define `handle_event/3` for your own
    events. The event names QuickView uses are listed in its moduledoc. Avoid
    them.
-
-`AshQuick.Components` is imported into every QuickView. A host helper with
-the same name and arity as one of its functions fails to compile when it
-is called unqualified, so do not name your own helpers `input`, `button`,
-`header`, `label`, `icon`, `error` and the like.
 
 ## Policies and controls
 
