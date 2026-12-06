@@ -203,8 +203,9 @@ defmodule AshQuick.LiveView.QuickView do
     * `@uploads`, `@scope` and `@resource`
     * `@help` — the field's help text (`AshQuick.Labels.help/3`), or `nil`
 
-  It draws its own inputs, help and errors. `<.input help={@help} />` shows
-  the help and points the input's `aria-describedby` at it.
+  It draws its own inputs, help and errors.
+  `<AshQuick.Components.input help={@help} />` shows the help and points
+  the input's `aria-describedby` at it.
 
   A widget wins over the input that `config :ash_quick, form_inputs:` names
   for the field's type (see `AshQuick.FormInput`).
@@ -376,9 +377,20 @@ defmodule AshQuick.LiveView.QuickView do
       └── action_read.html.heex    # the details page of the :read action
 
   The template has every socket assign, including `@record`, `@resource`,
-  `@params`, `@scope` and `@options`. `AshQuick.Components` is imported (for
-  `<.icon>`, `<.button>` and the rest) and `Phoenix.LiveView.JS` is aliased
-  as `JS`.
+  `@params`, `@scope` and `@options`. `Phoenix.LiveView.JS` is aliased as
+  `JS`.
+
+  A QuickView imports no components. Call one of `AshQuick.Components` with
+  its module name, such as `<AshQuick.Components.icon name="hero-check" />`.
+  To write `<.icon>`, import what you use in the QuickView module:
+
+      defmodule MyAppWeb.ExampleLive.Index do
+        use AshQuick.LiveView.QuickView, ...
+        import AshQuick.Components, only: [icon: 1, button: 1]
+      end
+
+  Components of your own application work the same way: call them with
+  their module name, or import them in the QuickView module.
 
   A form's template also has `@ash_quick_form_state`, the form's
   `AshQuick.FormState`. It can draw from its `visible_fields/1`. The state
@@ -390,19 +402,11 @@ defmodule AshQuick.LiveView.QuickView do
   Draw a timestamp with `AshQuick.Components.zoned_datetime_input/1`. It
   shows the time in the reader's time zone and posts the right instant:
 
-      <.zoned_datetime_input
+      <AshQuick.Components.zoned_datetime_input
         field={f[:starts_at]}
         timezone={AshQuick.Scope.timezone(@scope)}
         label="Starts at"
       />
-
-  To use components of your own application, import them in the QuickView
-  module:
-
-      defmodule MyAppWeb.ExampleLive.Index do
-        import MyAppWeb.CoreComponents
-        use AshQuick.LiveView.QuickView, ...
-      end
 
   ## Testing a details page
 
@@ -526,7 +530,6 @@ defmodule AshQuick.LiveView.QuickView do
     quote bind_quoted: [opts: opts] do
       use Phoenix.LiveView
       import Phoenix.Template, only: [embed_templates: 1]
-      import AshQuick.Components
       import AshQuick.LiveView.URLParams, only: [path_for_page: 3]
       alias AshQuick.LiveView.Utils
       alias AshQuick.LiveView.URLParams

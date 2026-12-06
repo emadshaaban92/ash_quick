@@ -29,14 +29,20 @@ defmodule AshQuick.Components do
 
   `translate_error/1` turns an error tuple into text.
 
-  ## Every QuickView imports this module
+  ## Using them in a QuickView
 
-  `use AshQuick.LiveView.QuickView` imports every public function here. A
-  host QuickView that has its own function with the same name and arity as
-  one here does not compile once it calls it without the module name. So a
-  new public function here can break hosts. Helpers that are not components
-  go in a module QuickView does not import, such as
-  `AshQuick.LiveView.FieldErrors`.
+  `use AshQuick.LiveView.QuickView` imports nothing from this module. A
+  custom template or widget calls a component with its module name:
+
+      <AshQuick.Components.icon name="hero-check" />
+
+  To write `<.icon>`, import what you use in the QuickView module:
+
+      import AshQuick.Components, only: [icon: 1, button: 1]
+
+  An imported function clashes with a function of the same name and arity
+  that the module defines or imports from elsewhere, once it is called
+  without a module name. So import by name with `only:`.
   """
   use Phoenix.Component
   use Gettext, backend: AshQuick.Gettext

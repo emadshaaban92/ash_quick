@@ -372,7 +372,7 @@ before the form is sent.
 Use the same component in a custom form template or on your own pages:
 
 ```heex
-<.zoned_datetime_input
+<AshQuick.Components.zoned_datetime_input
   field={@form[:starts_at]}
   timezone={AshQuick.Scope.timezone(@scope)}
   label="Starts at"

@@ -60,8 +60,8 @@ defmodule AshQuick.FormInput do
       `AshQuick.FormState.put_attrs/3`
 
   The component draws the field's label, help and errors itself.
-  `<.input help={@help} />` from `AshQuick.Components` draws all three. The
-  form's grid has four columns, so `sm:col-span-2` is half.
+  `<AshQuick.Components.input help={@help} />` draws all three. The form's
+  grid has four columns, so `sm:col-span-2` is half.
 
   The callback is named `render/1`, not `input/1`, so that the module can
   import `AshQuick.Components.input/1` and draw with it.

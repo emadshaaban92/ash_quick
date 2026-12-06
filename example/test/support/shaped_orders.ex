@@ -352,7 +352,12 @@ defmodule Example.Test.ShapedOrdersLive.Quick do
   def gift_note_input(assigns) do
     ~H"""
     <div class="sm:col-span-2" data-widget="gift_note">
-      <.input field={@phx_field} type="text" label={@state_field.label} help={@state_field.help} />
+      <AshQuick.Components.input
+        field={@phx_field}
+        type="text"
+        label={@state_field.label}
+        help={@state_field.help}
+      />
     </div>
     """
   end
