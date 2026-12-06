@@ -192,7 +192,7 @@ defmodule Example.Test.ShapedBundlesLive.Quick do
 
       item
       |> FormState.hide(:serial, kind != :device)
-      |> FormState.require(:serial, kind == :device)
+      |> FormState.mark_required(:serial, kind == :device)
       |> FormState.hide(:hours, kind != :service)
       |> FormState.hide(:parts, kind != :device)
       |> FormState.hide(:photo, kind != :device)

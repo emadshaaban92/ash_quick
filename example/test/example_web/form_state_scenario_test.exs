@@ -79,7 +79,7 @@ defmodule ExampleWeb.FormStateScenarioTest do
     end
   end
 
-  # `require/3` draws the input required. The save is refused by the
+  # `mark_required/3` draws the input required. The save is refused by the
   # resource's own validation, which the hook only mirrors.
   describe "a required field" do
     test "is drawn required, and the resource refuses it blank", %{conn: conn} do

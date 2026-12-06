@@ -60,7 +60,7 @@ defmodule AshQuick.FormStateTest do
       |> FormState.hide(:gift_note)
       |> FormState.hide(:lines)
       |> FormState.hide(:discount_reason, false)
-      |> FormState.require(:discount_reason)
+      |> FormState.mark_required(:discount_reason)
       |> FormState.disable(:code)
       |> FormState.put_label(:kind, "Order kind")
       |> FormState.put_help(:kind, "Pick one")
@@ -94,7 +94,7 @@ defmodule AshQuick.FormStateTest do
           &FormState.hide(&1, :locked_code),
           &FormState.hide(&1, :locked_code, false),
           &FormState.show(&1, :locked_code),
-          &FormState.require(&1, :locked_code),
+          &FormState.mark_required(&1, :locked_code),
           &FormState.disable(&1, :locked_code),
           &FormState.put_label(&1, :locked_code, "Locked"),
           &FormState.put_help(&1, :locked_code, "Locked"),

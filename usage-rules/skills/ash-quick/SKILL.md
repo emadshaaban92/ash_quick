@@ -335,7 +335,7 @@ Reach for the first step that does the job.
 
      state
      |> FormState.hide(:discount_reason, not discount?)
-     |> FormState.require(:discount_reason, discount?)
+     |> FormState.mark_required(:discount_reason, discount?)
    end
 
    defp adjust_form(state, _options), do: state

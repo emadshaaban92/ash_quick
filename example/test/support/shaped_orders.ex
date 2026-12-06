@@ -208,7 +208,7 @@ defmodule Example.Test.ShapedOrders do
       change manage_relationship(:tag_ids, :tags, type: :append_and_remove)
       change set_attribute(:rushed, arg(:rush))
 
-      # The rule the hook's `require/3` draws, as `AshQuick.FormState`
+      # The rule the hook's `mark_required/3` draws, as `AshQuick.FormState`
       # says: the hook only shapes the page.
       validate present(:discount_reason), where: [attribute_equals(:kind, :discount)]
     end
@@ -402,7 +402,7 @@ defmodule Example.Test.ShapedOrdersLive.Quick do
 
     state
     |> FormState.hide(:discount_reason, kind != :discount)
-    |> FormState.require(:discount_reason, kind == :discount)
+    |> FormState.mark_required(:discount_reason, kind == :discount)
     |> FormState.hide(:gift_note, kind != :gift)
     |> FormState.put_help(:gift_note, gift_help())
     |> FormState.put_label(:gift_note, "Card note")
@@ -413,7 +413,7 @@ defmodule Example.Test.ShapedOrdersLive.Quick do
     |> FormState.disable(:lines, kind == :gift)
     |> FormState.put_label(:price, "Total")
     |> FormState.put_attrs(:price, placeholder: "0.00")
-    |> FormState.require(:price, FormState.value(state, :code) == priced_code())
+    |> FormState.mark_required(:price, FormState.value(state, :code) == priced_code())
     |> FormState.hide(:customer, kind == :discount)
     |> FormState.hide(:tag_ids, kind == :discount)
     # `read_only_fields` keeps every actor from writing it, so it is in no
