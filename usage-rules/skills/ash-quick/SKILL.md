@@ -319,6 +319,10 @@ Reach for the first step that does the job.
    `@help`, `@scope` and `@resource`, and draws its own input and errors.
    For a `belongs_to`, the key is the relationship (`:brand`), not
    `:brand_id`.
+   A `:map` field drawn as several inputs arrives with `_unused_<key>` and
+   `_used_<key>` beside its keys while the form validates. A change that
+   checks the map's keys must skip them, and must not assume every key is a
+   string: code that calls the action can pass atom keys.
 
 4. **An input for every field of a type**, in every form:
    `config :ash_quick, form_inputs: %{MyApp.Types.Phone => MyAppWeb.PhoneInput}`

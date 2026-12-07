@@ -207,6 +207,11 @@ defmodule AshQuick.LiveView.QuickView do
   `<AshQuick.Components.input help={@help} />` shows the help and points
   the input's `aria-describedby` at it.
 
+  A widget that draws a `:map` field as several inputs gets LiveView's
+  `_unused_<key>` and AshQuick's `_used_<key>` in the map while the form
+  validates. See "A map drawn as several inputs" in the
+  [Forms guide](forms.md).
+
   A widget wins over the input that `config :ash_quick, form_inputs:` names
   for the field's type (see `AshQuick.FormInput`).
 
