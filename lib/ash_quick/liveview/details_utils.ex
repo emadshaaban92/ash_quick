@@ -11,6 +11,7 @@ defmodule AshQuick.LiveView.DetailsUtils do
   alias AshQuick.LiveView.QuickField
   alias AshQuick.LiveView.URLParams
   alias AshQuick.LiveView.Liveness
+  alias AshQuick.LiveView.Neighbours
   alias AshQuick.LiveView.Utils
   alias AshQuick.LiveView.QuickView.Options
 
@@ -33,6 +34,7 @@ defmodule AshQuick.LiveView.DetailsUtils do
     |> attach_hook(:quick_view_async_hooks, :handle_async, fn
       _name, _result, socket -> {:cont, socket}
     end)
+    |> Neighbours.on_details(params)
     |> AshPhoenix.LiveView.keep_live(
       :record,
       &load_record!(&1, params, options),
@@ -144,7 +146,7 @@ defmodule AshQuick.LiveView.DetailsUtils do
   defp handle_details_info(_, socket, _options), do: {:cont, socket}
 
   # See `ListUtils.events/0`.
-  @events ~w(row_action_click)
+  @events ~w(row_action_click neighbour)
 
   @doc false
   def events, do: @events
@@ -163,6 +165,13 @@ defmodule AshQuick.LiveView.DetailsUtils do
       action -> {:halt, row_action(id, action, socket, options)}
     end
   end
+
+  defp handle_details_events("neighbour", %{"direction" => direction}, socket, options)
+       when direction in ~w(previous next) do
+    {:halt, Neighbours.cross_page(socket, String.to_existing_atom(direction), options)}
+  end
+
+  defp handle_details_events("neighbour", _params, socket, _options), do: {:halt, socket}
 
   defp handle_details_events(_, _, socket, _options), do: {:cont, socket}
 

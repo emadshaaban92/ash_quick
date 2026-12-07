@@ -925,6 +925,22 @@ msgstr "غير متاح"
 msgid "new"
 msgstr "جديد"
 
+#, elixir-format
+msgid "%{position} of %{count}"
+msgstr "%{position} من %{count}"
+
+#, elixir-format
+msgid "Neighbouring records"
+msgstr "السجلات المجاورة"
+
+#, elixir-format
+msgid "Next record"
+msgstr "السجل التالي"
+
+#, elixir-format
+msgid "Previous record"
+msgstr "السجل السابق"
+
 msgid "Accepts"
 msgstr ""
 

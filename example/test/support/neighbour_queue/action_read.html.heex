@@ -1,0 +1,11 @@
+<%!--
+  A host's own details page, with AshQuick's arrows placed under its own
+  heading.
+--%>
+<section :if={@record} id="queue-item">
+  <h1>{@record.name}</h1>
+  <div id="queue-arrows">
+    <AshQuick.Components.neighbour_nav neighbours={@neighbours} />
+  </div>
+  <button type="button" phx-click="done">Done</button>
+</section>

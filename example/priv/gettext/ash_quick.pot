@@ -869,6 +869,22 @@ msgstr ""
 msgid "new"
 msgstr ""
 
+#, elixir-format
+msgid "%{position} of %{count}"
+msgstr ""
+
+#, elixir-format
+msgid "Neighbouring records"
+msgstr ""
+
+#, elixir-format
+msgid "Next record"
+msgstr ""
+
+#, elixir-format
+msgid "Previous record"
+msgstr ""
+
 msgid "Accepts"
 msgstr ""
 

@@ -1140,3 +1140,23 @@ msgstr "غير متاح"
 #, elixir-autogen, elixir-format
 msgid "new"
 msgstr "جديد"
+
+#: lib/ash_quick/components.ex
+#, elixir-autogen, elixir-format
+msgid "%{position} of %{count}"
+msgstr "%{position} من %{count}"
+
+#: lib/ash_quick/components.ex
+#, elixir-autogen, elixir-format
+msgid "Neighbouring records"
+msgstr "السجلات المجاورة"
+
+#: lib/ash_quick/components.ex
+#, elixir-autogen, elixir-format
+msgid "Next record"
+msgstr "السجل التالي"
+
+#: lib/ash_quick/components.ex
+#, elixir-autogen, elixir-format
+msgid "Previous record"
+msgstr "السجل السابق"

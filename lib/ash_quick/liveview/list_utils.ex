@@ -19,6 +19,7 @@ defmodule AshQuick.LiveView.ListUtils do
   alias AshQuick.LiveView.ListRead
   alias AshQuick.LiveView.ListRows
   alias AshQuick.LiveView.Liveness
+  alias AshQuick.LiveView.Neighbours
   alias AshQuick.LiveView.Utils
   alias AshQuick.LiveView.QuickView.Options
 
@@ -38,6 +39,7 @@ defmodule AshQuick.LiveView.ListUtils do
 
     socket
     |> assign(:params, params)
+    |> Neighbours.listed(params, action)
     # The records the filter's chips name.
     |> assign(
       :filter_records,

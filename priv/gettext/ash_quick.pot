@@ -1084,3 +1084,23 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "new"
 msgstr ""
+
+#: lib/ash_quick/components.ex
+#, elixir-autogen, elixir-format
+msgid "%{position} of %{count}"
+msgstr ""
+
+#: lib/ash_quick/components.ex
+#, elixir-autogen, elixir-format
+msgid "Neighbouring records"
+msgstr ""
+
+#: lib/ash_quick/components.ex
+#, elixir-autogen, elixir-format
+msgid "Next record"
+msgstr ""
+
+#: lib/ash_quick/components.ex
+#, elixir-autogen, elixir-format
+msgid "Previous record"
+msgstr ""

@@ -48,7 +48,8 @@ defmodule AshQuick.Telemetry do
 
     * `[:ash_quick, :list, :read, :start | :stop | :exception]`: one read of a
       list's page of rows, whether the page's first, a refetch after a
-      broadcast, or the read after a bulk action. Metadata: `:quick_view`,
+      broadcast, the read after a bulk action, or a read for a details
+      page's arrows (`AshQuick.LiveView.Neighbours`). Metadata: `:quick_view`,
       `:resource`, `:action`, `:scope`, `:page_number` (from 1),
       `:limit`, `:search?` and `:custom_filter?` (whether a search or a filter
       the visitor wrote narrowed it). `:stop` measures `:rows`, the rows the

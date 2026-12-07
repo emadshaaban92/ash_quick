@@ -22,6 +22,8 @@ defmodule AshQuick.Components do
     * `error/1` — an error message
     * `button/1` — a button
     * `header/1` — a page header with a title and actions
+    * `neighbour_nav/1` — a details page's previous and next arrows, with
+      the record's position in its list
     * `simple_form/1` — a form with a submit button
     * `input/1` — a form input (text, checkbox, select, textarea and more)
     * `zoned_datetime_input/1` — a timestamp input beside the zone it is
@@ -789,8 +791,99 @@ defmodule AshQuick.Components do
           {render_slot(@subtitle)}
         </p>
       </div>
-      <div class="flex-none">{render_slot(@actions)}</div>
+      <div class="flex-none ms-auto">{render_slot(@actions)}</div>
     </header>
+    """
+  end
+
+  ## Neighbour navigation
+
+  @doc """
+  Renders a details page's previous and next arrows, with the record's
+  position in the list between them: "21 of 45".
+
+  Give it the page's `@neighbours` assign. It draws nothing while that is
+  `nil`: the page was opened with no list before it, or the record is not
+  in the list's page. See `AshQuick.LiveView.Neighbours`.
+
+  The default details header draws it. A custom `action_read.html.heex` can
+  place it anywhere:
+
+      <AshQuick.Components.neighbour_nav neighbours={@neighbours} />
+
+  An arrow with no record to go to is drawn disabled. The counter is left
+  out when the list's action does not count.
+  """
+  attr :neighbours, :any, required: true, doc: "the details page's `@neighbours` assign"
+  attr :class, :any, default: nil
+
+  def neighbour_nav(%{neighbours: nil} = assigns), do: ~H""
+
+  def neighbour_nav(assigns) do
+    ~H"""
+    <nav
+      class={["flex items-center gap-1", @class]}
+      aria-label={gettext("Neighbouring records")}
+      data-neighbours
+    >
+      <.neighbour_arrow
+        direction="previous"
+        to={@neighbours.previous}
+        label={gettext("Previous record")}
+        icon="hero-chevron-left"
+      />
+      <span
+        :if={@neighbours.count}
+        class="px-1 text-sm whitespace-nowrap text-base-content/70"
+        data-neighbours-position
+      >
+        {gettext("%{position} of %{count}",
+          position: AshQuick.Config.format_number(@neighbours.position),
+          count: AshQuick.Config.format_number(@neighbours.count)
+        )}
+      </span>
+      <.neighbour_arrow
+        direction="next"
+        to={@neighbours.next}
+        label={gettext("Next record")}
+        icon="hero-chevron-right"
+      />
+    </nav>
+    """
+  end
+
+  attr :direction, :string, required: true
+  attr :to, :any, required: true
+  attr :label, :string, required: true
+  attr :icon, :string, required: true
+
+  defp neighbour_arrow(%{to: to} = assigns) when is_binary(to) do
+    ~H"""
+    <.link
+      patch={@to}
+      class="btn btn-ghost btn-sm btn-square"
+      aria-label={@label}
+      data-neighbour={@direction}
+    >
+      <.icon name={@icon} class="w-5 h-5 rtl:rotate-180" />
+    </.link>
+    """
+  end
+
+  # `:read` is a neighbour on another page of the list, which the click reads.
+  defp neighbour_arrow(assigns) do
+    ~H"""
+    <button
+      type="button"
+      class="btn btn-ghost btn-sm btn-square"
+      aria-label={@label}
+      data-neighbour={@direction}
+      disabled={@to != :read}
+      phx-click={@to == :read && "neighbour"}
+      phx-value-direction={@direction}
+    >
+      <.icon name={@icon} class="w-5 h-5 rtl:rotate-180" />
+    </button>
     """
   end
 
