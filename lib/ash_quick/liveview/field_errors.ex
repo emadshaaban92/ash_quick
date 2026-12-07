@@ -8,10 +8,6 @@ defmodule AshQuick.LiveView.FieldErrors do
   list of sub-forms with no rows posts nothing under its name, and an
   attachment with nothing picked is left out on purpose. Such a field looks
   untouched, so the error that failed the save would never show.
-
-  These functions are not in `AshQuick.Components`, because every QuickView
-  imports that module, and a public function there could clash with a host
-  function of the same name.
   """
 
   use Phoenix.Component
