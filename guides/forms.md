@@ -62,6 +62,63 @@ config :ash_quick,
 The module implements `AshQuick.FormInput`. That moduledoc also says which
 input is used when more than one could draw a field.
 
+### A map drawn as several inputs
+
+A widget or an input of your own can draw one `:map` field as several
+inputs, one for each key:
+
+```heex
+<input name={@phx_field.name <> "[width]"} value={@phx_field.value["width"]} />
+<input
+  name={@phx_field.name <> "[height]"}
+  value={@phx_field.value["height"]}
+/>
+```
+
+While the person fills the form, the map your action gets holds more than
+those keys. Each change event posts these beside them:
+
+- `_unused_<key>`, from LiveView, for an input the person has not touched
+  yet;
+- `_used_<key>`, from AshQuick, for the input that changed.
+
+A save posts neither. So after the person types in `width`, the map is
+this when the form validates:
+
+```elixir
+%{
+  "width" => "10",
+  "height" => "",
+  "_unused_height" => "",
+  "_used_width" => "true"
+}
+```
+
+And this when it saves:
+
+```elixir
+%{"width" => "10", "height" => ""}
+```
+
+AshQuick does not remove these keys. They tell a touched input from an
+untouched one: `Phoenix.Component.used_input?/1` reads `_unused_<key>`, a
+`_used_<key>` key counts as use, and
+`AshQuick.LiveView.FieldErrors.for_field/1` relies on that. Ash casts a `:map`
+whole, so a change or validation that checks the map's keys must skip them,
+or the form shows an "unknown key" error while the person is still typing.
+Code that calls the action can pass atom keys, such as `%{width: 10}`, so
+check that a key is a string first:
+
+```elixir
+values =
+  Map.reject(values, fn {key, _value} ->
+    is_binary(key) and String.starts_with?(key, ["_unused_", "_used_"])
+  end)
+```
+
+A map whose constraints name its `fields` keeps only those keys, so it
+needs nothing.
+
 ### Help text
 
 Help text under an input comes only from a `help` entry in the resource's
