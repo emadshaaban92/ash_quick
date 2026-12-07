@@ -215,6 +215,7 @@ defmodule AshQuick.MixProject do
           AshQuick.LiveView.RouteGate,
           AshQuick.LiveView.RouteGate.NotAllowedError,
           AshQuick.LiveView.QuickField,
+          AshQuick.LiveView.Neighbours,
           AshQuick.LiveView.EnumOptions,
           AshQuick.LiveView.FieldErrors,
           AshQuick.LiveView.StoredMap,

@@ -45,6 +45,7 @@ Read these instead of searching `lib/`. Paths are inside `deps/ash_quick/`.
 | Storage callbacks for your own backend | `lib/ash_quick/storage.ex` |
 | Every `config :ash_quick` key | `lib/ash_quick/config.ex` |
 | `adjust_form/2` and its functions | `lib/ash_quick/form_state.ex` |
+| Previous/next on a details page | `lib/ash_quick/liveview/neighbours.ex` |
 | Every check of `mix ash_quick.check` | `lib/ash_quick/check.ex` |
 
 The moduledocs are the reference. Each guide explains a topic and links to
@@ -385,12 +386,40 @@ Reach for the first step that does the job.
      already.
    - Draw a resource's names with `AshQuick.Labels`, so they match the
      other pages.
+   - A custom details page places the previous/next arrows and the
+     "21 of 45" counter with
+     `<AshQuick.Components.neighbour_nav neighbours={@neighbours} />`. It
+     draws nothing on a details page opened with no list before it.
 
 8. **Lifecycle hooks and events.** Define `after_mount/2` or
    `after_handle_params/2` (both private, `(socket, options)`, returning the
    socket) to add assigns or redirect. Define `handle_event/3` for your own
    events. The event names QuickView uses are listed in its moduledoc. Avoid
    them.
+   - To open the next record from your own event on a details page, do
+     not query for it. The page keeps the list's page of rows:
+
+     ```elixir
+     alias AshQuick.LiveView.Neighbours
+
+     def handle_event("done", _params, socket) do
+       # ... your own write ...
+       needs_work? = &(&1.status == :pending)
+
+       path =
+         Neighbours.neighbour_path(socket, :next, where: needs_work?) ||
+           Neighbours.first_path(socket, where: needs_work?)
+
+       {:noreply, push_patch(socket, to: path || socket.assigns.base_path)}
+     end
+     ```
+
+     `neighbour_path/3` reads nothing and works after the write has moved
+     the record out of the list's filter. `first_path/2` reads the list's
+     current page again, for when the kept rows have run out. Both return
+     `nil` when there is no row. On a details page opened with no list
+     before it, `neighbour_path/3` is `nil` and `first_path/2` reads the
+     default list.
 
 ## Policies and controls
 

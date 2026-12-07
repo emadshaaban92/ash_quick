@@ -24,6 +24,25 @@ of 340" and the pager links to the last page. For a table that is too big
 to count, set `countable false` on the action. The footer then says
 "Showing 1-20", and the pager only has previous and next.
 
+## From a row to the next record
+
+A row's "View details" link carries the list's search, sort, filter and
+page. The details page draws a previous and a next arrow in its header,
+with the record's place between them: "21 of 45". They step through the
+list in its order and stay inside its filter. The count is the list's
+total, so an action with `countable false` gets the arrows alone.
+
+The arrows work from the page of rows the list held, and read the list
+again only to cross to the page before or after. "Back to list" opens the
+page the visitor has reached. The rows are not updated while a details
+page is open. A details page opened with no list before it, by a reload or
+a link from another page, shows no arrows.
+
+A custom details template places the arrows with
+`AshQuick.Components.neighbour_nav/1`. An event of your own can open the
+next record with `AshQuick.LiveView.Neighbours.neighbour_path/3`. See
+`AshQuick.LiveView.Neighbours`.
+
 ## Sorting
 
 Click a column header to sort by it. The first click sorts ascending, the

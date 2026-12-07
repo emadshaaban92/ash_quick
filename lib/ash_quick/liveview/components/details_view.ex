@@ -46,6 +46,7 @@ defmodule AshQuick.LiveView.Components.DetailsView do
     assigns =
       assigns
       |> assign(:featured_actions, featured)
+      |> assign_new(:neighbours, fn -> nil end)
       |> assign(:overflow_actions, overflow)
       |> assign(
         :linker,
@@ -56,7 +57,7 @@ defmodule AshQuick.LiveView.Components.DetailsView do
 
     ~H"""
     <section id="details-menus" class="bg-base-200 p-3 sm:p-5" phx-hook={Menu.hook()}>
-      <.header class="p-5">
+      <.header class="p-5 flex-wrap">
         <.link
           patch={URLParams.full_path(@base_path, @params |> URLParams.to_list_params())}
           class="btn btn-ghost btn-sm btn-square"
@@ -69,7 +70,7 @@ defmodule AshQuick.LiveView.Components.DetailsView do
           <.bookkeeping_header record={@record} linker={@linker} scope={@scope} />
         </:subtitle>
         <:actions>
-          <div class="flex items-center gap-1">
+          <div class="flex flex-wrap items-center justify-end gap-1">
             <.featured_action
               :for={action <- @featured_actions}
               row={@record}
@@ -82,6 +83,7 @@ defmodule AshQuick.LiveView.Components.DetailsView do
               resource={@resource}
               actions={@overflow_actions}
             />
+            <.neighbour_nav neighbours={@neighbours} />
           </div>
         </:actions>
       </.header>

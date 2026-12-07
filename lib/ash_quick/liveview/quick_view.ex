@@ -221,7 +221,7 @@ defmodule AshQuick.LiveView.QuickView do
       `"bulk_validate"`, `"bulk_save"`, `"bulk_close"`, `"row_actions_open"`,
       `"row_action_click"`, `"toggle-filter"`, `"table-form-change"`,
       `"reload_list"`, `"cell_filter_open"`, `"cell_filter"`,
-      `"remove_filter_chip"`, `"open_custom_filter"`
+      `"remove_filter_chip"`, `"open_custom_filter"`, `"neighbour"`
 
   A widget that needs to act on one of the form's events uses an event name
   of its own and calls the `AshPhoenix.Form` function itself.
@@ -367,6 +367,25 @@ defmodule AshQuick.LiveView.QuickView do
   A URL that needs correction runs its read action twice: once on the way
   in, and once after the patch.
 
+  ## Previous and next on a details page
+
+  A details page opened from a list keeps the list's query in its URL, and
+  the list's page of rows. Its header draws two arrows and a counter, such
+  as "21 of 45", that step through that list. An arrow at the edge of the
+  page reads the next page of the list. "Back to list" then opens the page
+  the visitor is on.
+
+  The rows are a snapshot: they are not read again while a details page is
+  open. A details page opened with no list before it, by a reload or a
+  link from another page, shows no arrows. The counter needs a total, so it
+  is left out when the list's action declares `countable false`.
+
+  A custom `action_read.html.heex` places the arrows with
+  `<AshQuick.Components.neighbour_nav neighbours={@neighbours} />`. Your own
+  event can move to a neighbour with
+  `AshQuick.LiveView.Neighbours.neighbour_path/3`. See
+  `AshQuick.LiveView.Neighbours`.
+
   ## Custom action templates
 
   To draw an action yourself, put a template named `action_<name>.html.heex`
@@ -377,8 +396,8 @@ defmodule AshQuick.LiveView.QuickView do
       └── action_read.html.heex    # the details page of the :read action
 
   The template has every socket assign, including `@record`, `@resource`,
-  `@params`, `@scope` and `@options`. `Phoenix.LiveView.JS` is aliased as
-  `JS`.
+  `@params`, `@scope` and `@options`. A details page also has
+  `@neighbours`. `Phoenix.LiveView.JS` is aliased as `JS`.
 
   A QuickView imports no components. Call one of `AshQuick.Components` with
   its module name, such as `<AshQuick.Components.icon name="hero-check" />`.
