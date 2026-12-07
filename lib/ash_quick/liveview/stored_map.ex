@@ -33,10 +33,6 @@ defmodule AshQuick.LiveView.StoredMap do
   in the reader's zone. A number with no declared type, as in a map column
   or an embed's `:map` attribute, is shown as stored: it may be an id or a
   year. The JSON keeps the stored value.
-
-  These functions are not in `AshQuick.Components`, because every QuickView
-  imports that module, and a public function there could clash with a host
-  function of the same name.
   """
 
   alias Ash.Type.NewType

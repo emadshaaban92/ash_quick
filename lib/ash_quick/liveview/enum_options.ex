@@ -20,10 +20,6 @@ defmodule AshQuick.LiveView.EnumOptions do
 
   Forms, the custom filter, the list page and the details page all read
   their options and labels here, so a value looks the same everywhere.
-
-  These functions are not in `AshQuick.Components`, because every QuickView
-  imports that module, and a public function there could clash with a host
-  function of the same name.
   """
 
   alias Ash.Type.NewType

@@ -280,8 +280,11 @@ defmodule AshQuick.LiveView.QuickView do
   In a custom `action_<name>.html.heex`:
 
     * The ✕ is locked for you.
-    * `simple_form/1`, given an `id`, has the hook and the Save spinner.
-    * `input/1` and `attachment_dropzone/1` ignore the pointer themselves.
+    * `AshQuick.Components.simple_form/1`, given an `id`, has the hook and
+      the Save spinner.
+    * `AshQuick.Components.input/1` and
+      `AshQuick.Components.attachment_dropzone/1` ignore the pointer
+      themselves.
     * LiveView disables every `<button>` of a submitting form and makes its
       text inputs read-only.
     * A template with its own `<.form>` adds the hook with an `id` and
