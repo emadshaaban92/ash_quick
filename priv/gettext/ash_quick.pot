@@ -1119,3 +1119,8 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "is none of"
 msgstr ""
+
+#: lib/ash_quick/liveview/components/filter_chips.ex
+#, elixir-autogen, elixir-format
+msgid "Parts of this filter are left out."
+msgstr ""

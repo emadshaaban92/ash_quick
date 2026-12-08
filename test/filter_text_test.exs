@@ -73,6 +73,41 @@ defmodule AshQuick.FilterTextTest do
       end
     end
 
+    test "refuses a value that filters by nothing" do
+      narrow = &apply(FilterText, :narrow, [nil | &1])
+
+      for {operator, value} <- [
+            {:equals, ""},
+            {:equals, nil},
+            {:contains, ""},
+            {:in, []},
+            {:in, [""]},
+            {:not_in, [""]},
+            {:has_any, []},
+            {:on, nil}
+          ] do
+        assert_raise ArgumentError, ~r/needs a value/, fn -> narrow.([:code, operator, value]) end
+      end
+
+      assert {:ok, _text} = FilterText.narrow(nil, :code, :is_nil)
+      assert {:ok, _text} = FilterText.narrow(nil, :code, :is_not_nil, nil)
+      assert {:ok, _text} = FilterText.narrow(nil, :active, :equals, false)
+      assert {:ok, _text} = FilterText.narrow(nil, :total, :equals, 0)
+    end
+
+    test "keeps the rows with no value of a filter that holds only those" do
+      unfinished =
+        CustomFilter.to_string!(%CustomFilter{
+          uuid: "root",
+          operator: "and",
+          children: [%CustomFilter{uuid: "a", field_name: "code", operator: "equals", value: ""}]
+        })
+
+      {:ok, text} = FilterText.narrow(unfinished, :active, :equals, true)
+
+      assert rows(text) == [{"code", "equals", ""}, {"active", "equals", "true"}]
+    end
+
     test "text that is no filter is an error" do
       assert FilterText.narrow("not a filter", :code, :equals, "A") == {:error, :invalid}
     end
@@ -104,6 +139,23 @@ defmodule AshQuick.FilterTextTest do
                {"active", "equals", "true"},
                {"stage", "equals", "live"}
              ]
+    end
+
+    test "a row with no value is kept" do
+      unfinished =
+        CustomFilter.to_string!(%CustomFilter{
+          uuid: "root",
+          operator: "or",
+          children: [%CustomFilter{uuid: "a", field_name: "code", operator: "equals", value: ""}]
+        })
+
+      {:ok, complete} = FilterText.narrow(nil, :active, :equals, true)
+
+      assert {:ok, text} = FilterText.all([unfinished, complete])
+      assert rows(text) == [{"code", "equals", ""}, {"active", "equals", "true"}]
+
+      assert {:ok, alone} = FilterText.all([unfinished])
+      assert rows(alone) == [{"code", "equals", ""}]
     end
 
     test "one filter alone comes back as it was" do

@@ -28,11 +28,14 @@ defmodule AshQuick.FilterText do
       resource's own that a filter can take;
     * a row on a field that a field policy hides from the reader is left
       out;
-    * a row no filter form could have written is left out.
+    * a row no filter form could have written is left out;
+    * a row with no value yet filters by nothing, so it is left out too.
+      Is Empty and Is Not Empty take no value and are complete.
 
   `query/4` says when rows were left out, so the page can decide what to
-  show. The rows it reads filter a field of a related record inside
-  `exists`, so the related resource's read policies apply to that row.
+  show, and `summary/1` draws a note then. The rows `query/4` reads filter
+  a field of a related record inside `exists`, so the related resource's
+  read policies apply to that row.
 
   ## The parts
 
@@ -85,10 +88,12 @@ defmodule AshQuick.FilterText do
   result is one of:
 
     * `{:ok, query}` — every row of the filter is in the query. `nil` or
-      `""` as `text` is no filter, and gives the query back as it was.
-    * `{:dropped, query}` — some rows were left out, because this reader
-      may not filter by them. The query holds the rows that stayed. When
-      none stayed, it is not narrowed at all, so decide whether your page
+      `""` as `text` is no filter, and gives the query back as it was. So
+      does a filter that holds no row.
+    * `{:dropped, query}` — some rows were left out. Either this reader
+      may not filter by them, or they have no value yet, such as Status
+      equals nothing. The query holds the rows that stayed. When none
+      stayed, it is not narrowed at all, so decide whether your page
       should show its records.
     * `{:error, reason}` — the text is not a filter a list reads.
 
@@ -114,7 +119,7 @@ defmodule AshQuick.FilterText do
 
       case AshQuick.FilterText.query(MyApp.Shop.Order, folder.filter, scope) do
         {:ok, query} -> Ash.read(query, scope: scope)
-        {:dropped, _query} -> {:error, :filter_not_for_this_reader}
+        {:dropped, _query} -> {:error, :filter_rows_left_out}
         {:error, reason} -> {:error, reason}
       end
   """
@@ -152,7 +157,8 @@ defmodule AshQuick.FilterText do
   @doc """
   One filter that keeps a record only when every filter in `texts` keeps
   it: the filters joined with "and". A `nil` or `""` among them adds
-  nothing.
+  nothing. A row with no value yet stays in the joined filter, so
+  `query/4` still answers `:dropped` for it.
 
   The result is `{:ok, text}`, or `{:ok, nil}` when no filter was given. It
   is `{:error, :invalid}` when one of them is not a filter, and
@@ -184,7 +190,8 @@ defmodule AshQuick.FilterText do
   @doc """
   `text` with one more row: the records it keeps, less those the row does
   not match. With `nil` as `text`, the row is the whole filter. A row the
-  filter already holds at its top is not added twice.
+  filter already holds at its top is not added twice. A row of `text` with
+  no value yet stays in it.
 
   `field` is named as `filterable:` names it. `operator` is one of:
 
@@ -203,7 +210,9 @@ defmodule AshQuick.FilterText do
   The row is not checked against a resource here. `query/4` checks it when
   the filter is read, and leaves it out when the reader may not filter by
   its field. An operator or a value outside the ones above raises
-  `ArgumentError`. A row inside a map field cannot be added.
+  `ArgumentError`. So does a value that filters by nothing, for an
+  operator that needs one: `nil`, `""`, or a list with no value in it. A
+  row inside a map field cannot be added.
 
   The result is `{:ok, text}`, or `{:error, reason}` as `all/1` gives it.
 
@@ -216,8 +225,18 @@ defmodule AshQuick.FilterText do
     row = row(field, operator, value)
 
     with {:ok, filter} <- decode_optional(text) do
-      filter |> CustomFilter.and_also(row) |> encode()
+      filter |> with_row(row) |> encode()
     end
+  end
+
+  # `and_also/2` takes a filter of only unfinished rows as no filter. They
+  # are kept here, so `query/4` still answers `:dropped` for the new text.
+  defp with_row(nil, row), do: CustomFilter.and_also(nil, row)
+
+  defp with_row(filter, row) do
+    if CustomFilter.applied?(filter) or not CustomFilter.unapplied_rows?(filter),
+      do: CustomFilter.and_also(filter, row),
+      else: CustomFilter.all_of([filter, CustomFilter.and_also(nil, row)])
   end
 
   @doc """
@@ -233,8 +252,12 @@ defmodule AshQuick.FilterText do
       />
 
   The filter is checked for the reader as `query/4` checks it, so a row on
-  a field that the reader may not see is not shown. Nothing is drawn for
-  `nil`, for text that is not a filter, or when no row is left.
+  a field that the reader may not see is not shown, and neither is a row
+  with no value yet. When `query/4` would answer `:dropped`, a note after
+  the badges says "Parts of this filter are left out.", in an element with
+  the `data-filter-left-out` attribute. The note is drawn alone when no
+  row is left. Nothing is drawn for `nil`, for text that is not a filter,
+  or for a filter that holds no row.
 
   A row that picks related records names them. They are read here, through
   the related resource's lookup action, with `scope`.
@@ -262,17 +285,18 @@ defmodule AshQuick.FilterText do
   def summary(assigns) do
     %{filter: text, resource: resource, filterable: filterable, scope: scope} = assigns
 
-    checked =
+    {checked, left_out?} =
       case read(text, resource, filterable, read_action(resource, assigns.action), scope) do
-        {:ok, filter, _dropped?} -> filter
-        {:error, _reason} -> nil
+        {:ok, filter, dropped?} -> {filter, dropped?}
+        {:error, _reason} -> {nil, false}
       end
 
-    assigns = assign(assigns, :checked, checked)
+    assigns = assign(assigns, checked: checked, left_out?: left_out?)
 
     ~H"""
     <FilterChips.filter_summary
       filter={@checked}
+      left_out?={@left_out?}
       resource={@resource}
       filterable={@filterable}
       labels={@labels}
@@ -287,11 +311,17 @@ defmodule AshQuick.FilterText do
 
   defp read(text, resource, filterable, action, scope) when is_binary(text) do
     case ListFilterGuard.read_text(text, resource, filterable, action, scope) do
-      {filter, dropped?} -> {:ok, filter, dropped?}
+      {filter, refused?} -> {:ok, filter, refused? or unfinished?(filter)}
       :too_large -> {:error, :too_large}
       :error -> {:error, :invalid}
     end
   end
+
+  # The list skips a row with no value yet and says nothing, since someone
+  # is still typing it. A kept filter is finished text, so here such a row is
+  # one left out.
+  defp unfinished?(nil), do: false
+  defp unfinished?(%CustomFilter{} = filter), do: CustomFilter.unapplied_rows?(filter)
 
   defp read_action(_resource, nil), do: nil
 
@@ -335,11 +365,15 @@ defmodule AshQuick.FilterText do
 
     row = %CustomFilter{row | value: held(value)}
 
-    if CustomFilter.readable?(row) do
-      row
-    else
-      raise ArgumentError,
-            "#{inspect(operator)} cannot take the value #{inspect(value)}"
+    cond do
+      not CustomFilter.readable?(row) ->
+        raise ArgumentError, "#{inspect(operator)} cannot take the value #{inspect(value)}"
+
+      not CustomFilter.applied?(row) ->
+        raise ArgumentError, "#{inspect(operator)} needs a value, got: #{inspect(value)}"
+
+      true ->
+        row
     end
   end
 

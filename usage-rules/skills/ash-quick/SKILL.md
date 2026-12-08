@@ -284,9 +284,11 @@ Things that are easy to get wrong:
   an `on_apply` function. It hands back the filter as the text a list reads
   from its link's `custom_filter` parameter. Keep that text as it is.
 - **`AshQuick.FilterText` uses that kept text**: `query/4` filters an
-  `Ash.Query` by it for one reader and says when rows were left out,
-  `list_path/2` links to a list, `all/1` and `narrow/4` join filters and
-  add a row, and `summary/1` draws what the filter does.
+  `Ash.Query` by it for one reader. It answers `{:dropped, query}` when
+  rows were left out: ones the reader may not filter by, and ones with no
+  value yet. Only `{:ok, query}` holds every row. `list_path/2` links to a
+  list, `all/1` and `narrow/4` join filters and add a row, and `summary/1`
+  draws what the filter does, with a note when rows are left out.
 - **`bulk_actions` left out** offers every public update and destroy that
   takes no input. Given, it is exactly that list. An action that takes an
   upload, an embed or managed related records does not compile there.

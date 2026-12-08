@@ -1175,3 +1175,8 @@ msgstr "ليس أيًّا من"
 #, elixir-autogen, elixir-format
 msgid "is none of"
 msgstr "ليس أيًّا من"
+
+#: lib/ash_quick/liveview/components/filter_chips.ex
+#, elixir-autogen, elixir-format
+msgid "Parts of this filter are left out."
+msgstr "بعض أجزاء هذا البحث مستبعدة."

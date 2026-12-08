@@ -118,15 +118,16 @@ defmodule AshQuick.LiveView.CustomFilter do
 
   @doc """
   One filter keeping only what every one of `filters` keeps, or `nil` when
-  none filters by anything. The rows of an And root join the new root's
-  own, and any other root, an Or among them, goes under it as a group, as
-  `and_also/2` nests one.
+  none holds a row. The rows of an And root join the new root's own, and
+  any other root, an Or among them, goes under it as a group, as
+  `and_also/2` nests one. A row with no value yet is kept, so the joined
+  filter still says it holds one.
   """
   def all_of(filters) do
     filters
-    |> Enum.filter(&(&1 && applied?(&1)))
+    |> Enum.reject(&is_nil/1)
     |> Enum.flat_map(fn
-      %__MODULE__{operator: "and", children: [_ | _] = children} -> children
+      %__MODULE__{operator: "and", children: children} when is_list(children) -> children
       %__MODULE__{} = root -> [root]
     end)
     |> case do
@@ -134,6 +135,15 @@ defmodule AshQuick.LiveView.CustomFilter do
       children -> %__MODULE__{uuid: Ash.UUID.generate(), operator: "and", children: children}
     end
   end
+
+  @doc """
+  Whether `filter` holds a row that filters by nothing, anywhere in its
+  tree: one with no value yet, which `applied?/1` is false for and
+  `build_ash_filter/2` skips. A group whose rows were all removed holds
+  none.
+  """
+  def unapplied_rows?(%__MODULE__{} = filter),
+    do: filter |> leaves() |> Enum.any?(&(not group?(&1) and not applied?(&1)))
 
   defp narrow(%__MODULE__{operator: "and", children: [_ | _] = children} = root, row) do
     if Enum.any?(children, &same_row?(&1, row)),

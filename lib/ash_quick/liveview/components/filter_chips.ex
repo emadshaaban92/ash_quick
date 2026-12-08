@@ -91,33 +91,43 @@ defmodule AshQuick.LiveView.Components.FilterChips do
   @doc """
   What a filter does, in the words of its chips, with nothing to click: one
   badge for each of `filter`'s top-level rows and groups. `filterable` is
-  the fields offered the reader, as `filterable:` names them. Nothing
-  renders for a filter that filters by nothing.
+  the fields offered the reader, as `filterable:` names them.
+
+  With `left_out?`, a note after the badges says the filter holds more
+  than they show, and it is drawn alone when no badge is. Without it,
+  nothing renders for a filter that filters by nothing.
 
   A record row's records are read here, as `filter_chips/1` reads them
   without `records`.
   """
   attr :filter, :any, required: true
+  attr :left_out?, :boolean, default: false
   attr :resource, :atom, required: true
   attr :filterable, :list, default: nil
   attr :labels, :map, default: %{}
   attr :scope, :any, default: nil
   attr :rest, :global
 
-  def filter_summary(%{filter: %CustomFilter{} = filter} = assigns) do
-    %{resource: resource, filterable: filterable, scope: scope} = assigns
+  def filter_summary(assigns) do
+    %{filter: filter, resource: resource, filterable: filterable, scope: scope} = assigns
     params = %URLParams{custom_filter: filter, filterable: filterable}
+    chips = if filter, do: CustomFilter.chips(filter), else: []
 
     assigns =
       assign(assigns,
-        chips: CustomFilter.chips(filter),
+        chips: chips,
+        any_of?: match?(%CustomFilter{operator: "or"}, filter) and length(chips) > 1,
         fields: CustomFilter.fields_by_name(resource, filterable),
         records: FilterRecords.held_by_field(resource, params, scope)
       )
 
     ~H"""
-    <span :if={@chips != []} class="inline-flex flex-wrap items-center gap-2" {@rest}>
-      <span :if={@filter.operator == "or" and length(@chips) > 1} class="text-sm opacity-70">
+    <span
+      :if={@chips != [] or @left_out?}
+      class="inline-flex flex-wrap items-center gap-2"
+      {@rest}
+    >
+      <span :if={@any_of?} class="text-sm opacity-70">
         {gettext("Any of:")}
       </span>
       <span
@@ -136,11 +146,12 @@ defmodule AshQuick.LiveView.Components.FilterChips do
           />
         </span>
       </span>
+      <span :if={@left_out?} class="text-sm text-warning" data-filter-left-out>
+        {gettext("Parts of this filter are left out.")}
+      </span>
     </span>
     """
   end
-
-  def filter_summary(assigns), do: ~H""
 
   # The row a chip reads as: the node itself, or the one row of a group
   # holding one. A group of several has none.

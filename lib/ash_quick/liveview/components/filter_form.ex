@@ -21,7 +21,8 @@ defmodule AshQuick.LiveView.Components.FilterForm do
   joins filters and says what one does.
 
   When the visitor applies the form, `on_apply` is called in the page's
-  process with the text, or with `nil` when no row has a value. A row whose
+  process with the text, or with `nil` when no row has a value. A row with
+  no value is left out of the text and stays in the form. A row whose
   value its field cannot take is named under the row, and `on_apply` is not
   called. Reset empties the rows and calls nothing.
 
