@@ -20,6 +20,7 @@ defmodule AshQuick.LiveView.ListUtils do
   alias AshQuick.LiveView.ListRows
   alias AshQuick.LiveView.Liveness
   alias AshQuick.LiveView.Neighbours
+  alias AshQuick.LiveView.SavedFilters
   alias AshQuick.LiveView.Utils
   alias AshQuick.LiveView.QuickView.Options
 
@@ -30,6 +31,7 @@ defmodule AshQuick.LiveView.ListUtils do
         %Options{} = options
       ) do
     {socket, params} = ListFilterGuard.drop_refused_rows(socket, params, action, options)
+    {socket, params} = SavedFilters.resolve(socket, params, action, options)
 
     params =
       URLParams.allow_filter_form(params, ListFilterGuard.offered_fields(socket, action, options))
@@ -104,7 +106,7 @@ defmodule AshQuick.LiveView.ListUtils do
   @events ~w(search page_size new_click export close-export-modal bulk_action bulk_validate
              bulk_save bulk_close row_actions_open row_action_click toggle-filter
              table-form-change reload_list cell_filter_open cell_filter remove_filter_chip
-             open_custom_filter)
+             open_custom_filter) ++ SavedFilters.events()
 
   @doc false
   def events, do: @events
@@ -113,6 +115,7 @@ defmodule AshQuick.LiveView.ListUtils do
   @export_events ~w(export close-export-modal)
   @bulk_events ~w(bulk_action bulk_validate bulk_save bulk_close)
   @cell_filter_events ~w(cell_filter_open cell_filter)
+  @saved_filter_events SavedFilters.events()
 
   defp handle_list_events(event, _params, socket, _options) when event not in @events,
     do: {:cont, socket}
@@ -125,6 +128,9 @@ defmodule AshQuick.LiveView.ListUtils do
 
   defp handle_list_events(event, params, socket, options) when event in @cell_filter_events,
     do: CellFilterMenu.handle_list_events(event, params, socket, options)
+
+  defp handle_list_events(event, params, socket, options) when event in @saved_filter_events,
+    do: SavedFilters.handle_list_events(event, params, socket, options)
 
   defp handle_list_events("search", %{"search" => search}, socket, _options) do
     params =

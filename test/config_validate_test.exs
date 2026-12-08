@@ -103,6 +103,7 @@ defmodule AshQuick.ConfigValidateTest do
           :nav,
           :actor_resource,
           :audit_resource,
+          :saved_filter_resource,
           :gettext,
           :storage,
           :pdf_renderer
@@ -117,6 +118,14 @@ defmodule AshQuick.ConfigValidateTest do
         :error -> Application.delete_env(:ash_quick, key)
       end
     end
+  end
+
+  test "refuses a store of saved filters that lacks what AshQuick writes" do
+    put(:saved_filter_resource, String)
+    refused(~r/saved_filter_resource: names a store.*String is not an Ash resource/s)
+
+    put(:saved_filter_resource, AshQuick.Test.Actor)
+    refused(~r/AshQuick.Test.Actor has no `filter` attribute/)
   end
 
   test "refuses a zone the time zone database does not know" do

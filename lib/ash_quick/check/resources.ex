@@ -20,8 +20,12 @@ defmodule AshQuick.Check.Resources do
   end
 
   # Advisory only. Embedded resources are dropped above: they have no page.
+  # The store of saved filters is generated without the extension, so a host
+  # is not advised about a file AshQuick wrote for it.
   defp missing_extension(resources) do
-    for resource <- resources, AshQuick not in Spark.extensions(resource) do
+    for resource <- resources,
+        resource != AshQuick.Config.saved_filter_resource(),
+        AshQuick not in Spark.extensions(resource) do
       %Finding{
         check: :missing_extension,
         subject: resource,

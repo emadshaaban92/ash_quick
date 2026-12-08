@@ -316,6 +316,10 @@ defmodule AshQuick.LiveView.URLParams do
   def change_custom_filter(%__MODULE__{} = params, nil),
     do: %__MODULE__{params | page: 1, custom_filter: nil}
 
+  @doc "The params with no custom filter and no ticked filter: what \"Clear all\" leads to."
+  def clear_filters(%__MODULE__{} = params),
+    do: %__MODULE__{params | page: 1, custom_filter: nil, selected_filters: []}
+
   def toggle_show_custom_filter(%__MODULE__{} = params),
     do: %__MODULE__{params | show_custom_filter: not params.show_custom_filter}
 
