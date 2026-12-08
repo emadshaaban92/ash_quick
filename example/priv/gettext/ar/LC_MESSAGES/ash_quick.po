@@ -945,6 +945,14 @@ msgstr "السجل السابق"
 msgid "Parts of that filter can't be used here, so they were left out."
 msgstr "تعذّر استخدام أجزاء من هذا البحث هنا، لذا تم استبعادها."
 
+#, elixir-format
+msgid "None Of"
+msgstr "ليس أيًّا من"
+
+#, elixir-format
+msgid "is none of"
+msgstr "ليس أيًّا من"
+
 msgid "Accepts"
 msgstr ""
 

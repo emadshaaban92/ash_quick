@@ -270,7 +270,7 @@ defmodule AshQuick.LiveView.Components.FilterChips do
     """
   end
 
-  # Any Of and Has Any Of list their values. Numbers are separated by a
+  # Any Of, None Of and Has Any Of list their values. Numbers are separated by a
   # semicolon, because a comma is a digit separator in some locales.
   defp chip_value(
          %{field: %{type: type} = field, leaf: %{operator: operator, value: value}} = assigns

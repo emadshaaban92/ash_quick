@@ -314,6 +314,17 @@ defmodule AshQuick.LiveView.CustomFilterTest do
       assert CustomFilter.build_ash_filter(filter) == nil
     end
 
+    test "None Of leaves out the values picked, and filters by nothing without one" do
+      filter = %CustomFilter{row("stage") | operator: "not_in", value: ["draft", "", "live"]}
+
+      assert CustomFilter.build_ash_filter(filter) ==
+               %{"not" => %{"stage" => %{"in" => ["draft", "live"]}}}
+
+      filter = %CustomFilter{row("stage") | operator: "not_in", value: []}
+      refute CustomFilter.applied?(filter)
+      assert CustomFilter.build_ash_filter(filter) == nil
+    end
+
     test "Has Any Of asks whether a list holds a value picked" do
       filter = %CustomFilter{row("tags") | operator: "has_any", value: ["sale", "", "new"]}
 

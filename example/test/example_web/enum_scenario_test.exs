@@ -113,7 +113,7 @@ defmodule ExampleWeb.EnumScenarioTest do
   describe "the list's filter" do
     # Is Empty and Is Not Empty only where the field can be empty: a stage is
     # required.
-    test "offers each field with a fixed set by its labels, and =, != and Any Of", %{
+    test "offers each field with a fixed set by its labels, and =, !=, Any Of and None Of", %{
       conn: conn
     } do
       {:ok, view, _html} = live(conn, "/test/enum_picks?show_custom_filter=true")
@@ -128,7 +128,7 @@ defmodule ExampleWeb.EnumScenarioTest do
         filter_change(view, "field_name-#{uuid}", field)
 
         assert texts(view, "select[name='operator-#{uuid}'] option") ==
-                 ["=", "!=", "Any Of" | extra]
+                 ["=", "!=", "Any Of", "None Of" | extra]
 
         assert texts(view, "select[name='value-#{uuid}'] option") == ["" | labels]
       end
@@ -199,6 +199,35 @@ defmodule ExampleWeb.EnumScenarioTest do
         view |> element("a[title='Advanced filters']") |> render_click()
         assert FilterPicker.picked(view, filter_uuid(view)) == pick
       end
+    end
+
+    # As `!=`, None Of leaves out a row whose field is empty.
+    test "picks None Of values by their labels, and keeps the rows holding none of them", %{
+      conn: conn
+    } do
+      small = picks(:draft, [], size: :small)
+      large = picks(:draft, [], size: :extra_large)
+      unsized = picks(:draft, [])
+
+      {:ok, view, _html} = live(conn, "/test/enum_picks?show_custom_filter=true")
+      uuid = filter_uuid(view)
+      filter_change(view, "field_name-#{uuid}", "size")
+      filter_change(view, "operator-#{uuid}", "not_in")
+
+      assert FilterPicker.focus_values(view, uuid) == ["Small", "Extra Large"]
+      FilterPicker.pick_values(view, uuid, ["Extra Large"])
+      view |> element("#custom-filter-form") |> render_submit()
+
+      cells = texts(view, "td")
+      assert small.code in cells
+      refute large.code in cells
+      refute unsized.code in cells
+
+      assert texts(view, "[data-filter-chip] > span[id$='-text']")
+             |> Enum.map(&String.replace(&1, ~r/\s+/, " ")) == ["Size is none of Extra Large"]
+
+      view |> element("a[title='Advanced filters']") |> render_click()
+      assert FilterPicker.picked(view, filter_uuid(view)) == ["Extra Large"]
     end
 
     test "types in an atom without one_of, and leaves out a list of them", %{conn: conn} do

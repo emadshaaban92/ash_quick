@@ -155,14 +155,17 @@ defmodule AshQuick.LiveView.ListFilterGuard do
 
   # Ash's filter input accepts any operator on any field, so a link could ask
   # `Active > Yes`. A row is limited to the operators its field has in the form,
-  # plus Any Of on a field compared by Equals. Record rows and map rows are
-  # checked by `CustomFilter.fits?/2` and `CustomFilter.readable?/1`.
+  # plus Any Of on a field compared by Equals and None Of on one compared by
+  # Not Equal. Record rows and map rows are checked by `CustomFilter.fits?/2`
+  # and `CustomFilter.readable?/1`.
   defp offered_operator?(%CustomFilter{path: path}, _field) when is_list(path), do: true
   defp offered_operator?(_row, %FilterField{record?: true}), do: true
 
   defp offered_operator?(%CustomFilter{operator: operator}, %FilterField{field: field}) do
     operators = FilterForm.offered_operators(field)
-    operator in operators or (operator == "in" and "equals" in operators)
+
+    operator in operators or (operator == "in" and "equals" in operators) or
+      (operator == "not_in" and "not_equals" in operators)
   end
 
   # Whether a row names a list field.

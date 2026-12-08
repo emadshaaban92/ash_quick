@@ -89,8 +89,12 @@ defmodule AshQuick.LiveView.FilterRecords do
 
   def held_by_field(_resource, _params, _scope), do: %{}
 
-  defp held_ids(%CustomFilter{operator: "in", value: value}, %FilterField{record?: true} = field),
-    do: for(id <- List.wrap(value), is_binary(id) and id != "", do: {field, id})
+  defp held_ids(
+         %CustomFilter{operator: operator, value: value},
+         %FilterField{record?: true} = field
+       )
+       when operator in ~w(in not_in),
+       do: for(id <- List.wrap(value), is_binary(id) and id != "", do: {field, id})
 
   defp held_ids(_row, _field), do: []
 

@@ -60,7 +60,7 @@ defmodule ExampleWeb.RecordFilterScenarioTest do
         filter_change(view, "field_name-#{uuid}", field)
 
         assert texts(view, "select[name='operator-#{uuid}'] option") ==
-                 ["Any Of", "Is Empty", "Is Not Empty"]
+                 ["Any Of", "None Of", "Is Empty", "Is Not Empty"]
       end
 
       {:ok, view, _html} =
@@ -68,12 +68,12 @@ defmodule ExampleWeb.RecordFilterScenarioTest do
 
       uuid = filter_uuid(view)
       filter_change(view, "field_name-#{uuid}", "brand")
-      assert texts(view, "select[name='operator-#{uuid}'] option") == ["Any Of"]
+      assert texts(view, "select[name='operator-#{uuid}'] option") == ["Any Of", "None Of"]
 
       filter_change(view, "field_name-#{uuid}", "store")
 
       assert texts(view, "select[name='operator-#{uuid}'] option") ==
-               ["Any Of", "Is Empty", "Is Not Empty"]
+               ["Any Of", "None Of", "Is Empty", "Is Not Empty"]
     end
 
     test "searches the records, picks one, and keeps the rows holding it",
@@ -105,6 +105,34 @@ defmodule ExampleWeb.RecordFilterScenarioTest do
       assert kept.code in cells
       refute dropped.code in cells
       assert chips(view) == ["Owner is any of #{prefix} Ada"]
+    end
+
+    # None Of is the other side of Any Of: the rows left are those Any Of drops,
+    # and the records picked stay picked when the operator changes.
+    test "picks None Of, and keeps the rows holding none of the records picked",
+         %{conn: conn, admin: admin} do
+      prefix = unique("Pick")
+      ada = owner(name: "#{prefix} Ada")
+      hers = item(owner: ada)
+      other = item(owner: owner())
+
+      {:ok, view, _html} =
+        live(log_in(conn, admin), "/test/record_filter?show_custom_filter=true")
+
+      uuid = filter_uuid(view)
+      filter_change(view, "field_name-#{uuid}", "owner")
+      assert search_values(view, uuid, "#{prefix} A") == ["#{prefix} Ada"]
+      pick_values(view, uuid, ["#{prefix} Ada"], searched: true)
+      filter_change(view, "operator-#{uuid}", "not_in")
+      assert picked(view, uuid) == ["#{prefix} Ada"]
+
+      view |> element("#custom-filter-form") |> render_submit()
+
+      assert applied(view) == [{"owner", "not_in", [ada.id]}]
+      cells = texts(view, "td")
+      refute hers.code in cells
+      assert other.code in cells
+      assert chips(view) == ["Owner is none of #{prefix} Ada"]
     end
 
     # A chip names the records in their own direction: a name of digits and
@@ -189,6 +217,70 @@ defmodule ExampleWeb.RecordFilterScenarioTest do
 
       [uuid] = row_uuids(view)
       assert squashed(picked(view, uuid)) == ["#{red.name} R1", "#{blue.name} B1"]
+    end
+
+    # An item with no tag at all holds none of them.
+    test "as None Of keeps the items holding no tag picked, the untagged too",
+         %{conn: conn, admin: admin} do
+      red = tag(name: unique("Red"), code: "R1")
+      blue = tag(name: unique("Blue"), code: "B1")
+      green = tag()
+      both = item(tags: [red, blue])
+      red_and_green = item(tags: [red, green])
+      green_only = item(tags: [green])
+      untagged = item()
+
+      view = open(conn, admin, [row("tags", "not_in", [red.id, blue.id])])
+
+      cells = texts(view, "td")
+      refute both.code in cells
+      refute red_and_green.code in cells
+      assert green_only.code in cells
+      assert untagged.code in cells
+      assert chips(view) == ["Tags is none of #{red.name} (R1), #{blue.name} (B1)"]
+
+      {:ok, view, _html} =
+        live(
+          log_in(conn, admin),
+          "/test/record_filter?show_custom_filter=true&custom_filter=" <>
+            encode_filter([row("tags", "not_in", [red.id, blue.id])])
+        )
+
+      [uuid] = row_uuids(view)
+      assert squashed(picked(view, uuid)) == ["#{red.name} R1", "#{blue.name} B1"]
+
+      # With no record picked it filters by nothing.
+      view = open(conn, admin, [row("tags", "not_in", [])])
+      assert both.code in texts(view, "td")
+      assert chips(view) == []
+    end
+
+    # None Of a record the reader may not read must not say which rows hold
+    # it: for that reader no row does, so every row is kept.
+    test "as None Of never tells which rows hold a record the reader may not read",
+         %{conn: conn, admin: admin, editor: editor} do
+      secret = tag(name: unique("Secret"), code: "S1", hidden: true)
+      open_tag = tag(name: unique("Open"), code: "O1")
+      hidden_only = item(tags: [secret])
+      open_only = item(tags: [open_tag])
+      untagged = item()
+      filter = [row("tags", "not_in", [secret.id])]
+
+      view = open(conn, editor, filter)
+
+      cells = texts(view, "td")
+      assert hidden_only.code in cells
+      assert open_only.code in cells
+      assert untagged.code in cells
+      assert chips(view) == ["Tags is none of Unavailable record"]
+      refute render(view) =~ secret.name
+
+      view = open(conn, admin, filter)
+
+      cells = texts(view, "td")
+      refute hidden_only.code in cells
+      assert open_only.code in cells
+      assert chips(view) == ["Tags is none of #{secret.name} (S1)"]
     end
 
     # The picker tells records apart by id, so a link's id in capitals is held
@@ -409,6 +501,7 @@ defmodule ExampleWeb.RecordFilterScenarioTest do
       assert chips(view) == ["Brand is any of #{renamed} (#{acme.code})"]
     end
 
+    # None Of runs as `not exists`, so a product with no store holds none.
     test "finds the products with no store, and those with one", %{conn: conn, admin: admin} do
       store = store(actor: admin)
       shelved = product(store: store, actor: admin)
@@ -417,7 +510,8 @@ defmodule ExampleWeb.RecordFilterScenarioTest do
       for {operator, value, kept, dropped} <- [
             {"is_nil", "", own, shelved},
             {"is_not_nil", "", shelved, own},
-            {"in", [store.id], shelved, own}
+            {"in", [store.id], shelved, own},
+            {"not_in", [store.id], own, shelved}
           ] do
         filter =
           encode_filter([

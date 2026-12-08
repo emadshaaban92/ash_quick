@@ -119,8 +119,10 @@ defmodule ExampleWeb.CustomFilterGuardScenarioTest do
       for rows <- [
             [row("code", "starts_with", code), row("salary", "lt", "8")],
             [row("code", "starts_with", code), row("salary", "is_not_nil", nil)],
-            # Any Of on any field compared by Equals, as the form shows it.
-            [row("code", "in", [kept.code, also.code])]
+            # Any Of on any field compared by Equals, as the form shows it,
+            # and None Of on one compared by Not Equal.
+            [row("code", "in", [kept.code, also.code])],
+            [row("code", "starts_with", code), row("code", "not_in", [also.code])]
           ] do
         {:ok, view, html} =
           live(conn, "/test/filter_fields?custom_filter=#{encode_filter(rows)}")
