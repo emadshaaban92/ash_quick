@@ -116,6 +116,25 @@ defmodule AshQuick.LiveView.CustomFilter do
     end
   end
 
+  @doc """
+  One filter keeping only what every one of `filters` keeps, or `nil` when
+  none filters by anything. The rows of an And root join the new root's
+  own, and any other root, an Or among them, goes under it as a group, as
+  `and_also/2` nests one.
+  """
+  def all_of(filters) do
+    filters
+    |> Enum.filter(&(&1 && applied?(&1)))
+    |> Enum.flat_map(fn
+      %__MODULE__{operator: "and", children: [_ | _] = children} -> children
+      %__MODULE__{} = root -> [root]
+    end)
+    |> case do
+      [] -> nil
+      children -> %__MODULE__{uuid: Ash.UUID.generate(), operator: "and", children: children}
+    end
+  end
+
   defp narrow(%__MODULE__{operator: "and", children: [_ | _] = children} = root, row) do
     if Enum.any?(children, &same_row?(&1, row)),
       do: root,

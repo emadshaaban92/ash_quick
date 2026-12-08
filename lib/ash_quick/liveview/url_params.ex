@@ -5,6 +5,8 @@ defmodule AshQuick.LiveView.URLParams do
 
   @default_limit 20
 
+  @custom_filter_param "custom_filter"
+
   defstruct id: nil,
             action: nil,
             limit: @default_limit,
@@ -37,7 +39,7 @@ defmodule AshQuick.LiveView.URLParams do
   """
   def from_url_params(params) do
     limit = params |> Map.get("limit") |> parse_limit()
-    {custom_filter, refused?} = params |> Map.get("custom_filter") |> decode_custom_filter()
+    {custom_filter, refused?} = params |> Map.get(@custom_filter_param) |> decode_custom_filter()
 
     %__MODULE__{
       id: params |> Map.get("id") |> parse_id(),
@@ -379,11 +381,18 @@ defmodule AshQuick.LiveView.URLParams do
   defp maybe_put_custom_filter(params_for_path, %{custom_filter: nil}), do: params_for_path
 
   defp maybe_put_custom_filter(params_for_path, %{custom_filter: %CustomFilter{} = custom_filter}) do
-    Map.put(
-      params_for_path,
-      "custom_filter",
-      custom_filter |> CustomFilter.to_string!()
-    )
+    Map.put(params_for_path, @custom_filter_param, CustomFilter.to_string!(custom_filter))
+  end
+
+  @doc """
+  `path` with `text`, a filter as `CustomFilter.to_string!/1` writes it, as
+  the parameter a list reads its filter from, beside any query `path` has.
+  """
+  def filtered_path(path, text) when is_binary(text) do
+    path
+    |> URI.parse()
+    |> URI.append_query(URI.encode_query(%{@custom_filter_param => text}))
+    |> URI.to_string()
   end
 
   defp maybe_put_show_custom_filter(params_for_path, %{show_custom_filter: false}),

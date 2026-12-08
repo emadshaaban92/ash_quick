@@ -196,19 +196,19 @@ defmodule AshQuick.LiveView.CellFilter do
   defp pair_text(value) when is_number(value), do: to_string(value)
   defp pair_text(_value), do: nil
 
-  # A value as a filter row holds it.
-  defp text(value) when is_binary(value), do: value
-  defp text(value) when is_boolean(value), do: to_string(value)
-  defp text(value) when is_atom(value) and not is_nil(value), do: Atom.to_string(value)
-  defp text(value) when is_integer(value), do: Integer.to_string(value)
-  defp text(%Decimal{} = value), do: Decimal.to_string(value, :normal)
-  defp text(%Date{} = value), do: Date.to_iso8601(value)
-  defp text(%Ash.CiString{} = value), do: to_string(value)
+  @doc "A value as a filter row holds it, or `nil` for one no row can hold."
+  def text(value) when is_binary(value), do: value
+  def text(value) when is_boolean(value), do: to_string(value)
+  def text(value) when is_atom(value) and not is_nil(value), do: Atom.to_string(value)
+  def text(value) when is_integer(value), do: Integer.to_string(value)
+  def text(%Decimal{} = value), do: Decimal.to_string(value, :normal)
+  def text(%Date{} = value), do: Date.to_iso8601(value)
+  def text(%Ash.CiString{} = value), do: to_string(value)
 
-  defp text(%{__struct__: Money, currency: currency, amount: %Decimal{} = amount}),
+  def text(%{__struct__: Money, currency: currency, amount: %Decimal{} = amount}),
     do: "#{currency} #{Decimal.to_string(amount, :normal)}"
 
-  defp text(_value), do: nil
+  def text(_value), do: nil
 
   # Only a row the field's type can cast is offered.
   defp readable?(%Choice{} = choice, %FilterField{field: field} = filter_field, timezone) do

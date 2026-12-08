@@ -212,6 +212,7 @@ defmodule ExampleWeb.Router do
         quick_view "/writers_only", Example.Test.WritersOnlyLive.Quick
         live "/nested_gate", Example.Test.NestedGateLive
         live "/kept_filter", Example.Test.KeptFilterLive
+        live "/filter_shelf", Example.Test.FilterShelfLive
       end
     end
   end

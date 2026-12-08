@@ -227,6 +227,7 @@ defmodule AshQuick.MixProject do
           AshQuick.FormState.Field,
           AshQuick.Components,
           AshQuick.LiveView.Components.FilterForm,
+          AshQuick.FilterText,
           AshQuick.LiveView.Components.Sidebar,
           AshQuick.LiveView.Components.NavGrid,
           AshQuick.LiveView.Components.ImpersonationBanner

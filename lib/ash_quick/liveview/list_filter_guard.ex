@@ -1,7 +1,7 @@
 defmodule AshQuick.LiveView.ListFilterGuard do
   @moduledoc false
-  # Drops the parts of a custom filter the list refuses before its read, and
-  # lists the fields a filter may name.
+  # Drops the parts of a custom filter the list refuses before its read, lists
+  # the fields a filter may name, and filters a query by what is left.
   import Phoenix.LiveView, only: [put_flash: 3]
   use Gettext, backend: AshQuick.Gettext
 
@@ -114,6 +114,39 @@ defmodule AshQuick.LiveView.ListFilterGuard do
           |> unless_emptied()
 
         {filter, true}
+    end
+  end
+
+  @doc """
+  The filter `text` holds, as a link carries it, checked by
+  `drop_refused/5`: `{filter, refused?}`, or as `CustomFilter.decode/1`
+  refuses text a list reads no filter from, `:too_large` or `:error`.
+  Without `action`, field policies are asked of the primary read.
+  """
+  def read_text(text, resource, filterable, action, scope) do
+    case CustomFilter.decode(text) do
+      {:ok, filter} ->
+        action = action || Ash.Resource.Info.primary_action(resource, :read)
+        drop_refused(filter, resource, filterable, action, scope)
+
+      no_filter ->
+        no_filter
+    end
+  end
+
+  @doc """
+  `query` filtered by `filter`, which `drop_refused/5` has checked against
+  the same `filterable`. On Day reads its date in the zone of `scope`.
+  """
+  def filter_query(query, nil, _filterable, _scope), do: query
+
+  def filter_query(query, %CustomFilter{} = filter, filterable, scope) do
+    case CustomFilter.build_ash_filter(filter,
+           fields: by_name(query.resource, filterable),
+           timezone: AshQuick.Scope.timezone(scope)
+         ) do
+      nil -> query
+      ash_filter -> Ash.Query.filter_input(query, ash_filter)
     end
   end
 

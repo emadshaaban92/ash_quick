@@ -69,8 +69,6 @@ defmodule AshQuick.LiveView.Components.FilterChips do
         fields={@fields}
         labels={@labels}
         records={@records}
-        params={@params}
-        path={@path}
         scope={@scope}
       />
       <.link
@@ -90,112 +88,163 @@ defmodule AshQuick.LiveView.Components.FilterChips do
   @doc "The list's column labels, as drawn, by the field name a filter row holds."
   def column_labels(columns), do: Map.new(columns, &{QuickField.data_field(&1), Labels.field(&1)})
 
-  # A group with one row reads as that row, and its ✕ removes the group. A group
-  # of several says whether all or any of its rows must match.
+  @doc """
+  What a filter does, in the words of its chips, with nothing to click: one
+  badge for each of `filter`'s top-level rows and groups. `filterable` is
+  the fields offered the reader, as `filterable:` names them. Nothing
+  renders for a filter that filters by nothing.
+
+  A record row's records are read here, as `filter_chips/1` reads them
+  without `records`.
+  """
+  attr :filter, :any, required: true
+  attr :resource, :atom, required: true
+  attr :filterable, :list, default: nil
+  attr :labels, :map, default: %{}
+  attr :scope, :any, default: nil
+  attr :rest, :global
+
+  def filter_summary(%{filter: %CustomFilter{} = filter} = assigns) do
+    %{resource: resource, filterable: filterable, scope: scope} = assigns
+    params = %URLParams{custom_filter: filter, filterable: filterable}
+
+    assigns =
+      assign(assigns,
+        chips: CustomFilter.chips(filter),
+        fields: CustomFilter.fields_by_name(resource, filterable),
+        records: FilterRecords.held_by_field(resource, params, scope)
+      )
+
+    ~H"""
+    <span :if={@chips != []} class="inline-flex flex-wrap items-center gap-2" {@rest}>
+      <span :if={@filter.operator == "or" and length(@chips) > 1} class="text-sm opacity-70">
+        {gettext("Any of:")}
+      </span>
+      <span
+        :for={node <- @chips}
+        class="badge badge-soft badge-primary h-auto max-w-full py-1"
+        data-filter-chip={chip_name(node)}
+      >
+        <span class="min-w-0 break-words">
+          <.chip_words
+            node={node}
+            resource={@resource}
+            fields={@fields}
+            labels={@labels}
+            records={@records}
+            scope={@scope}
+          />
+        </span>
+      </span>
+    </span>
+    """
+  end
+
+  def filter_summary(assigns), do: ~H""
+
+  # The row a chip reads as: the node itself, or the one row of a group
+  # holding one. A group of several has none.
+  defp chip_leaf(%CustomFilter{children: [_ | _]} = group) do
+    case CustomFilter.applied_leaves(group) do
+      [leaf] -> leaf
+      _several -> nil
+    end
+  end
+
+  defp chip_leaf(%CustomFilter{} = row), do: row
+
+  defp chip_name(node) do
+    case chip_leaf(node) do
+      nil -> "group"
+      leaf -> leaf.field_name
+    end
+  end
+
+  # A group of several says whether all or any of its rows must match.
+  defp group_words(%CustomFilter{operator: operator} = group) do
+    count = length(CustomFilter.applied_leaves(group))
+
+    if operator == "or",
+      do: ngettext("Any of %{count} condition", "Any of %{count} conditions", count),
+      else: ngettext("All of %{count} condition", "All of %{count} conditions", count)
+  end
+
+  # What a chip says: its row's field, operator and value, or a group's count.
   attr :node, CustomFilter, required: true
   attr :resource, :atom, required: true
   attr :fields, :map, required: true
   attr :labels, :map, required: true
   attr :records, :map, default: %{}
-  attr :params, :map, required: true
-  attr :path, :string, required: true
   attr :scope, :any, default: nil
+  slot :group, doc: "draws a group of several rows, in place of its words"
 
-  defp chip(%{node: %CustomFilter{children: [_ | _]} = group} = assigns) do
-    case CustomFilter.applied_leaves(group) do
-      [leaf] ->
-        assigns = assign(assigns, :leaf, leaf)
+  defp chip_words(assigns) do
+    leaf = chip_leaf(assigns.node)
 
-        ~H"""
-        <.chip_box
-          node={@node}
+    assigns =
+      assign(assigns,
+        leaf: leaf,
+        label: leaf && leaf_label(leaf, assigns.labels, assigns.resource),
+        field: leaf && assigns.fields[leaf.field_name]
+      )
+
+    ~H"""
+    <%= cond do %>
+      <% @leaf -> %>
+        {@label}
+        <.chip_value
           leaf={@leaf}
-          resource={@resource}
-          fields={@fields}
-          labels={@labels}
-          records={@records}
-          params={@params}
-          path={@path}
+          field={@field && @field.field}
+          filter_field={@field}
+          records={@records[@leaf.field_name] || %{}}
+          resource={(@field && @field.resource) || @resource}
           scope={@scope}
         />
-        """
-
-      leaves ->
-        assigns = assign(assigns, :count, length(leaves))
-
-        ~H"""
-        <.chip_box node={@node} params={@params} path={@path}>
-          <button type="button" phx-click="open_custom_filter" class="hover:underline">
-            <%= if @node.operator == "or" do %>
-              {ngettext("Any of %{count} condition", "Any of %{count} conditions", @count)}
-            <% else %>
-              {ngettext("All of %{count} condition", "All of %{count} conditions", @count)}
-            <% end %>
-          </button>
-        </.chip_box>
-        """
-    end
-  end
-
-  defp chip(assigns) do
-    ~H"""
-    <.chip_box
-      node={@node}
-      leaf={@node}
-      resource={@resource}
-      fields={@fields}
-      labels={@labels}
-      records={@records}
-      params={@params}
-      path={@path}
-      scope={@scope}
-    />
+      <% @group != [] -> %>
+        {render_slot(@group, group_words(@node))}
+      <% true -> %>
+        {group_words(@node)}
+    <% end %>
     """
   end
 
+  # A group with one row reads as that row, and its ✕ removes the group.
+  #
   # The ✕ is a button that names its node, and the list drops that node. A link
   # holding the rest of the filter would repeat the whole filter once per chip.
   #
   # The ✕ is named by the chip's own text, so a screen reader hears which filter
   # it removes. A long value wraps inside the chip.
   attr :node, CustomFilter, required: true
-  attr :leaf, CustomFilter, default: nil
-  attr :resource, :atom, default: nil
-  attr :fields, :map, default: %{}
-  attr :labels, :map, default: %{}
+  attr :resource, :atom, required: true
+  attr :fields, :map, required: true
+  attr :labels, :map, required: true
   attr :records, :map, default: %{}
-  attr :params, :map, required: true
-  attr :path, :string, required: true
   attr :scope, :any, default: nil
-  slot :inner_block
 
-  defp chip_box(assigns) do
-    assigns =
-      assign(assigns,
-        id: "ash-quick-filter-chip-#{assigns.node.uuid}",
-        label: assigns.leaf && leaf_label(assigns.leaf, assigns.labels, assigns.resource),
-        field: assigns.leaf && assigns.fields[assigns.leaf.field_name]
-      )
+  defp chip(assigns) do
+    assigns = assign(assigns, id: "ash-quick-filter-chip-#{assigns.node.uuid}")
 
     ~H"""
     <span
       class="badge badge-lg badge-soft badge-primary h-auto min-h-8 max-w-full gap-1 py-1 pe-1"
-      data-filter-chip={if @leaf, do: @leaf.field_name, else: "group"}
+      data-filter-chip={chip_name(@node)}
     >
       <span id={"#{@id}-text"} class="min-w-0 break-words">
-        <%= if @leaf do %>
-          {@label}
-          <.chip_value
-            leaf={@leaf}
-            field={@field && @field.field}
-            filter_field={@field}
-            records={@records[@leaf.field_name] || %{}}
-            resource={(@field && @field.resource) || @resource}
-            scope={@scope}
-          />
-        <% else %>
-          {render_slot(@inner_block)}
-        <% end %>
+        <.chip_words
+          node={@node}
+          resource={@resource}
+          fields={@fields}
+          labels={@labels}
+          records={@records}
+          scope={@scope}
+        >
+          <:group :let={words}>
+            <button type="button" phx-click="open_custom_filter" class="hover:underline">
+              {words}
+            </button>
+          </:group>
+        </.chip_words>
       </span>
       <span id={"#{@id}-remove"} hidden>{gettext("Remove filter")}</span>
       <button
