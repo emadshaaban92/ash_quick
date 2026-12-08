@@ -359,5 +359,61 @@ Is Empty row.
 
 ## Predefined filters
 
-A QuickView's `:filters` option adds toggle buttons above the list. Each
-one applies an expression you write. See `AshQuick.LiveView.QuickView`.
+A QuickView's `:filters` option adds filters you write to the list's Filter
+menu, each with a checkbox. Each one applies an expression. See
+`AshQuick.LiveView.QuickView`.
+
+A ticked filter is kept in the URL, in `selected_filters`, and shown above
+the list as a chip with its label. The chip's ✕ unticks it. "Clear all"
+removes every chip.
+
+## Saved filters
+
+A reader can keep a filter under a name and tick it again later. Saved
+filters are kept in an Ash resource in your app, the store. The installer
+generates one, and so does this task:
+
+```console
+$ mix ash_quick.gen.saved_filters
+```
+
+Name the store in config:
+
+```elixir
+config :ash_quick, saved_filter_resource: MyApp.SavedFilters.SavedFilter
+```
+
+With no store configured, no list shows a saved filter or a way to save
+one. `AshQuick.SavedFilter.Store` lists what a store must have.
+
+On a list:
+
+- Once a filter is applied, the filter form shows "Save this filter". It
+  asks for a name. A name the reader already has asks to replace that
+  filter.
+- A saved filter sits in the Filter menu beside the predefined ones, with a
+  checkbox. The menu shows even when the list has no predefined filter.
+- A ticked saved filter narrows the list together with everything else that
+  is applied. It does not change the rows of the filter form.
+- It shows as one chip with its name. The chip's ✕ unticks it. Hover the
+  chip to read what it filters by.
+- The URL names it by its id, in `selected_filters`, so a link to the list
+  keeps it. A reader who may not read that saved filter gets a message, and
+  the list without it.
+- Rename and Delete sit beside it in the menu, each only when the store's
+  policies allow it for this reader.
+
+A saved filter belongs to a resource, not to a page. Every list over the
+same resource offers it. A list's `filterable:` option does not limit a
+saved filter: it is applied whole, as a predefined filter is.
+
+It is also refused whole. When one of its rows is on a field this reader
+may not filter by, such as a `sensitive?` field or one that field policies
+hide, the list ignores the saved filter and says so. No part of it is
+applied.
+
+AshQuick reads and writes the store with the reader's scope, so the store's
+policies decide who sees and changes a saved filter. The generated store
+lets a person read, rename and delete only what they saved. To show a page
+only the filters saved on it, see "One list of filters per page" in
+`AshQuick.SavedFilter.Store`.

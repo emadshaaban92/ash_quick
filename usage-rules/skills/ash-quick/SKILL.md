@@ -263,8 +263,8 @@ Things that are easy to get wrong:
 - **Forms come from the action.** One input for each accepted attribute and
   argument. To change the fields, change the action. A widget only changes
   how a field is drawn.
-- **`:filters` is a list of string-keyed maps**, each one a toggle button
-  above the list. QuickView does not import `Ash.Expr`, so put
+- **`:filters` is a list of string-keyed maps**, each one a checkbox in
+  the list's Filter menu. QuickView does not import `Ash.Expr`, so put
   `require Ash.Expr` above the `use` line and write `Ash.Expr.expr/1`:
 
   ```elixir
@@ -289,6 +289,13 @@ Things that are easy to get wrong:
   value yet. Only `{:ok, query}` holds every row. `list_path/2` links to a
   list, `all/1` and `narrow/4` join filters and add a row, and `summary/1`
   draws what the filter does, with a note when rows are left out.
+- **Readers save filters only when a store is configured**:
+  `config :ash_quick, saved_filter_resource: MyApp.SavedFilters.SavedFilter`.
+  `mix ash_quick.gen.saved_filters` generates the store, an Ash resource
+  whose policies decide who sees and changes a saved filter. A saved filter
+  belongs to a resource, sits in the Filter menu beside `:filters`, and is
+  applied whole or not at all. `AshQuick.SavedFilter.Store` lists what the
+  store must have and shows how to split saved filters by page.
 - **`bulk_actions` left out** offers every public update and destroy that
   takes no input. Given, it is exactly that list. An action that takes an
   upload, an embed or managed related records does not compile there.

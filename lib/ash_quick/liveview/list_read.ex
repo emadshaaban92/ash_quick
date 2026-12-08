@@ -12,6 +12,7 @@ defmodule AshQuick.LiveView.ListRead do
   alias AshQuick.LiveView.CustomFilter
   alias AshQuick.LiveView.DetailsUtils
   alias AshQuick.LiveView.ListFilterGuard
+  alias AshQuick.LiveView.SavedFilters
   alias AshQuick.LiveView.URLParams
   alias AshQuick.LiveView.Utils
   alias AshQuick.LiveView.QuickView.Options
@@ -84,6 +85,7 @@ defmodule AshQuick.LiveView.ListRead do
       options.list_filterable,
       socket.assigns.scope
     )
+    |> SavedFilters.apply(socket.assigns)
     |> apply_sort(params, options)
   end
 
@@ -122,18 +124,63 @@ defmodule AshQuick.LiveView.ListRead do
   #
   # The page is given to `keep_live/4` as `:initial`, so this is the render's
   # only read.
-  def initial_read(socket, %URLParams{custom_filter: nil} = params, %Options{} = options),
-    do: {socket, params, load_data!(socket, params, options)}
-
+  #
+  # A ticked saved filter is the reader's text too, and which filter failed
+  # is not known. So a read that raises with saved filters ticked is tried
+  # without them, then with them and without the custom filter, then without
+  # both. The first read that works decides what is dropped, so a custom
+  # filter that fails does not untick saved filters that work.
   def initial_read(socket, %URLParams{} = params, %Options{} = options) do
     {socket, params, load_data!(socket, params, options)}
   rescue
     error ->
-      if Ash.Error.ash_error?(error) do
-        retry_without_filter(socket, params, options, error)
-      else
-        reraise error, __STACKTRACE__
+      cond do
+        not Ash.Error.ash_error?(error) ->
+          reraise error, __STACKTRACE__
+
+        SavedFilters.ticked?(socket.assigns) ->
+          retry_without_saved_filters(socket, params, options, error, __STACKTRACE__)
+
+        params.custom_filter != nil ->
+          retry_without_filter(socket, params, options, error)
+
+        true ->
+          reraise error, __STACKTRACE__
       end
+  end
+
+  defp retry_without_saved_filters(socket, params, options, error, stacktrace) do
+    {unticked, unticked_params} = SavedFilters.untick_all(socket, params)
+
+    case try_read(unticked, unticked_params, options) do
+      {:ok, data} ->
+        Logger.warning(
+          "AshQuick is re-reading #{inspect(options.resource)} without the saved " <>
+            "filters the URL ticked, because the read raised with them."
+        )
+
+        {unticked, unticked_params, data}
+
+      :raised when params.custom_filter != nil ->
+        try do
+          retry_without_filter(socket, params, options, error)
+        rescue
+          again ->
+            if Ash.Error.ash_error?(again),
+              do: retry_without_filter(unticked, unticked_params, options, error),
+              else: reraise(again, __STACKTRACE__)
+        end
+
+      :raised ->
+        reraise error, stacktrace
+    end
+  end
+
+  defp try_read(socket, params, options) do
+    {:ok, load_data!(socket, params, options)}
+  rescue
+    error ->
+      if Ash.Error.ash_error?(error), do: :raised, else: reraise(error, __STACKTRACE__)
   end
 
   defp retry_without_filter(socket, %URLParams{} = params, %Options{} = options, error) do

@@ -260,6 +260,7 @@ msgid "Row actions"
 msgstr ""
 
 #: lib/ash_quick/components.ex
+#: lib/ash_quick/liveview/components/list_view.ex
 #, elixir-autogen, elixir-format
 msgid "Save"
 msgstr ""
@@ -446,6 +447,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: lib/ash_quick/liveview/components/form_view.ex
+#: lib/ash_quick/liveview/components/list_view.ex
 #, elixir-autogen, elixir-format
 msgid "Cancel"
 msgstr ""
@@ -1133,4 +1135,128 @@ msgstr ""
 #: lib/ash_quick/liveview/cell_filter.ex
 #, elixir-autogen, elixir-format
 msgid "Filter out this record"
+msgstr ""
+
+#: lib/ash_quick/liveview/saved_filters.ex
+#, elixir-autogen, elixir-format
+msgid "A filter in that link isn't available, so it was ignored."
+msgstr ""
+
+#: lib/ash_quick/liveview/saved_filters.ex
+#, elixir-autogen, elixir-format
+msgid "A saved filter with that name already exists."
+msgstr ""
+
+#: lib/ash_quick/liveview/components/list_view.ex
+#, elixir-autogen, elixir-format
+msgid "Delete"
+msgstr ""
+
+#: lib/ash_quick/liveview/components/list_view.ex
+#, elixir-autogen, elixir-format
+msgid "Delete saved filter"
+msgstr ""
+
+#: lib/ash_quick/liveview/components/list_view.ex
+#, elixir-autogen, elixir-format
+msgid "Delete “%{name}”"
+msgstr ""
+
+#: lib/ash_quick/liveview/components/list_view.ex
+#, elixir-autogen, elixir-format
+msgid "Delete “%{name}”?"
+msgstr ""
+
+#: lib/ash_quick/liveview/saved_filters.ex
+#, elixir-autogen, elixir-format
+msgid "Enter a name."
+msgstr ""
+
+#: lib/ash_quick/liveview/saved_filters.ex
+#, elixir-autogen, elixir-format
+msgid "Filter saved as “%{name}”."
+msgstr ""
+
+#: lib/ash_quick/liveview/components/list_view.ex
+#, elixir-autogen, elixir-format
+msgid "Name"
+msgstr ""
+
+#: lib/ash_quick/liveview/components/list_view.ex
+#, elixir-autogen, elixir-format
+msgid "Rename saved filter"
+msgstr ""
+
+#: lib/ash_quick/liveview/components/list_view.ex
+#, elixir-autogen, elixir-format
+msgid "Rename “%{name}”"
+msgstr ""
+
+#: lib/ash_quick/liveview/components/list_view.ex
+#, elixir-autogen, elixir-format
+msgid "Replace"
+msgstr ""
+
+#: lib/ash_quick/liveview/components/list_view.ex
+#, elixir-autogen, elixir-format
+msgid "Save this filter"
+msgstr ""
+
+#: lib/ash_quick/liveview/saved_filters.ex
+#, elixir-autogen, elixir-format
+msgid "Saved filter renamed to “%{name}”."
+msgstr ""
+
+#: lib/ash_quick/liveview/saved_filters.ex
+#, elixir-autogen, elixir-format
+msgid "Saved filter “%{name}” was deleted."
+msgstr ""
+
+#: lib/ash_quick/liveview/saved_filters.ex
+#, elixir-autogen, elixir-format
+msgid "Saved filter “%{name}” was replaced."
+msgstr ""
+
+#: lib/ash_quick/liveview/components/list_view.ex
+#, elixir-autogen, elixir-format
+msgid "Saves the filter this list is showing now."
+msgstr ""
+
+#: lib/ash_quick/liveview/saved_filters.ex
+#, elixir-autogen, elixir-format
+msgid "That saved filter isn't available."
+msgstr ""
+
+#: lib/ash_quick/liveview/saved_filters.ex
+#, elixir-autogen, elixir-format
+msgid "The saved filter “%{name}” can't be applied here, so it was ignored."
+msgstr ""
+
+#: lib/ash_quick/liveview/saved_filters.ex
+#, elixir-autogen, elixir-format
+msgid "The saved filters couldn't be applied, so they were ignored."
+msgstr ""
+
+#: lib/ash_quick/liveview/saved_filters.ex
+#, elixir-autogen, elixir-format
+msgid "Use %{count} character or fewer."
+msgid_plural "Use %{count} characters or fewer."
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/ash_quick/liveview/components/list_view.ex
+#, elixir-autogen, elixir-format
+msgid "You already have a saved filter named “%{name}”. Replace it?"
+msgstr ""
+
+#: lib/ash_quick/liveview/components/filter_chips.ex
+#, elixir-autogen, elixir-format
+msgctxt "between filter conditions"
+msgid "and"
+msgstr ""
+
+#: lib/ash_quick/liveview/components/filter_chips.ex
+#, elixir-autogen, elixir-format
+msgctxt "between filter conditions"
+msgid "or"
 msgstr ""

@@ -41,10 +41,11 @@ defmodule AshQuick.LiveView.QuickView do
     * `:base_filter` — An Ash expression applied to every list query.
     * `:sidebar` — Whether to show the navigation sidebar. Defaults to
       `true`.
-    * `:filters` — Fixed filters, shown as toggle buttons above the list. A
-      list of maps with the string keys `"name"`, `"label"` and
-      `"expression"`. The expression is anything `Ash.Query.filter/2` takes:
-      an `Ash.Expr.expr(...)`, or the map form.
+    * `:filters` — Fixed filters, each with a checkbox in the list's Filter
+      menu. A ticked one shows above the list as a chip. A list of maps
+      with the string keys `"name"`, `"label"` and `"expression"`. The
+      expression is anything `Ash.Query.filter/2` takes: an
+      `Ash.Expr.expr(...)`, or the map form.
 
           filters: [
             %{
@@ -226,7 +227,8 @@ defmodule AshQuick.LiveView.QuickView do
       `"bulk_validate"`, `"bulk_save"`, `"bulk_close"`, `"row_actions_open"`,
       `"row_action_click"`, `"toggle-filter"`, `"table-form-change"`,
       `"reload_list"`, `"cell_filter_open"`, `"cell_filter"`,
-      `"remove_filter_chip"`, `"open_custom_filter"`, `"neighbour"`
+      `"remove_filter_chip"`, `"open_custom_filter"`, `"neighbour"`, and
+      every name that starts with `"saved_filter_"`
 
   A widget that needs to act on one of the form's events uses an event name
   of its own and calls the `AshPhoenix.Form` function itself.

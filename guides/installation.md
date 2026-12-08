@@ -16,6 +16,8 @@ The installer does every step in this guide for you:
 
 - the `config :ash_quick` block, and a placeholder for Tower's reporter;
 - the audit store, with its domain and migration;
+- the store of saved filters, with its domain, when the app has an actor
+  resource;
 - a starter nav and access control;
 - the router import and the formatter entries;
 - `AshQuick` in the supervision tree;
@@ -62,6 +64,10 @@ The generated audit store and access control both start closed.
 - The access control grants no route. Make its `role/1` read a role from
   your scope, and list the routes for that role in `routes_for_role/1`.
 
+The store of saved filters starts with one rule: a person reads, renames
+and deletes only the filters they saved. See "Saved filters" in the
+[Lists](lists.md) guide.
+
 The rest of this guide explains each step. Use it to read the installer's
 diff, or to set things up by hand.
 
@@ -90,6 +96,7 @@ config :ash_quick,
   endpoint: MyAppWeb.Endpoint,
   actor_resource: MyApp.Accounts.User,
   audit_resource: MyApp.AuditLog,
+  saved_filter_resource: MyApp.SavedFilters.SavedFilter,
   nav: MyAppWeb.Nav,
   storage: MyApp.Uploads.ObjectStore,
   gettext: MyAppWeb.Gettext,

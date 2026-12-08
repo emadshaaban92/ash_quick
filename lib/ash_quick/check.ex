@@ -22,7 +22,8 @@ defmodule AshQuick.Check do
     * `:colliding_liveness_prefix` — two resources publish on the same
       topic, so each one's writes reach the other's pages.
     * `:missing_extension` — a resource without the `AshQuick` extension.
-      **Advisory**: nothing is broken.
+      **Advisory**: nothing is broken. The store of saved filters is left
+      out.
 
   The router:
 

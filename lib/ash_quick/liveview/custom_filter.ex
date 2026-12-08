@@ -1103,6 +1103,32 @@ defmodule AshQuick.LiveView.CustomFilter do
   def as_written(value), do: inspect(value)
 
   @doc """
+  The fields `filter` names, as `filterable:` names them: `:code` for
+  `"code"`, `{:brand, :name}` for `"brand.name"`. A name that is no atom the
+  application knows, or that has more than two parts, is left out, so a row
+  on it is one no field is offered for.
+  """
+  def named_specs(%__MODULE__{} = filter),
+    do: filter |> field_names() |> Enum.flat_map(&named_spec/1)
+
+  defp named_spec(name) when is_binary(name) do
+    case String.split(name, ".") do
+      [field] ->
+        [String.to_existing_atom(field)]
+
+      [relationship, field] ->
+        [{String.to_existing_atom(relationship), String.to_existing_atom(field)}]
+
+      _longer ->
+        []
+    end
+  rescue
+    ArgumentError -> []
+  end
+
+  defp named_spec(_name), do: []
+
+  @doc """
   The field names `filter` names anywhere in its tree, once each, without the
   values it compares them with.
   """

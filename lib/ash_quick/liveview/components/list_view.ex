@@ -16,6 +16,7 @@ defmodule AshQuick.LiveView.Components.ListView do
   alias AshQuick.LiveView.Components.FilterChips
   alias AshQuick.LiveView.CellFilter
   alias AshQuick.LiveView.CustomFilter
+  alias AshQuick.LiveView.SavedFilters
 
   attr(:id, :string, required: true)
   attr(:resource, :map, required: true)
@@ -125,6 +126,12 @@ defmodule AshQuick.LiveView.Components.ListView do
                 filterable={@params.filterable}
                 flash={assigns[:flash] || %{}}
                 held_filter={assigns[:held_filter]}
+                saveable={SavedFilters.saveable?(assigns)}
+                dialog={assigns[:saved_filter_dialog]}
+              />
+              <.saved_filter_dialog
+                dialog={assigns[:saved_filter_dialog]}
+                flash={assigns[:flash] || %{}}
               />
 
               <div class="flex items-center w-full space-x-2">
@@ -150,7 +157,11 @@ defmodule AshQuick.LiveView.Components.ListView do
                   action_running={@action_running}
                   selected_rows={@selected_rows}
                 />
-                <.filters_menu filters={@filters} params={@params} />
+                <.filters_menu
+                  filters={@filters}
+                  params={@params}
+                  saved={assigns[:saved_filters]}
+                />
               </div>
             </div>
           </div>
@@ -161,6 +172,7 @@ defmodule AshQuick.LiveView.Components.ListView do
             scope={@scope}
             columns={@fields}
             records={assigns[:filter_records]}
+            named={named_filters(@filters, @params, assigns[:ticked_saved_filters])}
           />
           <div
             :if={@list_news}
@@ -608,8 +620,162 @@ defmodule AshQuick.LiveView.Components.ListView do
         labels={FilterChips.column_labels(@columns)}
         close={URLParams.full_path(@path, URLParams.toggle_show_custom_filter(@params))}
       />
+      <.save_filter :if={@saveable} dialog={@dialog} />
     </ActionModal.action_modal>
     """
+  end
+
+  # Saves the filter the list has applied, under a name. It sits outside the
+  # filter form, which a host can also draw on a page of its own. A name the
+  # reader already has asks before it replaces that filter.
+  defp save_filter(assigns) do
+    ~H"""
+    <div id="ash-quick-save-filter" class="mt-4 border-t border-base-300 pt-4">
+      <%= case @dialog do %>
+        <% {:save, %{name: name, error: error}} -> %>
+          <form id="ash-quick-save-filter-form" phx-submit="saved_filter_save" class="space-y-2">
+            <label for="ash-quick-save-filter-name" class="block text-sm font-medium">
+              {gettext("Name")}
+            </label>
+            <input
+              type="text"
+              id="ash-quick-save-filter-name"
+              name="name"
+              value={name}
+              class={["input input-sm w-full", error && "input-error"]}
+              aria-invalid={error && "true"}
+              aria-describedby="ash-quick-save-filter-error ash-quick-save-filter-help"
+              autocomplete="off"
+            />
+            <p :if={error} id="ash-quick-save-filter-error" class="text-sm text-error" role="alert">
+              {error}
+            </p>
+            <p id="ash-quick-save-filter-help" class="text-xs opacity-70">
+              {gettext("Saves the filter this list is showing now.")}
+            </p>
+            <div class="flex gap-2">
+              <button type="submit" class="btn btn-primary btn-sm">{gettext("Save")}</button>
+              <button type="button" class="btn btn-ghost btn-sm" phx-click="saved_filter_cancel">
+                {gettext("Cancel")}
+              </button>
+            </div>
+          </form>
+        <% {:replace, entry} -> %>
+          <form id="ash-quick-replace-filter-form" phx-submit="saved_filter_save" class="space-y-2">
+            <input type="hidden" name="name" value={entry.name} />
+            <input type="hidden" name="replace" value={entry.id} />
+            <p class="text-sm" role="alert">
+              {gettext("You already have a saved filter named “%{name}”. Replace it?",
+                name: entry.name
+              )}
+            </p>
+            <div class="flex gap-2">
+              <button type="submit" class="btn btn-primary btn-sm">{gettext("Replace")}</button>
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm"
+                phx-click="saved_filter_open_save"
+                phx-value-name={entry.name}
+              >
+                {gettext("Cancel")}
+              </button>
+            </div>
+          </form>
+        <% _closed -> %>
+          <button
+            type="button"
+            id="ash-quick-save-filter-button"
+            class="btn btn-outline btn-sm"
+            phx-click="saved_filter_open_save"
+          >
+            <.icon name="hero-bookmark" class="w-4 h-4" /> {gettext("Save this filter")}
+          </button>
+      <% end %>
+    </div>
+    """
+  end
+
+  # Rename and delete ask in a modal of their own. The Filter menu shuts when
+  # the focus leaves it, so it cannot hold an input.
+  attr(:dialog, :any, required: true)
+  attr(:flash, :map, required: true)
+
+  defp saved_filter_dialog(%{dialog: {:rename, entry, %{name: name, error: error}}} = assigns) do
+    assigns = assign(assigns, entry: entry, name: name, error: error)
+
+    ~H"""
+    <ActionModal.action_modal
+      id="ash-quick-saved-filter-modal"
+      class="w-full max-w-md"
+      close={JS.push("saved_filter_cancel")}
+      flash={@flash}
+    >
+      <:title>{gettext("Rename saved filter")}</:title>
+      <form id="ash-quick-rename-filter-form" phx-submit="saved_filter_rename" class="space-y-3">
+        <input type="hidden" name="saved_filter" value={@entry.id} />
+        <label for="ash-quick-rename-filter-name" class="block text-sm font-medium">
+          {gettext("Name")}
+        </label>
+        <input
+          type="text"
+          id="ash-quick-rename-filter-name"
+          name="name"
+          value={@name}
+          class={["input w-full", @error && "input-error"]}
+          aria-invalid={@error && "true"}
+          aria-describedby="ash-quick-rename-filter-error"
+          autocomplete="off"
+        />
+        <p :if={@error} id="ash-quick-rename-filter-error" class="text-sm text-error" role="alert">
+          {@error}
+        </p>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="btn btn-ghost" phx-click="saved_filter_cancel">
+            {gettext("Cancel")}
+          </button>
+          <button type="submit" class="btn btn-primary">{gettext("Save")}</button>
+        </div>
+      </form>
+    </ActionModal.action_modal>
+    """
+  end
+
+  defp saved_filter_dialog(%{dialog: {:delete, entry}} = assigns) do
+    assigns = assign(assigns, entry: entry)
+
+    ~H"""
+    <ActionModal.action_modal
+      id="ash-quick-saved-filter-modal"
+      class="w-full max-w-md"
+      close={JS.push("saved_filter_cancel")}
+      flash={@flash}
+    >
+      <:title>{gettext("Delete saved filter")}</:title>
+      <form id="ash-quick-delete-filter-form" phx-submit="saved_filter_delete" class="space-y-3">
+        <input type="hidden" name="saved_filter" value={@entry.id} />
+        <p>{gettext("Delete “%{name}”?", name: @entry.name)}</p>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="btn btn-ghost" phx-click="saved_filter_cancel">
+            {gettext("Cancel")}
+          </button>
+          <button type="submit" class="btn btn-error">{gettext("Delete")}</button>
+        </div>
+      </form>
+    </ActionModal.action_modal>
+    """
+  end
+
+  defp saved_filter_dialog(assigns), do: ~H""
+
+  # The ticked filters, predefined then saved, as the chips draw them. Each is
+  # unticked by the name `toggle-filter` takes.
+  defp named_filters(filters, %URLParams{selected_filters: selected}, ticked) do
+    predefined =
+      for %{"name" => name, "label" => label} <- filters || [], name in selected do
+        %{name: name, label: Labels.translate(label)}
+      end
+
+    predefined ++ Enum.map(ticked || [], &%{name: &1.id, label: &1.name, saved: &1})
   end
 
   defp render_field(%{field: %QuickField{widget: widget, path: path}, record: record} = assigns)
@@ -880,14 +1046,22 @@ defmodule AshQuick.LiveView.Components.ListView do
     """
   end
 
+  # The predefined filters, then the reader's saved ones, in one list: each is
+  # ticked by its name, a saved one's being its id.
+  attr(:filters, :any, required: true)
+  attr(:params, :map, required: true)
+  attr(:saved, :any, default: nil)
+
   defp filters_menu(assigns) do
+    assigns = assign(assigns, :entries, if(assigns.saved, do: assigns.saved.entries, else: []))
+
     ~H"""
     <Menu.menu
-      :if={@filters && Enum.count(@filters) > 0}
+      :if={(@filters != nil and Enum.count(@filters) > 0) or @entries != []}
       id="filters-menu"
       kind={:panel}
       class={toolbar_menu()}
-      content_class="w-48 p-3"
+      content_class={if @entries == [], do: "w-48 p-3", else: "w-64 p-3"}
     >
       <:trigger>
         <.icon name="hero-funnel" class="w-4 h-4" /> {gettext("Filter")}
@@ -898,7 +1072,7 @@ defmodule AshQuick.LiveView.Components.ListView do
       </h6>
       <ul class="space-y-2 text-sm">
         <li
-          :for={%{"name" => filter_name, "label" => label} <- @filters}
+          :for={%{"name" => filter_name, "label" => label} <- @filters || []}
           class="flex items-center cursor-pointer"
           phx-click={JS.push("toggle-filter", value: %{"name" => filter_name})}
         >
@@ -914,6 +1088,50 @@ defmodule AshQuick.LiveView.Components.ListView do
           >
             {Labels.translate(label)}
           </label>
+        </li>
+        <li :for={entry <- @entries} class="flex items-center gap-1" data-saved-filter={entry.id}>
+          <span
+            class="flex flex-1 min-w-0 items-center cursor-pointer"
+            phx-click={JS.push("toggle-filter", value: %{"name" => entry.id})}
+          >
+            <input
+              id={"filter_#{entry.id}"}
+              type="checkbox"
+              checked={entry.id in @params.selected_filters}
+              class="checkbox checkbox-sm"
+            />
+            <label
+              for={"filter_#{entry.id}"}
+              class="ms-2 min-w-0 break-words text-sm font-medium cursor-pointer"
+            >
+              <.icon name="hero-bookmark" class="w-3.5 h-3.5 opacity-70" />
+              {entry.name}
+            </label>
+          </span>
+          <button
+            :if={entry.rename?}
+            type="button"
+            class="btn btn-ghost btn-xs btn-square"
+            phx-click="saved_filter_open_rename"
+            phx-value-saved_filter={entry.id}
+            aria-label={gettext("Rename “%{name}”", name: entry.name)}
+            title={gettext("Rename “%{name}”", name: entry.name)}
+            data-rename-saved-filter
+          >
+            <.icon name="hero-pencil-square" class="w-4 h-4" />
+          </button>
+          <button
+            :if={entry.delete?}
+            type="button"
+            class="btn btn-ghost btn-xs btn-square"
+            phx-click="saved_filter_open_delete"
+            phx-value-saved_filter={entry.id}
+            aria-label={gettext("Delete “%{name}”", name: entry.name)}
+            title={gettext("Delete “%{name}”", name: entry.name)}
+            data-delete-saved-filter
+          >
+            <.icon name="hero-trash" class="w-4 h-4" />
+          </button>
         </li>
       </ul>
     </Menu.menu>
