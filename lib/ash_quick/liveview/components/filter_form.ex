@@ -17,7 +17,8 @@ defmodule AshQuick.LiveView.Components.FilterForm do
   link as `custom_filter`. So a filter built here opens a list filtered,
   `~p"/orders?\#{[custom_filter: filter]}"`, and a filter copied from a
   list's link can be edited here. Keep the text as it is, and do not read
-  inside it.
+  inside it. `AshQuick.FilterText` reads the kept text for a reader,
+  joins filters and says what one does.
 
   When the visitor applies the form, `on_apply` is called in the page's
   process with the text, or with `nil` when no row has a value. A row whose
@@ -658,13 +659,9 @@ defmodule AshQuick.LiveView.Components.FilterForm do
   defp checked_filter(socket, text) do
     %{resource: resource, filterable: filterable, action: action, scope: scope} = socket.assigns
 
-    case CustomFilter.decode(text) do
-      {:ok, filter} ->
-        action = action || Ash.Resource.Info.primary_action(resource, :read)
-        ListFilterGuard.drop_refused(filter, resource, filterable, action, scope)
-
-      _no_filter ->
-        {nil, true}
+    case ListFilterGuard.read_text(text, resource, filterable, action, scope) do
+      {filter, refused?} -> {filter, refused?}
+      _no_filter -> {nil, true}
     end
   end
 

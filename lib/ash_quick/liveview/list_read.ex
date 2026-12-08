@@ -79,7 +79,11 @@ defmodule AshQuick.LiveView.ListRead do
     )
     |> maybe_apply_base_filter(options.base_filter)
     |> maybe_apply_filters(options.filters, params.selected_filters)
-    |> maybe_apply_custom_filter(params.custom_filter, socket.assigns.scope, options)
+    |> ListFilterGuard.filter_query(
+      params.custom_filter,
+      options.list_filterable,
+      socket.assigns.scope
+    )
     |> apply_sort(params, options)
   end
 
@@ -100,23 +104,6 @@ defmodule AshQuick.LiveView.ListRead do
     end
     |> maybe_apply_filters(filters, rest)
   end
-
-  defp maybe_apply_custom_filter(query, nil, _scope, _options), do: query
-
-  # On Day uses the reader's time zone.
-  defp maybe_apply_custom_filter(query, custom_filter, scope, options) do
-    case CustomFilter.build_ash_filter(custom_filter,
-           fields: row_fields(query, options),
-           timezone: AshQuick.Scope.timezone(scope)
-         ) do
-      nil -> query
-      ash_filter -> Ash.Query.filter_input(query, ash_filter)
-    end
-  end
-
-  # The fields a row can name. `ListFilterGuard.drop_refused_rows/4` already
-  # dropped rows on any other field.
-  defp row_fields(query, options), do: ListFilterGuard.listed_fields(query.resource, options)
 
   # A custom filter comes from the visitor and can still fail in the data layer,
   # for example a hand-written link with a value the field's type cannot cast.
