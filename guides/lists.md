@@ -119,6 +119,14 @@ means ten euros. A plain `10` uses the field's default currency, or the
 currency of Localize's locale when the field has none. A row in another
 currency never matches, except with `!=`.
 
+### Fixed sets of values
+
+A field with a fixed set of values, such as an enum, is also filtered with
+Any Of and None Of. You pick the values in a picker, by their labels. Any
+Of keeps the rows that hold one of them, and None Of the rows that hold
+another value. Like `!=`, None Of leaves out the rows where the field is
+empty.
+
 ### Lists of values
 
 A field that holds a list is filtered with Has Any Of, which keeps the rows
@@ -239,11 +247,16 @@ Here `:brand` is a belongs_to, and `:tags` is a has_many or many_to_many.
 tags. That is the limit: two steps at most, and the second must be a
 belongs_to.
 
-- The operator is Any Of. You pick the records in a searchable picker,
-  which reads through the related resource's lookup action. Is Empty and
-  Is Not Empty are offered when the relationship can be empty.
-- The row runs as `exists(tags, id in ^ids)`, so the related resource's
-  read policies apply.
+- The operators are Any Of and None Of. You pick the records in a
+  searchable picker, which reads through the related resource's lookup
+  action. Is Empty and Is Not Empty are offered when the relationship can
+  be empty.
+- Any Of runs as `exists(tags, id in ^ids)`, so the related resource's
+  read policies apply. None Of runs as `not exists(tags, id in ^ids)`. It
+  keeps a record that holds none of the picked records, and so also one
+  with no related record at all.
+- None Of never matches by a record the visitor may not read. For that
+  visitor no row holds it, so every row is kept.
 - The chip shows the records' names, read with the visitor's scope. A
   record the visitor may not read is shown as "Unavailable record".
 - The related resource must be an AshQuick resource with a single primary

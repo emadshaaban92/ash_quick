@@ -329,9 +329,10 @@ defmodule AshQuick.LiveView.Components.FilterForm do
   # A record row picks related records as tags. They are searched through the
   # destination's lookup action, like a relationship picker.
   defp filter_value(
-         %{filter: %{operator: "in"}, filter_field: %FilterField{record?: true} = offered} =
+         %{filter: %{operator: operator}, filter_field: %FilterField{record?: true} = offered} =
            assigns
-       ) do
+       )
+       when operator in ~w(in not_in) do
     scope = assigns.scope
 
     assigns
@@ -343,9 +344,10 @@ defmodule AshQuick.LiveView.Components.FilterForm do
     |> values_picker()
   end
 
-  # Any Of and Has Any Of on a fixed set pick values as tags, searched by label.
+  # Any Of, None Of and Has Any Of on a fixed set pick values as tags, searched
+  # by label.
   defp filter_value(%{filter: %{operator: operator}, choice: choice} = assigns)
-       when (operator == "in" and choice == :single) or
+       when (operator in ~w(in not_in) and choice == :single) or
               (operator == "has_any" and choice == :array) do
     %{filter: filter, field: field, resource: resource} = assigns
     {options, labels} = value_choices(field, resource, held_values(filter.value))
@@ -361,10 +363,10 @@ defmodule AshQuick.LiveView.Components.FilterForm do
     |> values_picker()
   end
 
-  # Any Of or Has Any Of on a field without a fixed set (only from a link):
-  # values typed in, separated by commas.
+  # Any Of, None Of or Has Any Of on a field without a fixed set (only from a
+  # link): values typed in, separated by commas.
   defp filter_value(%{filter: %{operator: operator}} = assigns)
-       when operator in ~w(in has_any) do
+       when operator in ~w(in not_in has_any) do
     ~H"""
     <input
       type="text"
@@ -461,7 +463,7 @@ defmodule AshQuick.LiveView.Components.FilterForm do
     tag: "badge badge-primary badge-sm h-auto min-h-5 py-0 max-w-full whitespace-normal gap-1"
   }
 
-  # The tags picker of an Any Of or Has Any Of row. It posts
+  # The tags picker of an Any Of, None Of or Has Any Of row. It posts
   # `value-<uuid>[values][]`, or only `value-<uuid>[values_empty_selection]`
   # once the last value is removed. Its id includes the field, so a row moved to
   # another field gets a fresh picker.
@@ -695,7 +697,8 @@ defmodule AshQuick.LiveView.Components.FilterForm do
       filter
       |> CustomFilter.leaves()
       |> Enum.reduce(filter, fn row, filter ->
-        with %CustomFilter{operator: "in", value: value, uuid: uuid} <- row,
+        with %CustomFilter{operator: operator, value: value, uuid: uuid}
+             when operator in ~w(in not_in) <- row,
              %FilterField{record?: true, field: key} <- field_for(fields, row.field_name),
              ids when ids != value <- canonical_ids(key, value) do
           CustomFilter.update_filter(filter, uuid, :value, ids)
@@ -1099,6 +1102,7 @@ defmodule AshQuick.LiveView.Components.FilterForm do
   def operator_label("starts_with"), do: gettext("Starts With")
   def operator_label("ends_with"), do: gettext("Ends With")
   def operator_label("in"), do: gettext("Any Of")
+  def operator_label("not_in"), do: gettext("None Of")
   def operator_label("has_any"), do: gettext("Has Any Of")
   def operator_label("on"), do: gettext("On Day")
   def operator_label("is_nil"), do: gettext("Is Empty")
@@ -1115,6 +1119,7 @@ defmodule AshQuick.LiveView.Components.FilterForm do
   def operator_phrase("starts_with"), do: gettext("starts with")
   def operator_phrase("ends_with"), do: gettext("ends with")
   def operator_phrase("in"), do: gettext("is any of")
+  def operator_phrase("not_in"), do: gettext("is none of")
   def operator_phrase("has_any"), do: gettext("has any of")
   def operator_phrase("on"), do: pgettext("filter chip", "on")
   def operator_phrase("is_nil"), do: gettext("is empty")
@@ -1153,8 +1158,8 @@ defmodule AshQuick.LiveView.Components.FilterForm do
   end
 
   # A record row asks whether its relationship holds any of the records
-  # picked; any other row compares its field.
-  defp filter_operators(%FilterField{record?: true}), do: ["in"]
+  # picked, or none of them; any other row compares its field.
+  defp filter_operators(%FilterField{record?: true}), do: ["in", "not_in"]
   defp filter_operators(%FilterField{field: field}), do: base_operators(field)
 
   # A map is asked whether a key exists, not whether it is empty.
@@ -1162,11 +1167,11 @@ defmodule AshQuick.LiveView.Components.FilterForm do
     if MapFilter.map_type?(field.type), do: MapFilter.key_operators(), else: @emptiness
   end
 
-  # A field with a fixed set compares by equality or Any Of. A list of such
-  # values uses Has Any Of. Anything else depends on its type.
+  # A field with a fixed set compares by equality, Any Of or None Of. A list
+  # of such values uses Has Any Of. Anything else depends on its type.
   defp base_operators(field) do
     case EnumOptions.kind(field) do
-      :single -> @equality ++ ["in"]
+      :single -> @equality ++ ["in", "not_in"]
       :array -> ["has_any"]
       nil -> type_operators(field)
     end

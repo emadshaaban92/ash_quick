@@ -1165,3 +1165,13 @@ msgstr "السجل السابق"
 #, elixir-autogen, elixir-format
 msgid "Parts of that filter can't be used here, so they were left out."
 msgstr "تعذّر استخدام أجزاء من هذا البحث هنا، لذا تم استبعادها."
+
+#: lib/ash_quick/liveview/components/filter_form.ex
+#, elixir-autogen, elixir-format
+msgid "None Of"
+msgstr "ليس أيًّا من"
+
+#: lib/ash_quick/liveview/components/filter_form.ex
+#, elixir-autogen, elixir-format
+msgid "is none of"
+msgstr "ليس أيًّا من"

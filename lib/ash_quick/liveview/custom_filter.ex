@@ -19,7 +19,7 @@ defmodule AshQuick.LiveView.CustomFilter do
   # filter input would read any other name as an operator, a field or a
   # relationship to filter through.
   @operators ~w(equals not_equals gt gte lt lte contains not_contains starts_with ends_with
-                in has_any on) ++ @valueless
+                in not_in has_any on) ++ @valueless
 
   # Operators that ask whether a map has a key. They take no value either.
   @key_operators MapFilter.key_operators()
@@ -28,7 +28,7 @@ defmodule AshQuick.LiveView.CustomFilter do
   @group_operators ~w(and or)
 
   # The operators of a record row.
-  @record_operators ~w(in) ++ @valueless
+  @record_operators ~w(in not_in) ++ @valueless
 
   # The operators of a `Money` row.
   @money_operators ~w(equals not_equals gt gte lt lte)
@@ -246,13 +246,13 @@ defmodule AshQuick.LiveView.CustomFilter do
   @doc """
   What a row's value is, by its operator: `:none` for Is Empty and Is Not
   Empty, and a map row's Key Exists and Key Missing, which compare with
-  nothing; `:list` for Any Of and Has Any Of;
+  nothing; `:list` for Any Of, None Of and Has Any Of;
   `:day` for On Day, a date naming a whole day of a timestamp; and `:scalar`
   for the rest.
   """
   def value_shape(operator) when operator in @valueless, do: :none
   def value_shape(operator) when operator in @key_operators, do: :none
-  def value_shape(operator) when operator in ~w(in has_any), do: :list
+  def value_shape(operator) when operator in ~w(in not_in has_any), do: :list
   def value_shape("on"), do: :day
   def value_shape(_operator), do: :scalar
 
@@ -653,9 +653,10 @@ defmodule AshQuick.LiveView.CustomFilter do
 
   @doc """
   A row's value cast as its operator reads it: nothing for Is Empty, each
-  value of Any Of by `field`'s type, each of Has Any Of by the type of an
-  item of `field`'s list, a date for On Day, and the value by `field`'s type
-  otherwise. The first value of a list that will not cast is the error.
+  value of Any Of and None Of by `field`'s type, each of Has Any Of by the
+  type of an item of `field`'s list, a date for On Day, and the value by
+  `field`'s type otherwise. The first value of a list that will not cast is
+  the error.
 
   On Day's date is read as `build_ash_filter/2` reads it, by
   `LocalDatetime.day_range/3`: an ISO 8601 date, and a day in `timezone`,
@@ -792,12 +793,17 @@ defmodule AshQuick.LiveView.CustomFilter do
 
   # A record row matches when the relationship has any picked record, by primary
   # key, inside an `exists`. So the destination's read policies apply. Is Not
-  # Empty means any record, Is Empty means none.
+  # Empty means any record, Is Empty means none. None Of is a `not` around the
+  # `exists`, so a record with no related record at all is kept.
   defp build_records(%__MODULE__{operator: "in", value: value}, %FilterField{} = field) do
     case value |> List.wrap() |> Enum.filter(&has_value?/1) do
       [] -> nil
       ids -> Ash.Query.Exists.new(field.path, %{to_string(field.field.name) => %{"in" => ids}})
     end
+  end
+
+  defp build_records(%__MODULE__{operator: "not_in"} = row, %FilterField{} = field) do
+    if any = build_records(%__MODULE__{row | operator: "in"}, field), do: %{"not" => any}
   end
 
   defp build_records(%__MODULE__{operator: "is_not_nil"}, %FilterField{} = field),
@@ -815,8 +821,8 @@ defmodule AshQuick.LiveView.CustomFilter do
   Whether `row` names a key path exactly when `field`, the `FilterField` it
   names, is a map: a row on a map always holds one, `[]` for any key, and a
   row on any other field none. A link can pair either with the other. A
-  record row holds none, and compares by Any Of, Is Empty or Is Not Empty
-  only.
+  record row holds none, and compares by Any Of, None Of, Is Empty or Is Not
+  Empty only.
   """
   def fits?(%__MODULE__{path: path, operator: operator}, %FilterField{record?: true}),
     do: is_nil(path) and operator in @record_operators
@@ -825,8 +831,8 @@ defmodule AshQuick.LiveView.CustomFilter do
 
   @doc """
   Whether `row` compares by an operator `FilterForm` offers, with a value
-  that operator can take: none, one value, or for Any Of and Has Any Of a
-  list of them. A row on a map holds a key path, and is read by
+  that operator can take: none, one value, or for Any Of, None Of and Has Any
+  Of a list of them. A row on a map holds a key path, and is read by
   `MapFilter.readable?/1`. `build_ash_filter/2` reads no other row.
   """
   def readable?(%__MODULE__{path: path} = row) when not is_nil(path), do: MapFilter.readable?(row)
@@ -894,6 +900,19 @@ defmodule AshQuick.LiveView.CustomFilter do
     case value |> List.wrap() |> Enum.filter(&has_value?/1) do
       [] -> nil
       values -> at(field_name, %{"in" => values})
+    end
+  end
+
+  # As `!=`, None Of leaves out a row whose field is empty.
+  defp build_row(
+         %__MODULE__{field_name: field_name, operator: "not_in", value: value},
+         _timezone,
+         _fields
+       )
+       when is_binary(field_name) do
+    case value |> List.wrap() |> Enum.filter(&has_value?/1) do
+      [] -> nil
+      values -> on(field_name, &%{"not" => %{&1 => %{"in" => values}}})
     end
   end
 
