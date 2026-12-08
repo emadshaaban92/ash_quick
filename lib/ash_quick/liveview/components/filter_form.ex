@@ -1,5 +1,66 @@
 defmodule AshQuick.LiveView.Components.FilterForm do
-  @moduledoc false
+  @moduledoc """
+  The form a list builds its filter in, as a live component a page of your
+  own can draw: to keep a filter under a name, or to choose the rows of a
+  report.
+
+      <.live_component
+        module={AshQuick.LiveView.Components.FilterForm}
+        id="order-filter"
+        resource={MyApp.Shop.Order}
+        scope={@scope}
+        filter={@filter}
+        on_apply={&send(self(), {:filter_applied, &1})}
+      />
+
+  The filter goes in and comes out as text: the text a list keeps in its
+  link as `custom_filter`. So a filter built here opens a list filtered,
+  `~p"/orders?\#{[custom_filter: filter]}"`, and a filter copied from a
+  list's link can be edited here. Keep the text as it is, and do not read
+  inside it.
+
+  When the visitor applies the form, `on_apply` is called in the page's
+  process with the text, or with `nil` when no row has a value. A row whose
+  value its field cannot take is named under the row, and `on_apply` is not
+  called. Reset empties the rows and calls nothing.
+
+  The form offers the fields a list of `resource` offers: every field of
+  its own a filter can take, or those `filterable` names. A name the form
+  cannot filter by is left out, with no error. A field the actor in
+  `scope` may not see is not offered.
+
+  The form checks the `filter` it opens with as a list checks a link. A row
+  a list would refuse, such as one on a field the form does not offer to
+  this actor, is left out, and the form says so above its buttons. Text
+  that is not a filter opens one empty row, with the same message. So a
+  filter kept by one visitor and opened by another holds only what this
+  form offers the second visitor.
+
+  ## Attributes
+
+    * `id` — required, as for every live component.
+    * `resource` — required. The resource the filter is over.
+    * `scope` — required. The scope of the page, for the actor and the time
+      zone a timestamp is typed in.
+    * `on_apply` — required on a page of your own. A function of one
+      argument, called with the applied filter as text, or `nil`.
+    * `filter` — the filter the form opens with, as text, or `nil` for one
+      empty row. The form reads it again only when it changes, so the rows
+      being edited stay when the page renders for another reason.
+    * `filterable` — the fields offered, in order. `nil` offers every
+      field of the resource's own.
+    * `action` — the read action whose field policies say what the actor
+      sees, as `Ash.Resource.Info.action/2` gives it. `nil` is the primary
+      read.
+    * `labels` — a map from a field's name, as text, to the label the form
+      shows for it. A field not in the map shows its own label.
+    * `submit_label` — the text of the button that applies the form.
+    * `close` — a path or a `Phoenix.LiveView.JS` command. When given, the
+      form has a Cancel button that runs it.
+
+  The form's element has the id `custom-filter-form`, so a page draws one
+  at a time.
+  """
   use Phoenix.LiveComponent
   use Gettext, backend: AshQuick.Gettext
   import AshQuick.Components
@@ -12,6 +73,7 @@ defmodule AshQuick.LiveView.Components.FilterForm do
   alias AshQuick.LiveView.EnumOptions
   alias AshQuick.LiveView.FilterField
   alias AshQuick.LiveView.FilterRecords
+  alias AshQuick.LiveView.ListFilterGuard
   alias AshQuick.LiveView.LocalDatetime
   alias AshQuick.LiveView.MapFilter
   alias AshQuick.LiveView.Picker
@@ -35,6 +97,10 @@ defmodule AshQuick.LiveView.Components.FilterForm do
   attr :labels, :map,
     default: %{},
     doc: "the list's column labels by field name, which name a field here as its column does"
+
+  attr :filter, :string, default: nil, doc: "the filter to open with, as a link carries it"
+  attr :on_apply, :any, default: nil, doc: "called with the applied filter as a link carries it"
+  attr :submit_label, :string, default: nil
 
   @impl true
   def render(assigns) do
@@ -62,11 +128,17 @@ defmodule AshQuick.LiveView.Components.FilterForm do
         />
 
         <p :if={@too_large?} id="custom-filter-too-large" role="alert" class="text-error text-sm pt-4">
-          {AshQuick.LiveView.ListFilterGuard.too_large_message()}
+          {ListFilterGuard.too_large_message()}
+        </p>
+
+        <p :if={@refused?} id="custom-filter-refused" role="alert" class="text-error text-sm pt-4">
+          {gettext("Parts of that filter can't be used here, so they were left out.")}
         </p>
 
         <div class="flex w-full gap-2 pt-4 pb-1">
-          <button type="submit" class="btn btn-primary flex-1">{gettext("Apply Filters")}</button>
+          <button type="submit" class="btn btn-primary flex-1">
+            {@submit_label || gettext("Apply Filters")}
+          </button>
           <AshQuick.LiveView.Components.FormView.cancel_link close={@close} />
           <button
             type="button"
@@ -542,15 +614,56 @@ defmodule AshQuick.LiveView.Components.FilterForm do
     socket =
       socket
       |> assign(assigns)
+      |> assign_new(:custom_filter, fn -> nil end)
+      |> assign_new(:on_apply, fn -> nil end)
+      |> assign_new(:submit_label, fn -> nil end)
+      |> assign_new(:labels, fn -> %{} end)
+      |> assign_new(:close, fn -> nil end)
+      |> assign_new(:action, fn -> nil end)
+      |> assign_new(:filterable, fn -> nil end)
       # The time zone a timestamp is typed in.
       |> assign(:timezone, AshQuick.Scope.timezone(assigns[:scope] || socket.assigns[:scope]))
       |> assign_new(:value_errors, fn -> %{} end)
       |> assign_new(:too_large?, fn -> false end)
+      |> assign_new(:refused?, fn -> false end)
       |> assign_fields()
+      |> read_text(assigns)
       |> maybe_assign_new_filter()
       |> canonical_record_ids()
 
     {:ok, socket}
+  end
+
+  # Read only when the text changes: the page can render again for any reason
+  # while rows are being edited, and reading it then would undo them.
+  #
+  # The text can be a filter kept by another visitor, or for a list that
+  # offers other fields. A row a list would refuse is dropped here as a list
+  # drops it, so the form never hands back a filter a list ignores.
+  defp read_text(socket, %{filter: text}) do
+    if socket.assigns[:read_text] == {text} do
+      socket
+    else
+      {filter, refused?} = checked_filter(socket, text)
+      assign(socket, read_text: {text}, custom_filter: filter, refused?: refused?)
+    end
+  end
+
+  defp read_text(socket, _assigns), do: socket
+
+  defp checked_filter(_socket, text) when text in [nil, ""], do: {nil, false}
+
+  defp checked_filter(socket, text) do
+    %{resource: resource, filterable: filterable, action: action, scope: scope} = socket.assigns
+
+    case CustomFilter.decode(text) do
+      {:ok, filter} ->
+        action = action || Ash.Resource.Info.primary_action(resource, :read)
+        ListFilterGuard.drop_refused(filter, resource, filterable, action, scope)
+
+      _no_filter ->
+        {nil, true}
+    end
   end
 
   defp maybe_assign_new_filter(%{assigns: %{custom_filter: nil}} = socket) do
@@ -748,6 +861,7 @@ defmodule AshQuick.LiveView.Components.FilterForm do
   # Rows without a value are left out of the applied filter. A filter over the
   # size limits is not applied either, and the form says so.
   def handle_event("apply_filter", _, socket) do
+    socket = assign(socket, :refused?, false)
     %{custom_filter: custom_filter, fields: fields} = socket.assigns
     errors = value_errors(custom_filter, fields, socket.assigns.timezone)
     custom_filter = CustomFilter.with_currencies(custom_filter, fields)
@@ -761,11 +875,19 @@ defmodule AshQuick.LiveView.Components.FilterForm do
         {:noreply, assign(socket, value_errors: errors, too_large?: true)}
 
       true ->
-        notify_parent(applied || :none)
+        notify(socket, applied || :none)
 
         {:noreply,
          assign(socket, custom_filter: custom_filter, value_errors: errors, too_large?: false)}
     end
+  end
+
+  def handle_event("reset", _, %{assigns: %{on_apply: on_apply}} = socket)
+      when is_function(on_apply, 1) do
+    {:noreply,
+     socket
+     |> assign(custom_filter: nil, value_errors: %{}, too_large?: false, refused?: false)
+     |> maybe_assign_new_filter()}
   end
 
   def handle_event("reset", _, socket) do
@@ -934,14 +1056,13 @@ defmodule AshQuick.LiveView.Components.FilterForm do
       else: options
   end
 
-  @doc """
-  What a field of `resource` is called, here and on the list's chips: its
-  column's label when the list shows one, and otherwise the label the resource
-  declares for it or its humanized name. A field reached through a
-  relationship reads as both, "Brand › Name", whatever its column is called:
-  a column through `brand` is often labelled by the field alone, which would
-  read as one of the list's own.
-  """
+  @doc false
+  # What a field of `resource` is called, here and on the list's chips: its
+  # column's label when the list shows one, and otherwise the label the resource
+  # declares for it or its humanized name. A field reached through a
+  # relationship reads as both, "Brand › Name", whatever its column is called:
+  # a column through `brand` is often labelled by the field alone, which would
+  # read as one of the list's own.
   def field_label(name, labels, resource \\ nil)
 
   def field_label(name, labels, resource) when is_binary(name) do
@@ -966,10 +1087,7 @@ defmodule AshQuick.LiveView.Components.FilterForm do
   # Is Empty is never the first operator.
   defp first_operator(%FilterField{} = field), do: field |> filter_operators() |> List.first()
 
-  @doc """
-  What `operator` reads as, here and on the list's chips. One a link names that
-  this form never offers reads as written.
-  """
+  @doc false
   def operator_label("equals"), do: "="
   def operator_label("not_equals"), do: "!="
   def operator_label("gt"), do: ">"
@@ -989,10 +1107,9 @@ defmodule AshQuick.LiveView.Components.FilterForm do
   def operator_label("missing_key"), do: gettext("Key Missing")
   def operator_label(operator), do: operator
 
-  @doc """
-  What `operator` reads as in the middle of a chip's sentence ("Code starts
-  with A"), where the form's title case would read oddly.
-  """
+  @doc false
+  # What `operator` reads as in the middle of a chip's sentence ("Code starts
+  # with A"), where the form's title case would read oddly.
   def operator_phrase("contains"), do: gettext("contains")
   def operator_phrase("not_contains"), do: gettext("does not contain")
   def operator_phrase("starts_with"), do: gettext("starts with")
@@ -1108,6 +1225,14 @@ defmodule AshQuick.LiveView.Components.FilterForm do
       true -> []
     end
   end
+
+  defp notify(%{assigns: %{on_apply: on_apply}}, applied) when is_function(on_apply, 1),
+    do: on_apply.(as_text(applied))
+
+  defp notify(_socket, applied), do: notify_parent(applied)
+
+  defp as_text(%CustomFilter{} = applied), do: CustomFilter.to_string!(applied)
+  defp as_text(:none), do: nil
 
   defp notify_parent(msg), do: send(self(), {__MODULE__, msg})
 end

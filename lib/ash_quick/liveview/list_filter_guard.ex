@@ -27,11 +27,10 @@ defmodule AshQuick.LiveView.ListFilterGuard do
         "That filter is too large to apply. Remove some conditions or values and try again."
       )
 
-  def listed_fields(resource, options),
-    do:
-      resource
-      |> CustomFilter.filterable_fields(options.list_filterable)
-      |> Map.new(&{&1.name, &1})
+  def listed_fields(resource, options), do: by_name(resource, options.list_filterable)
+
+  defp by_name(resource, filterable),
+    do: resource |> CustomFilter.filterable_fields(filterable) |> Map.new(&{&1.name, &1})
 
   defp emptiness_rows(filter),
     do:
@@ -73,7 +72,23 @@ defmodule AshQuick.LiveView.ListFilterGuard do
 
   def drop_refused_rows(socket, %URLParams{custom_filter: filter} = params, action, options) do
     scope = socket.assigns[:scope]
-    by_name = listed_fields(options.resource, options)
+
+    case drop_refused(filter, options.resource, options.list_filterable, action, scope) do
+      {_filter, false} ->
+        {socket, params}
+
+      {filter, true} ->
+        {put_flash(socket, :error, refused_filter_message()),
+         %URLParams{params | custom_filter: filter}}
+    end
+  end
+
+  @doc """
+  `filter` without the rows `drop_refused_rows/4` drops, and whether any
+  was dropped. `filterable` is as the form takes it.
+  """
+  def drop_refused(filter, resource, filterable, action, scope) do
+    by_name = by_name(resource, filterable)
 
     names = CustomFilter.field_names(filter)
     hidden = hidden_fields(names, by_name, action, scope) ++ unoffered_fields(names, by_name)
@@ -89,7 +104,7 @@ defmodule AshQuick.LiveView.ListFilterGuard do
 
     case {hidden, filter |> CustomFilter.leaves() |> Enum.filter(refused?)} do
       {[], []} ->
-        {socket, params}
+        {filter, false}
 
       _ ->
         filter =
@@ -98,8 +113,7 @@ defmodule AshQuick.LiveView.ListFilterGuard do
           |> CustomFilter.reject_rows(refused?)
           |> unless_emptied()
 
-        {put_flash(socket, :error, refused_filter_message()),
-         %URLParams{params | custom_filter: filter}}
+        {filter, true}
     end
   end
 

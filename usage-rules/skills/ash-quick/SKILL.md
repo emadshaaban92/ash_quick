@@ -278,6 +278,11 @@ Things that are easy to get wrong:
   `[]` turns the feature off. `filterable:` can also name one belongs_to
   hop (`customer: :name`), or a relationship alone (`:brand`, `:tags`,
   `[tags: :group]`), which filters by the related records.
+- **The filter form can be drawn on a page of your own**, to keep a filter
+  or pick a report's rows: the live component
+  `AshQuick.LiveView.Components.FilterForm`, given `resource`, `scope` and
+  an `on_apply` function. It hands back the filter as the text a list reads
+  from its link's `custom_filter` parameter. Keep that text as it is.
 - **`bulk_actions` left out** offers every public update and destroy that
   takes no input. Given, it is exactly that list. An action that takes an
   upload, an embed or managed related records does not compile there.

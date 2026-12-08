@@ -885,6 +885,10 @@ msgstr ""
 msgid "Previous record"
 msgstr ""
 
+#, elixir-format
+msgid "Parts of that filter can't be used here, so they were left out."
+msgstr ""
+
 msgid "Accepts"
 msgstr ""
 

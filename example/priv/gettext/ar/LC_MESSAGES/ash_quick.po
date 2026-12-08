@@ -941,6 +941,10 @@ msgstr "السجل التالي"
 msgid "Previous record"
 msgstr "السجل السابق"
 
+#, elixir-format
+msgid "Parts of that filter can't be used here, so they were left out."
+msgstr "تعذّر استخدام أجزاء من هذا البحث هنا، لذا تم استبعادها."
+
 msgid "Accepts"
 msgstr ""
 
