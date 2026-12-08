@@ -131,6 +131,29 @@ A link can carry a filter written by hand. The list only accepts rows the
 form itself could have written. Any other row is dropped, and the visitor
 is told that the filter could not be applied.
 
+### The filter form on a page of your own
+
+`AshQuick.LiveView.Components.FilterForm` is the form by itself, for a page
+that keeps a filter under a name or chooses the rows of a report. It hands
+your page the applied filter as the text a list keeps in its link:
+
+```heex
+<.live_component
+  module={AshQuick.LiveView.Components.FilterForm}
+  id="order-filter"
+  resource={MyApp.Shop.Order}
+  scope={@scope}
+  filter={@filter}
+  on_apply={&send(self(), {:filter_applied, &1})}
+/>
+```
+
+A list opens with that filter when the text is its `custom_filter`
+parameter, so a kept filter is a link to the list. The list checks it as it
+checks any link. The form checks the filter it opens with in the same way:
+a row on a field it does not offer this visitor is left out, and the form
+says so.
+
 ### Choosing the fields
 
 Filtering by a column with no index reads the whole table. For a large

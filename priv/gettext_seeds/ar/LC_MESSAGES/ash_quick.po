@@ -1160,3 +1160,8 @@ msgstr "السجل التالي"
 #, elixir-autogen, elixir-format
 msgid "Previous record"
 msgstr "السجل السابق"
+
+#: lib/ash_quick/liveview/components/filter_form.ex
+#, elixir-autogen, elixir-format
+msgid "Parts of that filter can't be used here, so they were left out."
+msgstr "تعذّر استخدام أجزاء من هذا البحث هنا، لذا تم استبعادها."
