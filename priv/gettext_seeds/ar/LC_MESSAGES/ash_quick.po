@@ -992,6 +992,11 @@ msgstr "هذا اليوم فقط"
 
 #: lib/ash_quick/liveview/cell_filter.ex
 #, elixir-autogen, elixir-format
+msgid "Filter by this record"
+msgstr "هذا السجل فقط"
+
+#: lib/ash_quick/liveview/cell_filter.ex
+#, elixir-autogen, elixir-format
 msgid "Filter by this value"
 msgstr "هذه القيمة فقط"
 
@@ -999,6 +1004,11 @@ msgstr "هذه القيمة فقط"
 #, elixir-autogen, elixir-format
 msgid "Filter out empty"
 msgstr "استبعاد الفارغ"
+
+#: lib/ash_quick/liveview/cell_filter.ex
+#, elixir-autogen, elixir-format
+msgid "Filter out this record"
+msgstr "استبعاد هذا السجل"
 
 #: lib/ash_quick/liveview/cell_filter.ex
 #, elixir-autogen, elixir-format

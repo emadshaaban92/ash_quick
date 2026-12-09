@@ -466,8 +466,16 @@ defmodule AshQuick.LiveView.Components.ListView do
   defp choice_icon(%CellFilter.Choice{kind: :out}), do: "hero-minus-circle"
   defp choice_icon(%CellFilter.Choice{}), do: "hero-plus-circle"
 
-  # An item is shown as its column shows it, and a map's value as written. The
-  # other entries name the cell's own value.
+  # An item is shown as its column shows it, a related record by its label, as
+  # the filter's picker names it, and a map's value as written. The other
+  # entries name the cell's own value.
+  defp choice_value(%{choice: %CellFilter.Choice{kind: kind, shown: shown}} = assigns)
+       when kind in [:only, :out, :record] and is_binary(shown) do
+    ~H"""
+    <span class="font-semibold" dir={text_dir(@choice.shown)}>{@choice.shown}</span>
+    """
+  end
+
   defp choice_value(%{choice: %CellFilter.Choice{kind: :item}} = assigns) do
     ~H"""
     <span class="font-semibold">

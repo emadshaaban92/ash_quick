@@ -1185,6 +1185,12 @@ defmodule AshQuick.LiveView.Components.FilterForm do
     end
   end
 
+  @doc false
+  # The operators a record row on `field` offers. `CellFilter` asks here, so a
+  # cell offers Is Empty exactly where the form's row does.
+  def record_operators(%FilterField{record?: true, name: name} = field),
+    do: field_operators(field, if(emptiable?(field), do: [name], else: []))
+
   # A field through a belongs_to that may be unset can be empty. A map can lack
   # any key.
   #

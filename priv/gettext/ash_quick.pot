@@ -1124,3 +1124,13 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "Parts of this filter are left out."
 msgstr ""
+
+#: lib/ash_quick/liveview/cell_filter.ex
+#, elixir-autogen, elixir-format
+msgid "Filter by this record"
+msgstr ""
+
+#: lib/ash_quick/liveview/cell_filter.ex
+#, elixir-autogen, elixir-format
+msgid "Filter out this record"
+msgstr ""

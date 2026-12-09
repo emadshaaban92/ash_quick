@@ -957,6 +957,14 @@ msgstr "ليس أيًّا من"
 msgid "Parts of this filter are left out."
 msgstr "بعض أجزاء هذا البحث مستبعدة."
 
+#, elixir-format
+msgid "Filter by this record"
+msgstr "هذا السجل فقط"
+
+#, elixir-format
+msgid "Filter out this record"
+msgstr "استبعاد هذا السجل"
+
 msgid "Accepts"
 msgstr ""
 
