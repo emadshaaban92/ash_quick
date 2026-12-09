@@ -54,6 +54,66 @@ defmodule ExampleWeb.Browser.FilterPickersTest do
     click_button(conn, button)
   end
 
+  @tag browser_context_opts: [viewport: %{width: 824, height: 700}]
+  test "opening the list leaves the modal as it was, though the list runs past its edge",
+       %{conn: conn, admin: admin, prefix: prefix} do
+    for n <- 1..8, do: brand(name: "#{prefix} Extra #{n}", actor: admin)
+    modal = "document.querySelector('#ash-quick-filter-modal .modal-box')"
+
+    edges =
+      "(({top, bottom}) => ({top, bottom, scrolled: #{modal}.scrollTop}))(#{modal}.getBoundingClientRect())"
+
+    conn =
+      conn
+      |> log_in(admin)
+      |> visit("/test/brand_record_filter?show_custom_filter=true")
+      |> connected()
+      |> filter_by("brand")
+
+    before = read(conn, edges)
+
+    conn =
+      conn
+      |> click(@input)
+      |> assert_has("#{@picker} [data-part=popup]:popover-open [role=option]", count: 11)
+
+    assert read(conn, edges) == before
+    assert before["scrolled"] == 0
+
+    popup =
+      read(
+        conn,
+        "document.querySelector(\"#{@picker} [data-part=popup]\").getBoundingClientRect().toJSON()"
+      )
+
+    assert popup["bottom"] > before["bottom"]
+    assert popup["bottom"] <= 700
+  end
+
+  @tag browser_context_opts: [viewport: %{width: 824, height: 320}]
+  test "the list shuts once the modal scrolls its field out of sight",
+       %{conn: conn, admin: admin} do
+    modal = "document.querySelector('#ash-quick-filter-modal .modal-box')"
+
+    conn =
+      conn
+      |> log_in(admin)
+      |> visit("/test/brand_record_filter?show_custom_filter=true")
+      |> connected()
+      |> filter_by("brand")
+      |> click(@input)
+      |> assert_has("#{@picker} [data-part=popup]:popover-open")
+
+    # The modal holds one row and fits the screen: room below the form lets
+    # it scroll.
+    read(conn, "#{modal}.style.paddingBottom = '1000px'")
+    read(conn, "#{modal}.scrollTop = #{modal}.scrollHeight")
+
+    conn
+    |> refute_has("#{@picker} [data-part=popup]:popover-open")
+    |> assert_has("#{@input}[aria-expanded=false]")
+  end
+
   test "Any Of picks a relationship's records by search, keyboard and mouse, and keeps the rows holding them",
        %{conn: conn, admin: admin, prefix: prefix, products: products} do
     conn
