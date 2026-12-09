@@ -63,6 +63,33 @@ defmodule ExampleWeb.Browser.PickerTest do
       assert focused(conn) == "trip_city"
     end
 
+    # The page runs under `style-src 'self'`. The hook places the open list
+    # from script, which that allows; a `style` attribute it does not.
+    test "places the open list without breaking the page's content security policy",
+         %{conn: conn, query: query, text: text} do
+      conn = open(conn, query)
+
+      read(conn, """
+      window.cspViolations = []
+      document.addEventListener("securitypolicyviolation", (e) => {
+        window.cspViolations.push(e.violatedDirective)
+      })
+      """)
+
+      conn =
+        conn
+        |> click("#trip_city")
+        |> type("#trip_city", text.alex)
+        |> assert_has("#city-picker-listbox [role=option]", count: 2)
+        |> press("#trip_city", "ArrowDown")
+        |> assert_has("#trip_city[aria-activedescendant=city-picker-opt-1]")
+
+      assert read(conn, "document.querySelector('#city-picker [data-part=popup]').style.position") ==
+               "fixed"
+
+      assert read(conn, "window.cspViolations") == []
+    end
+
     test "ArrowUp wraps to the last option, and Home goes back to the first",
          %{conn: conn, query: query, text: text} do
       conn

@@ -17,7 +17,8 @@ defmodule AshQuick.LiveView.Picker do
   # The server owns what a form reads: the options, the selection and the hidden
   # inputs. The colocated `.Picker` hook owns what must be instant: whether the
   # list is open, the active option, the keys and the typing debounce. The hook
-  # only writes through `this.js()`, so its changes survive LiveView's patches.
+  # writes through `this.js()`, so its changes survive LiveView's patches. Only
+  # where the open list is placed is not: see `place()`.
   #
   # ## Callbacks
   #
@@ -77,7 +78,7 @@ defmodule AshQuick.LiveView.Picker do
     tag: "badge badge-primary h-auto min-h-6 py-0.5 max-w-full whitespace-normal gap-1",
     popup:
       "absolute z-20 top-full start-0 mt-1 w-full max-h-60 overflow-y-auto rounded-box " <>
-        "border border-base-300 bg-base-100 p-1 shadow-lg",
+        "border border-base-300 bg-base-100 text-base-content p-1 shadow-lg overscroll-contain",
     option:
       "group flex items-start gap-2 rounded-field px-3 py-2 cursor-pointer text-start " <>
         "hover:bg-base-200",
@@ -492,7 +493,12 @@ defmodule AshQuick.LiveView.Picker do
         />
       <% end %>
 
-      <div id={"#{@id}-popup"} data-part="popup" class={["hidden", @classes.popup]}>
+      <div
+        id={"#{@id}-popup"}
+        data-part="popup"
+        popover="manual"
+        class={["hidden", @classes.popup]}
+      >
         <ul
           id={@listbox_id}
           role="listbox"
@@ -562,8 +568,9 @@ defmodule AshQuick.LiveView.Picker do
         // older text, so Enter waits, and picks the first new result once
         // it lands.
         //
-        // Everything written to the page goes through `js()`, so it outlives
-        // the server's patches, which always draw the list shut. The server
+        // What is written to the page goes through `js()`, so it outlives
+        // the server's patches, which always draw the list shut (but for
+        // where the list is placed: see `place()`). The server
         // bumps `data-rev` when it draws new results, which is when the active
         // option goes back to the first.
         const DEBOUNCE = 200
@@ -599,14 +606,12 @@ defmodule AshQuick.LiveView.Picker do
             })
           },
           updated() {
+            this.place()
             this.post()
             if (this.searching && Number(this.el.dataset.shown) === this.seq) this.searching = false
             if (this.el.dataset.rev === this.rev) return
             this.rev = this.el.dataset.rev
-            if (this.open) {
-              this.activate(this.options()[0] || null)
-              this.reveal()
-            }
+            if (this.open) this.activate(this.options()[0] || null)
             if (this.enterWaiting && !this.pending()) {
               this.enterWaiting = false
               const active = this.open && this.activeId && document.getElementById(this.activeId)
@@ -620,7 +625,10 @@ defmodule AshQuick.LiveView.Picker do
             this.searching = false
             this.enterWaiting = false
           },
-          destroyed() { clearTimeout(this.timer) },
+          destroyed() {
+            clearTimeout(this.timer)
+            this.open = false
+          },
 
           pending() { return this.timer !== null || this.searching },
           // Once posted, the server stops holding its selection against
@@ -643,8 +651,10 @@ defmodule AshQuick.LiveView.Picker do
           show() {
             if (this.open) return
             this.open = true
+            this.clips = this.clippers()
             this.js().removeClass(this.popup(), "hidden")
             this.js().setAttribute(this.input(), "aria-expanded", "true")
+            this.follow()
             this.search(this.input().value)
           },
           close() {
@@ -654,7 +664,10 @@ defmodule AshQuick.LiveView.Picker do
             if (!this.open) return
             this.open = false
             this.activate(null)
-            this.js().addClass(this.popup(), "hidden")
+            const popup = this.popup()
+            this.js().addClass(popup, "hidden")
+            popup.removeAttribute("style")
+            if (popup.matches(":popover-open")) popup.hidePopover()
             this.js().setAttribute(this.input(), "aria-expanded", "false")
           },
           typed() {
@@ -669,11 +682,78 @@ defmodule AshQuick.LiveView.Picker do
             this.searching = true
             this.pushEventTo(this.el, "search", {text, seq: this.seq})
           },
-          // A list opened near a modal's bottom edge is cut off by the modal's
-          // scrolling box: bring it into view.
-          reveal() {
+          // The open list is a popover, so a modal's scrolling box neither
+          // cuts it off nor has to scroll to show it. The browser does not
+          // tie a popover to the field, so it is placed there again on every
+          // frame: after a scroll, a resize, a tag added.
+          follow() {
+            if (!this.open) return
+            if (this.scrolledAway()) return this.close()
             const popup = this.popup()
-            if (popup.scrollIntoView) popup.scrollIntoView({block: "nearest", inline: "nearest"})
+            if (!popup.matches(":popover-open")) popup.showPopover()
+            this.place()
+            requestAnimationFrame(() => this.follow())
+          },
+          // Not through `js()`: it writes a `style` attribute, which a strict
+          // content security policy blocks, as it does LiveView's
+          // `ignore_attributes`. Setting the properties is allowed. A patch
+          // drops them, so `updated()` puts them back before the page paints.
+          place() {
+            if (!this.open) return
+            const popup = this.popup()
+            const placement = this.placement(popup)
+            for (const [name, value] of Object.entries(placement)) {
+              if (popup.style[name] !== value) popup.style[name] = value
+            }
+          },
+          // The boxes that would clip the field. Nothing clips the list, so
+          // once one hides the field the list would hang in the air beside
+          // it, over the edge of a modal. A box outside the top layer the
+          // field is in, such as the page under a modal, clips nothing.
+          clippers() {
+            const found = []
+            for (let at = this.el.parentElement; at && at !== document.body; at = at.parentElement) {
+              const style = getComputedStyle(at)
+              if (style.overflowX !== "visible" || style.overflowY !== "visible") found.push(at)
+              if (at.matches(":modal, :popover-open")) break
+            }
+            return found
+          },
+          scrolledAway() {
+            const box = this.el.getBoundingClientRect()
+            return this.clips.some((clip) => {
+              const edge = clip.getBoundingClientRect()
+              return box.bottom <= edge.top || box.top >= edge.bottom ||
+                box.right <= edge.left || box.left >= edge.right
+            })
+          },
+          // Below the field, or above it when the room below is too short.
+          // The side hangs on the list's full height, not on how many options
+          // it holds, so it does not jump across the field while typing.
+          placement(popup) {
+            const GAP = 4
+            const EDGE = 8
+            this.tall ||= parseFloat(getComputedStyle(popup).maxHeight) || 240
+            const box = this.el.getBoundingClientRect()
+            // The part a phone's keyboard leaves in view.
+            const view = window.visualViewport
+            const top = view ? view.offsetTop : 0
+            const bottom = view ? top + view.height : window.innerHeight
+            const below = bottom - box.bottom - GAP - EDGE
+            const above = box.top - top - GAP - EDGE
+            const up = below < this.tall && above > below
+            const height = Math.max(Math.min(this.tall, up ? above : below), 0)
+            const page = document.documentElement.clientHeight
+            return {
+              position: "fixed",
+              margin: "0",
+              left: `${box.left}px`,
+              right: "auto",
+              width: `${box.width}px`,
+              maxHeight: `${height}px`,
+              top: up ? "auto" : `${box.bottom + GAP}px`,
+              bottom: up ? `${page - box.top + GAP}px` : "auto"
+            }
           },
           activate(option) {
             const cls = this.el.dataset.activeClass.split(" ").filter(Boolean)
@@ -683,10 +763,18 @@ defmodule AshQuick.LiveView.Picker do
             if (option) {
               this.js().addClass(option, cls)
               this.js().setAttribute(this.input(), "aria-activedescendant", option.id)
-              option.scrollIntoView && option.scrollIntoView({block: "nearest", inline: "nearest"})
+              this.scrollTo(option)
             } else {
               this.js().removeAttribute(this.input(), "aria-activedescendant")
             }
+          },
+          // Scrolls the list alone: `scrollIntoView` scrolls the page too.
+          scrollTo(option) {
+            const popup = this.popup()
+            const list = popup.getBoundingClientRect()
+            const at = option.getBoundingClientRect()
+            if (at.top < list.top) popup.scrollTop -= list.top - at.top
+            else if (at.bottom > list.bottom) popup.scrollTop += at.bottom - list.bottom
           },
           move(by) {
             const options = this.options()
