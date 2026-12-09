@@ -162,6 +162,11 @@ checks any link. The form checks the filter it opens with in the same way:
 a row on a field it does not offer this visitor is left out, and the form
 says so.
 
+The form never hands `on_apply` a row with no value. It leaves such rows
+out of the text, and they stay in the form. A filter written by hand, in a
+link or in your own code, can hold one. The form opens it as a row to
+finish.
+
 ### Using a kept filter
 
 `AshQuick.FilterText` is for the page that keeps that text. Store the text
@@ -174,25 +179,30 @@ case AshQuick.FilterText.query(MyApp.Shop.Order, folder.filter, scope,
        filterable: [:number, :status, :total]
      ) do
   {:ok, query} -> Ash.read(query, scope: scope)
-  {:dropped, _query} -> {:error, :filter_not_for_this_reader}
+  {:dropped, _query} -> {:error, :filter_rows_left_out}
   {:error, reason} -> {:error, reason}
 end
 ```
 
 It checks the text as a list checks a link. A row is used only when its
 field is in `filterable`, and when no field policy hides that field from
-the reader in `scope`. `{:dropped, query}` means some rows were left out,
-and the query holds the rest. When no row is left, the query is not
-narrowed at all, so decide what your page shows then. On Day reads its day
-in the time zone of `scope`.
+the reader in `scope`. A row with no value yet, such as Status equals
+nothing, filters by nothing and is left out too.
+
+`{:dropped, query}` means some rows were left out, for either reason, and
+the query holds the rest. When no row is left, the query is not narrowed at
+all, so decide what your page shows then. `{:ok, query}` means every row of
+the text is in the query. On Day reads its day in the time zone of `scope`.
 
 The other functions cover the rest of what a page does with the text:
 
 - `list_path/2` is the link to a list page that opens with the filter.
 - `all/1` joins several filters with "and", for a folder inside a folder.
 - `narrow/4` adds one row, such as `narrow(text, :status, :equals, :open)`.
+  It raises for a value that filters by nothing, such as `""`.
 - `summary/1` is a function component. It says what the filter does, as the
-  list's chips do, and leaves out a row the reader may not see.
+  list's chips do. It leaves out the rows `query/4` leaves out, and adds a
+  note when there are any.
 
 ```heex
 <AshQuick.FilterText.summary

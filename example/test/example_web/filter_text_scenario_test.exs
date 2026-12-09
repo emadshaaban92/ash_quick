@@ -36,6 +36,7 @@ defmodule ExampleWeb.FilterTextScenarioTest do
 
     assert texts(view, "#shelf-records li") == [kept.code]
     refute has_element?(view, "#shelf-dropped")
+    refute has_element?(view, "#shelf-summary [data-filter-left-out]")
 
     assert texts(view, "#shelf-summary [data-filter-chip]") == [
              "Reference code starts with #{prefix}"
@@ -124,6 +125,8 @@ defmodule ExampleWeb.FilterTextScenarioTest do
     assert texts(view, "#shelf-summary [data-filter-chip]") == [
              "Reference code starts with #{prefix}"
            ]
+
+    assert has_element?(view, "#shelf-summary [data-filter-left-out]")
   end
 
   test "a filter of only rows the reader may not use narrows nothing, and the page is told",
@@ -135,6 +138,28 @@ defmodule ExampleWeb.FilterTextScenarioTest do
              FilterText.query(FilterFields, kept, scope, filterable: [:code, :salary])
 
     assert query.filter == nil
+  end
+
+  test "when no row is left for the reader, the page draws the note alone", %{viewer: viewer} do
+    {:ok, salary} = FilterText.narrow(nil, :salary, :gt, @salary)
+
+    for kept <- [
+          salary,
+          text([row("salary", "is_nil", "")]),
+          text([row("salary", "gt", "")]),
+          # A row no filter form could write: a field and no operator.
+          text([%{"field_name" => "code", "value" => "A"}])
+        ] do
+      {:ok, view, html} =
+        build_conn()
+        |> log_in(viewer)
+        |> live(@page <> "?" <> URI.encode_query(filter: kept))
+
+      assert has_element?(view, "#shelf-dropped")
+      assert texts(view, "#shelf-summary [data-filter-chip]") == []
+      assert has_element?(view, "#shelf-summary [data-filter-left-out]")
+      refute html =~ "Salary"
+    end
   end
 
   test "a row on a field outside `filterable` is left out", %{admin: admin} do
@@ -181,6 +206,150 @@ defmodule ExampleWeb.FilterTextScenarioTest do
     assert {:error, %Ash.Error.Invalid{}} = Ash.read(query, scope: scope)
   end
 
+  describe "a row with no value yet" do
+    test "alone, narrows nothing, and the page is told", %{conn: conn, admin: admin} do
+      for value <- ["", nil] do
+        kept = text([row("code", "starts_with", value)])
+
+        assert {:dropped, query} = FilterText.query(FilterFields, kept, scope_for(admin))
+        assert query.filter == nil
+
+        {:ok, view, _html} = live(conn, @page <> "?" <> URI.encode_query(filter: kept))
+
+        assert has_element?(view, "#shelf-dropped")
+        assert texts(view, "#shelf-summary [data-filter-chip]") == []
+        assert has_element?(view, "#shelf-summary [data-filter-left-out]")
+      end
+    end
+
+    test "a list of no values is one too", %{admin: admin} do
+      for value <- [[], [""], [nil]] do
+        kept = text([row("stage", "in", value)])
+        assert {:dropped, query} = FilterText.query(FilterFields, kept, scope_for(admin))
+        assert query.filter == nil
+      end
+    end
+
+    test "beside a complete row, the complete row still reads", %{conn: conn} do
+      prefix = unique("FT")
+      kept_record = filter_field(code: "#{prefix}-kept")
+      kept = text([row("code", "starts_with", prefix), row("salary", "gt", "")])
+
+      {:ok, view, _html} = live(conn, @page <> "?" <> URI.encode_query(filter: kept))
+
+      assert texts(view, "#shelf-records li") == [kept_record.code]
+      assert has_element?(view, "#shelf-dropped")
+
+      assert texts(view, "#shelf-summary [data-filter-chip]") == [
+               "Reference code starts with #{prefix}"
+             ]
+
+      assert has_element?(view, "#shelf-summary [data-filter-left-out]")
+    end
+
+    test "inside a nested group, the page is told", %{conn: conn} do
+      prefix = unique("FT")
+      active = filter_field(code: "#{prefix}-active", active: true)
+      idle = filter_field(code: "#{prefix}-idle", active: false)
+
+      for {nested, codes} <- [
+            # A group left with no row that filters.
+            {group("or", [row("salary", "gt", "")]), [active.code, idle.code]},
+            # Two levels down, beside a complete row.
+            {group("or", [
+               row("active", "equals", "true"),
+               group("and", [row("code", "equals", "")])
+             ]), [active.code]}
+          ] do
+        kept = text([row("code", "starts_with", prefix), nested])
+
+        {:ok, view, _html} = live(conn, @page <> "?" <> URI.encode_query(filter: kept))
+
+        assert texts(view, "#shelf-records li") == codes
+        assert has_element?(view, "#shelf-dropped")
+        assert has_element?(view, "#shelf-summary [data-filter-left-out]")
+      end
+    end
+
+    test "in the shelf this one sits in, the page is told", %{conn: conn} do
+      prefix = unique("FT")
+      kept_record = filter_field(code: "#{prefix}-kept")
+      inside = text([row("salary", "gt", "")])
+      {:ok, own} = FilterText.narrow(nil, :code, :starts_with, prefix)
+
+      {:ok, view, _html} =
+        live(conn, @page <> "?" <> URI.encode_query(inside: inside, filter: own))
+
+      assert texts(view, "#shelf-records li") == [kept_record.code]
+      assert has_element?(view, "#shelf-dropped")
+    end
+
+    test "is kept when a row is added to a filter of only such rows", %{conn: conn} do
+      prefix = unique("FT")
+      filter_field(code: "#{prefix}-active", active: true)
+      kept = text([row("code", "starts_with", "")])
+
+      {:ok, view, _html} = live(conn, @page <> "?" <> URI.encode_query(filter: kept))
+      view |> element("#only-active") |> render_click()
+
+      assert texts(view, "#shelf-summary [data-filter-chip]") == ["Active = Yes"]
+      assert has_element?(view, "#shelf-dropped")
+    end
+
+    test "Is Empty and Is Not Empty take no value and are complete", %{conn: conn} do
+      prefix = unique("FT")
+      blank = filter_field(code: "#{prefix}-blank")
+      filled = filter_field(code: "#{prefix}-filled", active: true)
+
+      for {operator, record, words} <- [
+            {"is_nil", blank, "Active is empty"},
+            {"is_not_nil", filled, "Active is not empty"}
+          ] do
+        kept = text([row("code", "starts_with", prefix), row("active", operator, "")])
+
+        {:ok, view, _html} = live(conn, @page <> "?" <> URI.encode_query(filter: kept))
+
+        assert texts(view, "#shelf-records li") == [record.code]
+        refute has_element?(view, "#shelf-dropped")
+        refute has_element?(view, "#shelf-summary [data-filter-left-out]")
+
+        assert texts(view, "#shelf-summary [data-filter-chip]") == [
+                 "Reference code starts with #{prefix}",
+                 words
+               ]
+      end
+    end
+
+    test "a group with no row at all is not one", %{admin: admin} do
+      prefix = unique("FT")
+      kept = text([row("code", "starts_with", prefix), group("or", [])])
+
+      assert {:ok, _query} = FilterText.query(FilterFields, kept, scope_for(admin))
+      assert {:ok, _query} = FilterText.query(FilterFields, text([]), scope_for(admin))
+    end
+
+    test "the form hands the page none, and opens with one to finish", %{conn: conn} do
+      prefix = unique("FT")
+      kept_record = filter_field(code: "#{prefix}-kept")
+
+      {:ok, view, _html} = live(conn, @page)
+      set_row(view, form_row(view), "code", "starts_with", prefix)
+      view |> element("#custom-filter-form button[phx-value-nested='false']") |> render_click()
+      assert [_finished, _unfinished] = attribute(view, "select[name^='field_name-']", "name")
+      view |> element("#custom-filter-form") |> render_submit()
+
+      assert texts(view, "#shelf-records li") == [kept_record.code]
+      refute has_element?(view, "#shelf-dropped")
+      refute has_element?(view, "#shelf-summary [data-filter-left-out]")
+
+      kept = text([row("code", "starts_with", "")])
+      {:ok, view, _html} = live(conn, @page <> "?" <> URI.encode_query(filter: kept))
+
+      assert [_row] = attribute(view, "select[name^='field_name-']", "name")
+      refute has_element?(view, "#custom-filter-refused")
+    end
+  end
+
   test "text that is no filter gives no shelf", %{conn: conn} do
     {:ok, view, _html} = live(conn, @page <> "?filter=not-a-filter")
 
@@ -194,6 +363,16 @@ defmodule ExampleWeb.FilterTextScenarioTest do
       FilterText.query(FilterFields, nil, scope_for(admin), action: :create)
     end
   end
+
+  # A filter as a link written by hand carries it: `narrow/4` refuses a row
+  # with no value.
+  defp text(children),
+    do: group("and", children) |> JSON.encode!() |> Base.encode64()
+
+  defp group(operator, children), do: %{"operator" => operator, "children" => children}
+
+  defp row(field, operator, value),
+    do: %{"field_name" => field, "operator" => operator, "value" => value}
 
   defp scope_for(actor), do: Example.Scope.new(actor: actor)
 

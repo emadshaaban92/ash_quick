@@ -897,6 +897,10 @@ msgstr ""
 msgid "is none of"
 msgstr ""
 
+#, elixir-format
+msgid "Parts of this filter are left out."
+msgstr ""
+
 msgid "Accepts"
 msgstr ""
 
