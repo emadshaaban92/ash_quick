@@ -181,6 +181,7 @@ defmodule ExampleWeb.Router do
         quick_view "/picked_rows", Example.Test.PickedRowsLive.Quick
         quick_view "/printable", Example.Test.PrintableLive.Quick
         quick_view "/record_filter", Example.Test.RecordFilterLive.Quick
+        quick_view "/record_cell_filter", Example.Test.RecordCellFilterLive.Quick
         quick_view "/quiet_writes", Example.Test.QuietWritesLive.Quick
         quick_view "/private_create", Example.Test.PrivateCreateLive.Quick
         quick_view "/picked_places", Example.Test.PickedPlacesLive.Quick

@@ -529,6 +529,38 @@ defmodule Example.Test.RecordFilterLive.Quick do
     details: [fields: [:code]]
 end
 
+defmodule Example.Test.RecordCellFilterLive.Quick do
+  @moduledoc """
+  The page over `Example.Test.RelatedFilter.Item` whose columns show related
+  records themselves: its owner, its steward, drawn by a widget of its own,
+  its tags, a many-to-many, its children, a has-many, its vault, which
+  `filterable:` leaves out, and its locked record, which only an admin
+  reads. Routed only in the test build.
+  """
+  use AshQuick.LiveView.QuickView,
+    resource: Example.Test.RelatedFilter.Item,
+    list: [
+      fields: [
+        :code,
+        :owner,
+        {:steward, widget: &__MODULE__.steward/1},
+        :tags,
+        :children,
+        :vault,
+        :locked
+      ],
+      filterable: [:code, :owner, :steward, :tags, :children, :locked]
+    ],
+    details: [fields: [:code]]
+
+  @doc "The steward's widget: its name in a box of its own."
+  def steward(assigns) do
+    ~H"""
+    <span data-steward>{@value && @value.name}</span>
+    """
+  end
+end
+
 defmodule Example.Test.BrandRecordFilterLive.Quick do
   @moduledoc """
   The page over `Example.Catalog.Product` whose filter picks a product's

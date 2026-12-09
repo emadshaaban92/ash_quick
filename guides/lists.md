@@ -327,8 +327,14 @@ The new row is combined with the filter already applied, so the list only
 gets narrower.
 
 The row names the same field the column shows: `brand.name` for a
-`[brand: :name]` column. So a related column only has the menu when
-`filterable:` names that field.
+`[brand: :name]` column, and `brand` for a `:brand` column, which shows the
+related record itself. So a related column only has the menu when
+`filterable:` names that same field, or that same relationship alone.
+
+A `:brand` or `:tags` column adds the row the form's picker adds: the
+related records' primary keys, compared by Any Of or None Of. Its entries
+name each record by its display label, as the picker does. The chip, the
+filter link and the read treat the row as the form's own.
 
 | Cell | Offers |
 |---|---|
@@ -337,11 +343,15 @@ The row names the same field the column shows: `brand.name` for a
 | a list of fixed-set values | Has Any Of, for each item |
 | a timestamp | On Day, in the reader's timezone |
 | a stored map | `=` for each top-level key, and for the keys of a small map one level down |
+| a related record, through a belongs_to | Any Of and None Of that record |
+| related records, through a has_many or many_to_many | Any Of, for each record |
+| no related record | Is Empty and Is Not Empty, where the form offers them |
 
 A float, a `sensitive?` field and a field hidden by field policies offer
-nothing. When a field policy hides the field on only some of the reader's
-rows, an empty cell offers nothing either, because the list refuses
-Is Empty there.
+nothing. Neither does a relationship whose records the reader may not
+read, nor one through two relationships, such as `tags: :group`. When a
+field policy hides the field on only some of the reader's rows, an empty
+cell offers nothing either, because the list refuses Is Empty there.
 
 Filtering a value out with `!=` also leaves out the rows where the field is
 empty, as in SQL. To keep those rows, put the row in an OR group with an

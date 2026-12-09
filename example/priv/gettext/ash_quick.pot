@@ -901,6 +901,14 @@ msgstr ""
 msgid "Parts of this filter are left out."
 msgstr ""
 
+#, elixir-format
+msgid "Filter by this record"
+msgstr ""
+
+#, elixir-format
+msgid "Filter out this record"
+msgstr ""
+
 msgid "Accepts"
 msgstr ""
 

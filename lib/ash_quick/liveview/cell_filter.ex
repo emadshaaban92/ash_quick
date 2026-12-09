@@ -8,17 +8,24 @@ defmodule AshQuick.LiveView.CellFilter do
   # already offers this visitor (`columns/4`). So `sensitive?` fields and fields
   # hidden by policy are never offered.
   #
+  # A column showing a relationship alone, such as `:brand` or `:tags`, offers
+  # this when `filterable:` names that relationship alone. Its entries add the
+  # record row the form's picker adds: the related records' primary keys,
+  # compared by Any Of or None Of.
+  #
   # The value is read by the server from the record on the page. The menu only
   # sends the row's id, the column and the choice. `choices/4` builds both the
   # menu and the clicked row, so they always agree.
 
   use Gettext, backend: AshQuick.Gettext
 
+  alias AshQuick.LiveView.Components.FieldValue
   alias AshQuick.LiveView.Components.FilterForm
   alias AshQuick.LiveView.CustomFilter
   alias AshQuick.LiveView.FilterField
   alias AshQuick.LiveView.QuickField
   alias AshQuick.LiveView.StoredMap
+  alias AshQuick.LiveView.Utils
 
   # The most choices a list cell (one per item) and a map cell (one per key)
   # offer.
@@ -34,9 +41,11 @@ defmodule AshQuick.LiveView.CellFilter do
   defmodule Choice do
     @moduledoc false
     # One menu entry. `kind` is `:only` (keep rows with the value), `:out` (drop
-    # them), `:item` (rows whose list has the item) or `:pair` (rows whose map
-    # has the value at a key). `operator`, `value` and `path` are the filter row
-    # it adds. `shown` is the display text of an item or a map key.
+    # them), `:item` (rows whose list has the item), `:record` (rows related to
+    # one of a to-many cell's records) or `:pair` (rows whose map has the value
+    # at a key). `operator`, `value` and `path` are the filter row it adds.
+    # `shown` is the display text of an item or a map key, or a related
+    # record's label.
     @enforce_keys [:kind, :operator, :value]
     defstruct [:kind, :operator, :value, :path, :shown]
   end
@@ -46,9 +55,10 @@ defmodule AshQuick.LiveView.CellFilter do
   each as `%{filter_field: filter_field, emptiness?: true}`, the
   `FilterField` its filter row names, and whether its cells may offer Is
   Empty: those of `fields`, the columns drawn, whose field `filterable`, the
-  fields the filter offers this visitor as `filterable:` names them, holds,
-  its record rows aside.
-  None when the list offers no filter.
+  fields the filter offers this visitor as `filterable:` names them, holds.
+  A record row counts only when it names one relationship, as `:brand` or
+  `:tags`, whose column shows the related records themselves. None when the
+  list offers no filter.
 
   `partly_hidden` names the columns whose field a field policy hides on some
   of the visitor's rows: Ash reads it as `nil` where it is hidden, so the
@@ -58,11 +68,13 @@ defmodule AshQuick.LiveView.CellFilter do
 
   def columns(fields, resource, filterable, partly_hidden)
       when is_list(filterable) and filterable != [] do
-    # A record row picks records, and no cell value is a record.
+    # `QuickField.resolve_value/2` reads no path through a to-many hop, so a
+    # record row through two relationships, as `[tags: :tag_group]`, has no
+    # column whose cells hold its records.
     offered =
       resource
       |> CustomFilter.filterable_fields(filterable)
-      |> Enum.reject(& &1.record?)
+      |> Enum.reject(&(&1.record? and length(&1.hops) != 1))
       |> Map.new(&{&1.name, &1})
 
     for field <- fields,
@@ -81,6 +93,8 @@ defmodule AshQuick.LiveView.CellFilter do
     * a list, Has Any Of each of its first items;
     * a stored map, Equals for each of its first keys holding a short value,
       and for each key of a small map nested one level below;
+    * a related record, of a record row's column, Any Of and None Of it;
+    * a list of related records, Any Of each of the first ones;
     * a timestamp, On Day of the day the reader's `timezone` puts it on;
     * any other value, Equals and Not Equals, where its field compares so.
 
@@ -92,7 +106,10 @@ defmodule AshQuick.LiveView.CellFilter do
   def choices(filter_field, value, timezone, opts \\ [])
 
   def choices(%FilterField{} = filter_field, value, timezone, opts) do
-    operators = FilterForm.offered_operators(filter_field.field)
+    operators =
+      if filter_field.record?,
+        do: FilterForm.record_operators(filter_field),
+        else: FilterForm.offered_operators(filter_field.field)
 
     operators =
       if Keyword.get(opts, :emptiness?, true),
@@ -122,6 +139,39 @@ defmodule AshQuick.LiveView.CellFilter do
         %Choice{kind: :only, operator: "is_nil", value: ""},
         %Choice{kind: :out, operator: "is_not_nil", value: ""}
       ]
+  end
+
+  defp candidates(%FilterField{record?: true} = field, records, operators, _timezone)
+       when is_list(records) do
+    items =
+      for record <- records,
+          "in" in operators,
+          id = record_id(record, field),
+          is_binary(id),
+          uniq: true,
+          do: %Choice{
+            kind: :record,
+            operator: "in",
+            value: [id],
+            shown: record_label(record, field)
+          }
+
+    Enum.take(items, @max_items)
+  end
+
+  defp candidates(%FilterField{record?: true} = field, record, _operators, _timezone) do
+    case record_id(record, field) do
+      nil ->
+        []
+
+      id ->
+        shown = record_label(record, field)
+
+        [
+          %Choice{kind: :only, operator: "in", value: [id], shown: shown},
+          %Choice{kind: :out, operator: "not_in", value: [id], shown: shown}
+        ]
+    end
   end
 
   defp candidates(_field, values, operators, _timezone) when is_list(values) do
@@ -196,6 +246,23 @@ defmodule AshQuick.LiveView.CellFilter do
   defp pair_text(value) when is_number(value), do: to_string(value)
   defp pair_text(_value), do: nil
 
+  # A related record's key as the form's picker holds it, or `nil` for anything
+  # that is not a loaded record of the row's resource.
+  defp record_id(record, %FilterField{resource: resource, field: key}) do
+    if is_struct(record, resource) do
+      case Map.get(record, key.name) do
+        nil -> nil
+        id -> to_string(id)
+      end
+    end
+  end
+
+  # A record named as the picker names it: its label, with its hint.
+  defp record_label(record, %FilterField{field: key}) do
+    %{name: name, hint: hint} = Utils.to_option(record, key.name)
+    FieldValue.label_with_hint(to_string(name), hint && to_string(hint))
+  end
+
   @doc "A value as a filter row holds it, or `nil` for one no row can hold."
   def text(value) when is_binary(value), do: value
   def text(value) when is_boolean(value), do: to_string(value)
@@ -239,9 +306,11 @@ defmodule AshQuick.LiveView.CellFilter do
   def label(%Choice{kind: :only, operator: "is_nil"}), do: gettext("Filter by empty")
   def label(%Choice{kind: :out, operator: "is_not_nil"}), do: gettext("Filter out empty")
   def label(%Choice{kind: :only, operator: "on"}), do: gettext("Filter by this day")
+  def label(%Choice{kind: :only, operator: "in"}), do: gettext("Filter by this record")
+  def label(%Choice{kind: :out, operator: "not_in"}), do: gettext("Filter out this record")
   def label(%Choice{kind: :only}), do: gettext("Filter by this value")
   def label(%Choice{kind: :out}), do: gettext("Filter out this value")
-  def label(%Choice{kind: :item}), do: gettext("Has")
+  def label(%Choice{kind: kind}) when kind in [:item, :record], do: gettext("Has")
 
   def label(%Choice{kind: :pair, path: path}),
     do: gettext("%{key} is", key: Enum.join(path, " › "))
