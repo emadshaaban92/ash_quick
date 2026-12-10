@@ -78,14 +78,16 @@ defmodule AshQuick.MixProject do
       # CVE-2026-144442 (`dynamic_tag/1` let a tag name inject attributes),
       # and 1.2.14 fixed CVE-2026-126334 (a LiveView joined without a url
       # skipped its live_session's on_mount hooks, where AshQuick and the
-      # host check access). phoenix sits at 1.8.17 because that release fixed
-      # CVE-2026-129344 (an unserializable channel message took down a shared
-      # topic) and CVE-2026-128361 (an unsanitized presence key crashed the
-      # Presence tracker AshQuick's browser sessions use).
+      # host check access). phoenix sits at 1.8.18 because that release fixed
+      # CVE-2026-121807 (decoding a socket message could use too much
+      # memory), and 1.8.17 fixed CVE-2026-129344 (an unserializable channel
+      # message took down a shared topic) and CVE-2026-128361 (an unsanitized
+      # presence key crashed the Presence tracker AshQuick's browser sessions
+      # use).
       {:ash, "~> 3.40 and >= 3.40.1"},
       {:ash_phoenix, "~> 2.3 and >= 2.3.25"},
       {:spark, "~> 2.7"},
-      {:phoenix, "~> 1.8 and >= 1.8.17"},
+      {:phoenix, "~> 1.8 and >= 1.8.18"},
       {:phoenix_live_view, "~> 1.2 and >= 1.2.16"},
       {:phoenix_html, "~> 4.4"},
       {:gettext, "~> 1.0"},
@@ -111,9 +113,13 @@ defmodule AshQuick.MixProject do
       #
       # Optional deps are still fetched for this project itself, so the suite
       # exercises the features rather than only the guards.
-      {:nimble_csv, "~> 1.3", optional: true},
+      # 1.3.1 fixed CVE-2026-143855: a row with many quoted fields took
+      # quadratic time to parse.
+      {:nimble_csv, "~> 1.3 and >= 1.3.1", optional: true},
       {:exceed, "~> 0.7", optional: true},
-      {:chromic_pdf, "~> 1.17", optional: true},
+      # 1.18.0 fixed EEF-CVE-2026-142369: `ChromicPDF.Plug` decoded the
+      # cookie before checking its signature, so a forged cookie ran code.
+      {:chromic_pdf, "~> 1.18", optional: true},
       {:ex_aws, "~> 2.8", optional: true},
       {:ex_aws_s3, "~> 2.6", optional: true},
       {:ex_money, "~> 6.3", optional: true},

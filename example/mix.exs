@@ -55,7 +55,7 @@ defmodule Example.MixProject do
       {:ecto_sql, "~> 3.14"},
       {:postgrex, ">= 0.0.0"},
       {:picosat_elixir, "~> 0.2"},
-      {:phoenix, "~> 1.8.17"},
+      {:phoenix, "~> 1.8.18"},
       {:phoenix_ecto, "~> 4.7"},
       {:phoenix_html, "~> 4.4"},
       {:phoenix_live_view, "~> 1.2 and >= 1.2.16"},
@@ -92,7 +92,7 @@ defmodule Example.MixProject do
       # that did would not compile without it. The test build's
       # `Example.Test.Printable` prints through the renderer `test.exs` names.
       {:exceed, "~> 0.7"},
-      {:nimble_csv, "~> 1.3"},
+      {:nimble_csv, "~> 1.3 and >= 1.3.1"},
       {:ex_aws, "~> 2.8"},
       {:ex_aws_s3, "~> 2.6"},
       {:ash_money, "~> 0.2"},
