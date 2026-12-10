@@ -67,6 +67,6 @@ defmodule AshQuick.PrintVerifierTest do
     error = assert_raise Spark.Error.DslError, fn -> Code.compile_string(source) end
 
     assert Exception.message(error) =~ "[#{name}]"
-    assert Exception.message(error) =~ ~s({:chromic_pdf, "~> 1.17"})
+    assert Exception.message(error) =~ ~s({:chromic_pdf, "~> 1.18"})
   end
 end
