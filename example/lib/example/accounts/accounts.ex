@@ -11,5 +11,6 @@ defmodule Example.Accounts do
   resources do
     resource Example.Accounts.User
     resource Example.Accounts.AuditLog
+    resource Example.Accounts.SavedFilter
   end
 end

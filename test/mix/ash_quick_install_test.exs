@@ -175,6 +175,7 @@ defmodule Mix.Tasks.AshQuick.InstallTest do
                endpoint: TestWeb.Endpoint,
                actor_resource: Test.Accounts.User,
                audit_resource: Test.AuditLogs.AuditLog,
+               saved_filter_resource: Test.SavedFilters.SavedFilter,
                nav: TestWeb.Nav,
                error_translator: {TestWeb.CoreComponents, :translate_error},
                timezone: "Etc/UTC"
@@ -386,6 +387,54 @@ defmodule Mix.Tasks.AshQuick.InstallTest do
 
       assert config =~ "log_level: :error"
       assert config =~ "reporters: [Tower.EphemeralReporter]"
+    end
+  end
+
+  # What the store holds and who may read it is tested where the generator
+  # is, in `Mix.Tasks.AshQuick.Gen.SavedFiltersTest`. Both run the same code.
+  describe "the store of saved filters" do
+    @saved_filters "lib/test/saved_filters/saved_filter.ex"
+
+    test "generates the store and its domain, owned by the actor resource" do
+      igniter = install()
+
+      assert created(igniter, @saved_filters) =~
+               ~r/belongs_to[ (]:owner, Test\.Accounts\.User/
+
+      assert created(igniter, "lib/test/saved_filters.ex") =~
+               ~r/resource[ (]Test\.SavedFilters\.SavedFilter/
+    end
+
+    test "is a Postgres table when the project has a repo" do
+      source = created(install_with_repo(), @saved_filters)
+
+      assert source =~ "data_layer: AshPostgres.DataLayer"
+      assert source =~ ~r/table[ (]"saved_filters"/
+    end
+
+    test "writes the owner's key type for an actor keyed by an integer" do
+      refute created(install(), @saved_filters) =~ "attribute_type"
+
+      integer_user = String.replace(@user, "uuid_primary_key", "integer_primary_key")
+      igniter = install(%{"lib/test/accounts/user.ex" => integer_user})
+
+      assert created(igniter, @saved_filters) =~ ~r/attribute_type[ (]:integer/
+    end
+
+    test "goes where --saved-filter-resource says" do
+      igniter = install(%{}, ["--saved-filter-resource", "Test.Lists.Kept"])
+
+      assert created(igniter, "lib/test/lists/kept.ex") =~ "defmodule Test.Lists.Kept do"
+      assert created(igniter, "config/config.exs") =~ "saved_filter_resource: Test.Lists.Kept"
+    end
+
+    test "is left out, and out of the configuration, when the application names no " <>
+           "actor resource" do
+      igniter = install(%{"lib/test/accounts/user.ex" => "defmodule Unrelated do\nend\n"})
+
+      refute Rewrite.has_source?(igniter.rewrite, @saved_filters)
+      refute created(igniter, "config/config.exs") =~ "saved_filter_resource"
+      assert_has_notice(igniter, &(&1 =~ "a saved filter needs an owner"))
     end
   end
 

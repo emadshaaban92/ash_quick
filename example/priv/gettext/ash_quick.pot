@@ -909,6 +909,106 @@ msgstr ""
 msgid "Filter out this record"
 msgstr ""
 
+#, elixir-format
+msgid "A filter in that link isn't available, so it was ignored."
+msgstr ""
+
+#, elixir-format
+msgid "A saved filter with that name already exists."
+msgstr ""
+
+#, elixir-format
+msgid "Delete"
+msgstr ""
+
+#, elixir-format
+msgid "Delete saved filter"
+msgstr ""
+
+#, elixir-format
+msgid "Delete “%{name}”"
+msgstr ""
+
+#, elixir-format
+msgid "Delete “%{name}”?"
+msgstr ""
+
+#, elixir-format
+msgid "Enter a name."
+msgstr ""
+
+#, elixir-format
+msgid "Filter saved as “%{name}”."
+msgstr ""
+
+#, elixir-format
+msgid "Name"
+msgstr ""
+
+#, elixir-format
+msgid "Rename saved filter"
+msgstr ""
+
+#, elixir-format
+msgid "Rename “%{name}”"
+msgstr ""
+
+#, elixir-format
+msgid "Replace"
+msgstr ""
+
+#, elixir-format
+msgid "Save this filter"
+msgstr ""
+
+#, elixir-format
+msgid "Saved filter renamed to “%{name}”."
+msgstr ""
+
+#, elixir-format
+msgid "Saved filter “%{name}” was deleted."
+msgstr ""
+
+#, elixir-format
+msgid "Saved filter “%{name}” was replaced."
+msgstr ""
+
+#, elixir-format
+msgid "Saves the filter this list is showing now."
+msgstr ""
+
+#, elixir-format
+msgid "That saved filter isn't available."
+msgstr ""
+
+#, elixir-format
+msgid "The saved filter “%{name}” can't be applied here, so it was ignored."
+msgstr ""
+
+#, elixir-format
+msgid "The saved filters couldn't be applied, so they were ignored."
+msgstr ""
+
+#, elixir-format
+msgid "Use %{count} character or fewer."
+msgid_plural "Use %{count} characters or fewer."
+msgstr[0] ""
+msgstr[1] ""
+
+#, elixir-format
+msgid "You already have a saved filter named “%{name}”. Replace it?"
+msgstr ""
+
+#, elixir-format
+msgctxt "between filter conditions"
+msgid "and"
+msgstr ""
+
+#, elixir-format
+msgctxt "between filter conditions"
+msgid "or"
+msgstr ""
+
 msgid "Accepts"
 msgstr ""
 
@@ -1020,9 +1120,6 @@ msgstr ""
 msgid "Deactivate"
 msgstr ""
 
-msgid "Delete"
-msgstr ""
-
 msgid "Description"
 msgstr ""
 
@@ -1084,9 +1181,6 @@ msgid "Locale"
 msgstr ""
 
 msgid "Max Bytes"
-msgstr ""
-
-msgid "Name"
 msgstr ""
 
 msgid "New"

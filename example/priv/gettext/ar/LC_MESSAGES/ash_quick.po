@@ -965,6 +965,110 @@ msgstr "هذا السجل فقط"
 msgid "Filter out this record"
 msgstr "استبعاد هذا السجل"
 
+#, elixir-format
+msgid "A filter in that link isn't available, so it was ignored."
+msgstr "أحد الفلاتر في هذا الرابط غير متاح، لذا تم تجاهله."
+
+#, elixir-format
+msgid "A saved filter with that name already exists."
+msgstr "يوجد فلتر محفوظ بهذا الاسم."
+
+#, elixir-format
+msgid "Delete"
+msgstr "حذف"
+
+#, elixir-format
+msgid "Delete saved filter"
+msgstr "حذف الفلتر المحفوظ"
+
+#, elixir-format
+msgid "Delete “%{name}”"
+msgstr "حذف «%{name}»"
+
+#, elixir-format
+msgid "Delete “%{name}”?"
+msgstr "حذف «%{name}»؟"
+
+#, elixir-format
+msgid "Enter a name."
+msgstr "أدخل اسمًا."
+
+#, elixir-format
+msgid "Filter saved as “%{name}”."
+msgstr "تم حفظ الفلتر باسم «%{name}»."
+
+#, elixir-format
+msgid "Name"
+msgstr "الاسم"
+
+#, elixir-format
+msgid "Rename saved filter"
+msgstr "إعادة تسمية الفلتر المحفوظ"
+
+#, elixir-format
+msgid "Rename “%{name}”"
+msgstr "إعادة تسمية «%{name}»"
+
+#, elixir-format
+msgid "Replace"
+msgstr "استبدال"
+
+#, elixir-format
+msgid "Save this filter"
+msgstr "حفظ هذا الفلتر"
+
+#, elixir-format
+msgid "Saved filter renamed to “%{name}”."
+msgstr "تمت إعادة تسمية الفلتر المحفوظ إلى «%{name}»."
+
+#, elixir-format
+msgid "Saved filter “%{name}” was deleted."
+msgstr "تم حذف الفلتر المحفوظ «%{name}»."
+
+#, elixir-format
+msgid "Saved filter “%{name}” was replaced."
+msgstr "تم استبدال الفلتر المحفوظ «%{name}»."
+
+#, elixir-format
+msgid "Saves the filter this list is showing now."
+msgstr "يحفظ الفلتر المطبّق على هذه القائمة الآن."
+
+#, elixir-format
+msgid "That saved filter isn't available."
+msgstr "هذا الفلتر المحفوظ غير متاح."
+
+#, elixir-format
+msgid "The saved filter “%{name}” can't be applied here, so it was ignored."
+msgstr "تعذّر تطبيق الفلتر المحفوظ «%{name}» هنا، لذا تم تجاهله."
+
+#, elixir-format
+msgid "The saved filters couldn't be applied, so they were ignored."
+msgstr "تعذّر تطبيق الفلاتر المحفوظة، لذا تم تجاهلها."
+
+#, elixir-format
+msgid "Use %{count} character or fewer."
+msgid_plural "Use %{count} characters or fewer."
+msgstr[0] "لا تستخدم أي حرف."
+msgstr[1] "استخدم حرفًا واحدًا على الأكثر."
+msgstr[2] "استخدم حرفين على الأكثر."
+msgstr[3] "استخدم %{count} أحرف أو أقل."
+msgstr[4] "استخدم %{count} حرفًا أو أقل."
+msgstr[5] "استخدم %{count} حرف أو أقل."
+
+#, elixir-format
+msgid "You already have a saved filter named “%{name}”. Replace it?"
+msgstr "لديك فلتر محفوظ باسم «%{name}». هل تريد استبداله؟"
+
+#, elixir-format
+msgctxt "between filter conditions"
+msgid "and"
+msgstr "و"
+
+#, elixir-format
+msgctxt "between filter conditions"
+msgid "or"
+msgstr "أو"
+
 msgid "Accepts"
 msgstr ""
 
@@ -1076,9 +1180,6 @@ msgstr ""
 msgid "Deactivate"
 msgstr ""
 
-msgid "Delete"
-msgstr ""
-
 msgid "Description"
 msgstr "الوصف"
 
@@ -1141,9 +1242,6 @@ msgstr ""
 
 msgid "Max Bytes"
 msgstr ""
-
-msgid "Name"
-msgstr "الاسم"
 
 msgid "New"
 msgstr ""

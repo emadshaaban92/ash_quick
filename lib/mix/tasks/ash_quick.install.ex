@@ -29,6 +29,11 @@ if Code.ensure_loaded?(Igniter) do
 
       * The audit store, its domain and its migration. They are generated
         into your application so that you can add columns.
+      * The store of saved filters, in a domain of its own, with its
+        migration. A reader saves a list's filter there under a name. As
+        generated, a person sees and changes only the filters they saved.
+        See `AshQuick.SavedFilter.Store`. It is not generated when the
+        application has no actor resource.
       * A first `AccessControl` and a `Nav`. The sidebar and the apps grid
         are drawn from these two.
 
@@ -101,6 +106,9 @@ if Code.ensure_loaded?(Igniter) do
         `User`.
       * `--audit-resource` - Where to generate the audit store. Defaults to
         `MyApp.AuditLogs.AuditLog`. Its domain is taken from the name.
+      * `--saved-filter-resource` - Where to generate the store of saved
+        filters. Defaults to `MyApp.SavedFilters.SavedFilter`. Its domain is
+        taken from the name.
       * `--timezone` - The time zone dates and timestamps are shown in.
         Defaults to `Etc/UTC`.
     """
@@ -108,6 +116,7 @@ if Code.ensure_loaded?(Igniter) do
     use Igniter.Mix.Task
 
     alias AshQuick.Igniter.LiveSessions
+    alias AshQuick.Igniter.SavedFilterStore
 
     # The section order of the library's own resources. `:ash_quick` comes
     # before `:pub_sub`, because the extension writes the `pub_sub` section
@@ -159,6 +168,7 @@ if Code.ensure_loaded?(Igniter) do
         schema: [
           actor_resource: :string,
           audit_resource: :string,
+          saved_filter_resource: :string,
           timezone: :string
         ],
         defaults: [timezone: "Etc/UTC"],
@@ -180,11 +190,19 @@ if Code.ensure_loaded?(Igniter) do
       access_control = Module.concat(web_module, AccessControl)
       audit_resource = audit_resource(igniter, options)
 
+      saved_filter_resource =
+        actor_resource && SavedFilterStore.resource(igniter, options[:saved_filter_resource])
+
       igniter
       # First, so every file written below is formatted with the DSL's
       # `locals_without_parens`.
       |> Igniter.Project.Formatter.import_dep(:ash_quick)
       |> generate_audit_store(audit_resource, actor_resource, repo)
+      |> SavedFilterStore.generate(
+        saved_filter_resource || SavedFilterStore.resource(igniter, nil),
+        actor_resource,
+        repo
+      )
       |> generate_module(access_control, "access_control.ex.eex",
         module: access_control,
         nav: nav
@@ -194,7 +212,15 @@ if Code.ensure_loaded?(Igniter) do
         router: router,
         access_control: access_control
       )
-      |> configure(endpoint, actor_resource, audit_resource, nav, web_module, options)
+      |> configure(
+        endpoint,
+        actor_resource,
+        audit_resource,
+        saved_filter_resource,
+        nav,
+        web_module,
+        options
+      )
       |> configure_section_order()
       |> configure_error_reporting()
       |> import_router_macro(router)
@@ -258,7 +284,16 @@ if Code.ensure_loaded?(Igniter) do
       end
     end
 
-    defp configure(igniter, endpoint, actor_resource, audit_resource, nav, web_module, options) do
+    defp configure(
+           igniter,
+           endpoint,
+           actor_resource,
+           audit_resource,
+           saved_filter_resource,
+           nav,
+           web_module,
+           options
+         ) do
       {igniter, translator} = error_translator(igniter, web_module)
       {igniter, backend} = gettext_backend(igniter, web_module)
 
@@ -267,6 +302,7 @@ if Code.ensure_loaded?(Igniter) do
           {[:endpoint], endpoint},
           {[:actor_resource], actor_resource},
           {[:audit_resource], audit_resource},
+          {[:saved_filter_resource], saved_filter_resource},
           {[:nav], nav},
           {[:gettext], backend},
           {[:error_translator], translator},

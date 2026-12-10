@@ -264,6 +264,7 @@ msgid "Row actions"
 msgstr "إجراءات الصف"
 
 #: lib/ash_quick/components.ex
+#: lib/ash_quick/liveview/components/list_view.ex
 #, elixir-autogen, elixir-format
 msgid "Save"
 msgstr "حفظ"
@@ -454,6 +455,7 @@ msgstr[4] "ينطبق على %{count} صفًا محددًا."
 msgstr[5] "ينطبق على %{count} صف محدد."
 
 #: lib/ash_quick/liveview/components/form_view.ex
+#: lib/ash_quick/liveview/components/list_view.ex
 #, elixir-autogen, elixir-format
 msgid "Cancel"
 msgstr "إلغاء"
@@ -992,11 +994,6 @@ msgstr "هذا اليوم فقط"
 
 #: lib/ash_quick/liveview/cell_filter.ex
 #, elixir-autogen, elixir-format
-msgid "Filter by this record"
-msgstr "هذا السجل فقط"
-
-#: lib/ash_quick/liveview/cell_filter.ex
-#, elixir-autogen, elixir-format
 msgid "Filter by this value"
 msgstr "هذه القيمة فقط"
 
@@ -1004,11 +1001,6 @@ msgstr "هذه القيمة فقط"
 #, elixir-autogen, elixir-format
 msgid "Filter out empty"
 msgstr "استبعاد الفارغ"
-
-#: lib/ash_quick/liveview/cell_filter.ex
-#, elixir-autogen, elixir-format
-msgid "Filter out this record"
-msgstr "استبعاد هذا السجل"
 
 #: lib/ash_quick/liveview/cell_filter.ex
 #, elixir-autogen, elixir-format
@@ -1190,3 +1182,141 @@ msgstr "ليس أيًّا من"
 #, elixir-autogen, elixir-format
 msgid "Parts of this filter are left out."
 msgstr "بعض أجزاء هذا البحث مستبعدة."
+
+#: lib/ash_quick/liveview/cell_filter.ex
+#, elixir-autogen, elixir-format
+msgid "Filter by this record"
+msgstr "هذا السجل فقط"
+
+#: lib/ash_quick/liveview/cell_filter.ex
+#, elixir-autogen, elixir-format
+msgid "Filter out this record"
+msgstr "استبعاد هذا السجل"
+
+#: lib/ash_quick/liveview/saved_filters.ex
+#, elixir-autogen, elixir-format
+msgid "A filter in that link isn't available, so it was ignored."
+msgstr "أحد الفلاتر في هذا الرابط غير متاح، لذا تم تجاهله."
+
+#: lib/ash_quick/liveview/saved_filters.ex
+#, elixir-autogen, elixir-format
+msgid "A saved filter with that name already exists."
+msgstr "يوجد فلتر محفوظ بهذا الاسم."
+
+#: lib/ash_quick/liveview/components/list_view.ex
+#, elixir-autogen, elixir-format
+msgid "Delete"
+msgstr "حذف"
+
+#: lib/ash_quick/liveview/components/list_view.ex
+#, elixir-autogen, elixir-format
+msgid "Delete saved filter"
+msgstr "حذف الفلتر المحفوظ"
+
+#: lib/ash_quick/liveview/components/list_view.ex
+#, elixir-autogen, elixir-format
+msgid "Delete “%{name}”"
+msgstr "حذف «%{name}»"
+
+#: lib/ash_quick/liveview/components/list_view.ex
+#, elixir-autogen, elixir-format
+msgid "Delete “%{name}”?"
+msgstr "حذف «%{name}»؟"
+
+#: lib/ash_quick/liveview/saved_filters.ex
+#, elixir-autogen, elixir-format
+msgid "Enter a name."
+msgstr "أدخل اسمًا."
+
+#: lib/ash_quick/liveview/saved_filters.ex
+#, elixir-autogen, elixir-format
+msgid "Filter saved as “%{name}”."
+msgstr "تم حفظ الفلتر باسم «%{name}»."
+
+#: lib/ash_quick/liveview/components/list_view.ex
+#, elixir-autogen, elixir-format
+msgid "Name"
+msgstr "الاسم"
+
+#: lib/ash_quick/liveview/components/list_view.ex
+#, elixir-autogen, elixir-format
+msgid "Rename saved filter"
+msgstr "إعادة تسمية الفلتر المحفوظ"
+
+#: lib/ash_quick/liveview/components/list_view.ex
+#, elixir-autogen, elixir-format
+msgid "Rename “%{name}”"
+msgstr "إعادة تسمية «%{name}»"
+
+#: lib/ash_quick/liveview/components/list_view.ex
+#, elixir-autogen, elixir-format
+msgid "Replace"
+msgstr "استبدال"
+
+#: lib/ash_quick/liveview/components/list_view.ex
+#, elixir-autogen, elixir-format
+msgid "Save this filter"
+msgstr "حفظ هذا الفلتر"
+
+#: lib/ash_quick/liveview/saved_filters.ex
+#, elixir-autogen, elixir-format
+msgid "Saved filter renamed to “%{name}”."
+msgstr "تمت إعادة تسمية الفلتر المحفوظ إلى «%{name}»."
+
+#: lib/ash_quick/liveview/saved_filters.ex
+#, elixir-autogen, elixir-format
+msgid "Saved filter “%{name}” was deleted."
+msgstr "تم حذف الفلتر المحفوظ «%{name}»."
+
+#: lib/ash_quick/liveview/saved_filters.ex
+#, elixir-autogen, elixir-format
+msgid "Saved filter “%{name}” was replaced."
+msgstr "تم استبدال الفلتر المحفوظ «%{name}»."
+
+#: lib/ash_quick/liveview/components/list_view.ex
+#, elixir-autogen, elixir-format
+msgid "Saves the filter this list is showing now."
+msgstr "يحفظ الفلتر المطبّق على هذه القائمة الآن."
+
+#: lib/ash_quick/liveview/saved_filters.ex
+#, elixir-autogen, elixir-format
+msgid "That saved filter isn't available."
+msgstr "هذا الفلتر المحفوظ غير متاح."
+
+#: lib/ash_quick/liveview/saved_filters.ex
+#, elixir-autogen, elixir-format
+msgid "The saved filter “%{name}” can't be applied here, so it was ignored."
+msgstr "تعذّر تطبيق الفلتر المحفوظ «%{name}» هنا، لذا تم تجاهله."
+
+#: lib/ash_quick/liveview/saved_filters.ex
+#, elixir-autogen, elixir-format
+msgid "The saved filters couldn't be applied, so they were ignored."
+msgstr "تعذّر تطبيق الفلاتر المحفوظة، لذا تم تجاهلها."
+
+#: lib/ash_quick/liveview/saved_filters.ex
+#, elixir-autogen, elixir-format
+msgid "Use %{count} character or fewer."
+msgid_plural "Use %{count} characters or fewer."
+msgstr[0] "لا تستخدم أي حرف."
+msgstr[1] "استخدم حرفًا واحدًا على الأكثر."
+msgstr[2] "استخدم حرفين على الأكثر."
+msgstr[3] "استخدم %{count} أحرف أو أقل."
+msgstr[4] "استخدم %{count} حرفًا أو أقل."
+msgstr[5] "استخدم %{count} حرف أو أقل."
+
+#: lib/ash_quick/liveview/components/list_view.ex
+#, elixir-autogen, elixir-format
+msgid "You already have a saved filter named “%{name}”. Replace it?"
+msgstr "لديك فلتر محفوظ باسم «%{name}». هل تريد استبداله؟"
+
+#: lib/ash_quick/liveview/components/filter_chips.ex
+#, elixir-autogen, elixir-format
+msgctxt "between filter conditions"
+msgid "and"
+msgstr "و"
+
+#: lib/ash_quick/liveview/components/filter_chips.ex
+#, elixir-autogen, elixir-format
+msgctxt "between filter conditions"
+msgid "or"
+msgstr "أو"

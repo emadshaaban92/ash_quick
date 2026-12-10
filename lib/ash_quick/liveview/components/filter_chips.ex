@@ -13,6 +13,7 @@ defmodule AshQuick.LiveView.Components.FilterChips do
   alias AshQuick.LiveView.MapFilter
   alias AshQuick.LiveView.QuickField
   alias AshQuick.LiveView.URLParams
+  alias Phoenix.LiveView.JS
 
   @doc """
   The applied filter as chips above the list, so a filtered list does not pass
@@ -41,25 +42,46 @@ defmodule AshQuick.LiveView.Components.FilterChips do
     default: [],
     doc: "the list's `QuickField`s, whose labels name a chip's field as its column does"
 
-  def filter_chips(%{params: %URLParams{custom_filter: %CustomFilter{} = filter}} = assigns) do
+  attr :named, :list,
+    default: [],
+    doc:
+      "the ticked predefined and saved filters, each `%{name: ..., label: ...}` with the " <>
+        "name `toggle-filter` takes, and for a saved one `saved: %Ticked{}`"
+
+  def filter_chips(assigns) do
     %{resource: resource, params: params, scope: scope} = assigns
+    filter = params.custom_filter
 
     assigns =
       assign(assigns,
         filter: filter,
-        chips: CustomFilter.chips(filter),
-        fields: CustomFilter.fields_by_name(resource, params.filterable),
+        chips: if(filter, do: CustomFilter.chips(filter), else: []),
+        fields:
+          if(filter, do: CustomFilter.fields_by_name(resource, params.filterable), else: %{}),
         labels: column_labels(assigns.columns),
-        records: assigns.records || FilterRecords.held_by_field(resource, params, scope)
+        records:
+          assigns.records || (filter && FilterRecords.held_by_field(resource, params, scope)) ||
+            %{}
       )
 
     ~H"""
     <div
-      :if={@chips != []}
+      :if={@chips != [] or @named != []}
       id="ash-quick-filter-chips"
       class="flex flex-wrap items-center gap-2 px-4 pb-4"
     >
-      <span :if={@filter.operator == "or" and length(@chips) > 1} class="text-sm opacity-70">
+      <.named_chip
+        :for={{named, index} <- Enum.with_index(@named)}
+        id={"ash-quick-named-chip-#{index}"}
+        named={named}
+        resource={@resource}
+        labels={@labels}
+        scope={@scope}
+      />
+      <span
+        :if={@filter != nil and @filter.operator == "or" and length(@chips) > 1}
+        class="text-sm opacity-70"
+      >
         {gettext("Any of:")}
       </span>
       <.chip
@@ -72,9 +94,9 @@ defmodule AshQuick.LiveView.Components.FilterChips do
         scope={@scope}
       />
       <.link
-        :if={length(@chips) > 1}
+        :if={length(@chips) + length(@named) > 1}
         id="ash-quick-filter-clear"
-        patch={URLParams.full_path(@path, URLParams.change_custom_filter(@params, nil))}
+        patch={URLParams.full_path(@path, URLParams.clear_filters(@params))}
         class="btn btn-ghost btn-xs"
       >
         {gettext("Clear all")}
@@ -83,7 +105,97 @@ defmodule AshQuick.LiveView.Components.FilterChips do
     """
   end
 
-  def filter_chips(assigns), do: ~H""
+  # A ticked predefined or saved filter: its name, and a ✕ that unticks it. A
+  # saved one's `title` says what it filters by. A predefined one has none: its
+  # expression is the host's code, which has no such words.
+  attr :id, :string, required: true
+  attr :named, :map, required: true
+  attr :resource, :atom, required: true
+  attr :labels, :map, required: true
+  attr :scope, :any, default: nil
+
+  defp named_chip(assigns) do
+    assigns =
+      assign(assigns,
+        title:
+          case assigns.named[:saved] do
+            nil -> nil
+            saved -> filter_words(saved, assigns.resource, assigns.labels, assigns.scope)
+          end
+      )
+
+    ~H"""
+    <span
+      class="badge badge-lg badge-soft badge-primary h-auto min-h-8 max-w-full gap-1 py-1 pe-1"
+      data-filter-chip="named"
+      data-named-filter={@named.name}
+      title={@title}
+    >
+      <span id={"#{@id}-text"} class="min-w-0 break-words">
+        <.icon :if={@named[:saved]} name="hero-bookmark" class="w-3.5 h-3.5 opacity-70" />
+        {@named.label}
+      </span>
+      <span id={"#{@id}-remove"} hidden>{gettext("Remove filter")}</span>
+      <button
+        type="button"
+        phx-click={JS.push("toggle-filter", value: %{"name" => @named.name})}
+        class="btn btn-ghost btn-xs btn-circle shrink-0"
+        aria-labelledby={"#{@id}-remove #{@id}-text"}
+        data-remove-filter
+      >
+        <.icon name="hero-x-mark" class="w-3.5 h-3.5" />
+      </button>
+    </span>
+    """
+  end
+
+  @doc """
+  What a ticked saved filter filters by, as text: the words of the chips its
+  rows would have, joined by "and", or by "or" under an Or root. The words
+  are the ones `chip_words/1` draws, with the markup taken off.
+  """
+  def filter_words(%{filter: %CustomFilter{} = filter} = saved, resource, labels, scope) do
+    fields = CustomFilter.fields_by_name(resource, saved.filterable)
+
+    joiner =
+      if filter.operator == "or",
+        do: pgettext("between filter conditions", "or"),
+        else: pgettext("between filter conditions", "and")
+
+    filter
+    |> CustomFilter.chips()
+    |> Enum.map_join(" #{joiner} ", fn node ->
+      %{
+        node: node,
+        resource: resource,
+        fields: fields,
+        labels: labels,
+        records: saved.records,
+        scope: scope,
+        group: [],
+        __changed__: nil
+      }
+      |> chip_words()
+      |> Phoenix.HTML.Safe.to_iodata()
+      |> IO.iodata_to_binary()
+      |> plain_text()
+    end)
+  end
+
+  # The template's output is escaped HTML. The tags go first, then the
+  # entities are read back, `&amp;` last, so text that held `&lt;` as written
+  # is not read as a tag.
+  defp plain_text(html) do
+    html
+    |> String.replace(~r/<[^>]*>/, " ")
+    |> String.replace("&lt;", "<")
+    |> String.replace("&gt;", ">")
+    |> String.replace("&quot;", "\"")
+    |> String.replace("&#39;", "'")
+    |> String.replace("&amp;", "&")
+    |> String.split()
+    |> Enum.join(" ")
+  end
 
   @doc "The list's column labels, as drawn, by the field name a filter row holds."
   def column_labels(columns), do: Map.new(columns, &{QuickField.data_field(&1), Labels.field(&1)})

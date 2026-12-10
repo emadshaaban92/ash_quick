@@ -283,7 +283,8 @@ defmodule AshQuick.LiveView.Neighbours do
       view: socket.view,
       assigns: %{
         ash_action: Ash.Resource.Info.action(options.resource, action),
-        scope: socket.assigns[:scope]
+        scope: socket.assigns[:scope],
+        ticked_saved_filters: socket.assigns[:ticked_saved_filters] || []
       }
     }
   end
