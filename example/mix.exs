@@ -49,10 +49,10 @@ defmodule Example.MixProject do
       # Shows timestamps in the zone the reader's browser reports, which only a
       # full time zone database can shift into.
       {:tz, "~> 0.28"},
-      {:ash, "~> 3.40 and >= 3.40.1"},
+      {:ash, "~> 3.41"},
       {:ash_phoenix, "~> 2.3"},
       {:ash_postgres, "~> 2.16"},
-      {:ecto_sql, "~> 3.14"},
+      {:ecto_sql, "~> 3.15"},
       {:postgrex, ">= 0.0.0"},
       {:picosat_elixir, "~> 0.2"},
       {:phoenix, "~> 1.8.18"},
@@ -61,7 +61,7 @@ defmodule Example.MixProject do
       {:phoenix_live_view, "~> 1.2 and >= 1.2.16"},
       {:phoenix_live_reload, "~> 1.7", only: :dev},
       {:phoenix_live_dashboard, "~> 0.9"},
-      {:bandit, "~> 1.15"},
+      {:bandit, "~> 1.16"},
       {:gettext, "~> 1.0"},
       {:jason, "~> 1.4"},
       {:telemetry_metrics, "~> 1.2"},
