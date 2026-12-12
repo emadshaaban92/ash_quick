@@ -52,28 +52,34 @@ defmodule AshQuick.MixProject do
       # is not loaded yet, and ash_phoenix 2.3.20, for the dynamic `keep_live`
       # subscriptions `AshQuick.LiveView.Liveness` re-targets. ash_phoenix
       # sits at 2.3.25 because that release fixed CVE-2026-82724..82727. ash
-      # sits at 3.40.1 because that release fixed CVE-2026-118894 (an
-      # `authorize? true` calculation read relationships loaded through an
-      # embedded or struct value without authorization). Earlier floors it
-      # covers: 3.40.0 fixed CVE-2026-141127 (an atomic bulk update that fell
-      # back to a stream skipped the read policies), 3.39.2 fixed CVE-2026-137446 (a generic
-      # action ran its transaction hooks before it was authorized) and the
-      # `on_lookup` update action that 3.39.1 broke, which AshPhoenix forms
-      # with `on_lookup: :relate` read, 3.39.1 fixed
-      # CVE-2026-140867 (aggregates skipped the read policies of the records
-      # they read), 3.39.0 fixed CVE-2026-126333 (`forbid_if` and
-      # `authorize_unless` let through the records a runtime check should
-      # forbid), CVE-2026-135701 (a runtime check decided on attributes a read
-      # did not select, or on an update or destroy) and CVE-2026-137159 (an
-      # atomic bulk update or destroy skipped the read policies of related
-      # records in its filter), 3.38.1 fixed CVE-2026-120299 (client
-      # input cast to an `Ash.Type.Keyword` reached its fields' storage
-      # casting, as if it were trusted), 3.38.0 fixed CVE-2026-124283 (a
-      # forged keyset cursor was decoded as Erlang terms), 3.37.1 fixed
-      # EEF-CVE-2026-114214, 3.37.3 stopped an update that manages a
-      # relationship failing on a record whose embed a field policy hides, and
-      # 3.37.4 asks a related field's policies in a filter with
-      # `accessing_from`, as the filter form does.
+      # sits at 3.41.0 because that release fixed CVE-2026-140442
+      # (`Ash.update_many/4` matched a target given by primary key without
+      # the read policies), CVE-2026-137156 (`Ash.update_many/4` ignored the
+      # domain's `authorize?` default), CVE-2026-146940 (a forbidden read ran
+      # its `around_transaction` hooks), CVE-2026-146747 (a runtime check did
+      # not see attributes that are not selected by default) and
+      # CVE-2026-146411 (a runtime filter check was decided outside the
+      # action's tenant and `as_of`). Earlier floors it covers: 3.40.1 fixed
+      # CVE-2026-118894 (an `authorize? true` calculation read relationships
+      # loaded through an embedded or struct value without authorization),
+      # 3.40.0 fixed CVE-2026-141127 (an atomic bulk update that fell back to
+      # a stream skipped the read policies), 3.39.2 fixed CVE-2026-137446 (a
+      # generic action ran its transaction hooks before it was authorized)
+      # and the `on_lookup` update action that 3.39.1 broke, which AshPhoenix
+      # forms with `on_lookup: :relate` read, 3.39.1 fixed CVE-2026-140867
+      # (aggregates skipped the read policies of the records they read),
+      # 3.39.0 fixed CVE-2026-126333 (`forbid_if` and `authorize_unless` let
+      # through the records a runtime check should forbid), CVE-2026-135701
+      # (a runtime check decided on attributes a read did not select, or on
+      # an update or destroy) and CVE-2026-137159 (an atomic bulk update or
+      # destroy skipped the read policies of related records in its filter),
+      # 3.38.1 fixed CVE-2026-120299 (client input cast to an
+      # `Ash.Type.Keyword` reached its fields' storage casting, as if it were
+      # trusted), 3.38.0 fixed CVE-2026-124283 (a forged keyset cursor was
+      # decoded as Erlang terms), 3.37.1 fixed EEF-CVE-2026-114214, 3.37.3
+      # stopped an update that manages a relationship failing on a record
+      # whose embed a field policy hides, and 3.37.4 asks a related field's
+      # policies in a filter with `accessing_from`, as the filter form does.
       # phoenix_live_view sits at 1.2.16 because that release fixed
       # CVE-2026-144442 (`dynamic_tag/1` let a tag name inject attributes),
       # and 1.2.14 fixed CVE-2026-126334 (a LiveView joined without a url
@@ -84,7 +90,7 @@ defmodule AshQuick.MixProject do
       # message took down a shared topic) and CVE-2026-128361 (an unsanitized
       # presence key crashed the Presence tracker AshQuick's browser sessions
       # use).
-      {:ash, "~> 3.40 and >= 3.40.1"},
+      {:ash, "~> 3.41"},
       {:ash_phoenix, "~> 2.3 and >= 2.3.25"},
       {:spark, "~> 2.7"},
       {:phoenix, "~> 1.8 and >= 1.8.18"},
