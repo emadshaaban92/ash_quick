@@ -52,14 +52,22 @@ defmodule AshQuick.MixProject do
       # is not loaded yet, and ash_phoenix 2.3.20, for the dynamic `keep_live`
       # subscriptions `AshQuick.LiveView.Liveness` re-targets. ash_phoenix
       # sits at 2.3.25 because that release fixed CVE-2026-82724..82727. ash
-      # sits at 3.41.0 because that release fixed CVE-2026-140442
-      # (`Ash.update_many/4` matched a target given by primary key without
-      # the read policies), CVE-2026-137156 (`Ash.update_many/4` ignored the
-      # domain's `authorize?` default), CVE-2026-146940 (a forbidden read ran
-      # its `around_transaction` hooks), CVE-2026-146747 (a runtime check did
-      # not see attributes that are not selected by default) and
-      # CVE-2026-146411 (a runtime filter check was decided outside the
-      # action's tenant and `as_of`). Earlier floors it covers: 3.40.1 fixed
+      # sits at 3.42.1 because that release fixed CVE-2026-141257
+      # (`authorize?: nil` turned authorization off) and CVE-2026-137151 (a
+      # bulk update or destroy of a query built for a read action did not
+      # resolve `authorize?`), and 3.42.0 fixed CVE-2026-137158 (an atomic
+      # bulk destroy and a lateral-join load skipped read policies that need
+      # a runtime check), CVE-2026-149518 (a filter check decided against
+      # records evaluated calculations without the actor) and
+      # CVE-2026-149755 (an `authorize? true` calculation loaded data without
+      # authorization). Earlier floors it covers: 3.41.0 fixed
+      # CVE-2026-140442 (`Ash.update_many/4` matched a target given by
+      # primary key without the read policies), CVE-2026-137156
+      # (`Ash.update_many/4` ignored the domain's `authorize?` default),
+      # CVE-2026-146940 (a forbidden read ran its `around_transaction`
+      # hooks), CVE-2026-146747 (a runtime check did not see attributes that
+      # are not selected by default) and CVE-2026-146411 (a runtime filter
+      # check was decided outside the action's tenant and `as_of`), 3.40.1 fixed
       # CVE-2026-118894 (an `authorize? true` calculation read relationships
       # loaded through an embedded or struct value without authorization),
       # 3.40.0 fixed CVE-2026-141127 (an atomic bulk update that fell back to
@@ -80,21 +88,25 @@ defmodule AshQuick.MixProject do
       # stopped an update that manages a relationship failing on a record
       # whose embed a field policy hides, and 3.37.4 asks a related field's
       # policies in a filter with `accessing_from`, as the filter form does.
-      # phoenix_live_view sits at 1.2.16 because that release fixed
-      # CVE-2026-144442 (`dynamic_tag/1` let a tag name inject attributes),
-      # and 1.2.14 fixed CVE-2026-126334 (a LiveView joined without a url
-      # skipped its live_session's on_mount hooks, where AshQuick and the
-      # host check access). phoenix sits at 1.8.18 because that release fixed
-      # CVE-2026-121807 (decoding a socket message could use too much
-      # memory), and 1.8.17 fixed CVE-2026-129344 (an unserializable channel
-      # message took down a shared topic) and CVE-2026-128361 (an unsanitized
-      # presence key crashed the Presence tracker AshQuick's browser sessions
-      # use).
-      {:ash, "~> 3.41"},
+      # phoenix_live_view sits at 1.2.17 because that release fixed
+      # CVE-2026-147458 (a join that swapped the session and static tokens
+      # skipped its live_session's on_mount hooks), CVE-2026-144882 (a
+      # client-sent `sticky` flag kept a LiveView running after navigation)
+      # and CVE-2026-134907 (many upload entries cost quadratic time), 1.2.16
+      # fixed CVE-2026-144442 (`dynamic_tag/1` let a tag name inject
+      # attributes), and 1.2.14 fixed CVE-2026-126334 (a LiveView joined
+      # without a url skipped its live_session's on_mount hooks, where
+      # AshQuick and the host check access). phoenix sits at 1.8.18 because
+      # that release fixed CVE-2026-121807 (decoding a socket message could
+      # use too much memory), and 1.8.17 fixed CVE-2026-129344 (an
+      # unserializable channel message took down a shared topic) and
+      # CVE-2026-128361 (an unsanitized presence key crashed the Presence
+      # tracker AshQuick's browser sessions use).
+      {:ash, "~> 3.42 and >= 3.42.1"},
       {:ash_phoenix, "~> 2.3 and >= 2.3.25"},
       {:spark, "~> 2.7"},
       {:phoenix, "~> 1.8 and >= 1.8.18"},
-      {:phoenix_live_view, "~> 1.2 and >= 1.2.16"},
+      {:phoenix_live_view, "~> 1.2 and >= 1.2.17"},
       {:phoenix_html, "~> 4.4"},
       {:gettext, "~> 1.0"},
       {:jason, "~> 1.4"},
