@@ -2,15 +2,12 @@ defmodule AshQuick.LiveView.SubForms do
   @moduledoc false
   # AshPhoenix matches a posted row to a sub-form by its primary key when the
   # row posts all of it, and by position otherwise. `validate/3` is AshPhoenix's
-  # validate with three gaps in that matching closed:
-  #
-  #   * A row is never matched to a sub-form of another type (`_form_type`).
-  #     Otherwise a row added on the page (`create`) could take a stored row
-  #     (`update`) at its position and save over it.
-  #   * A stored row that posts part of its key is matched by that part
-  #     (`same_row?/5`).
-  #   * Every sub-form is named for where it ends up. AshPhoenix renames a row
-  #     it moves but not the sub-forms under it.
+  # validate with its own matcher, which closes one gap in that matching: a
+  # stored row that posts part of its key is matched by that part
+  # (`same_row?/5`). A custom matcher replaces AshPhoenix's default one, so it
+  # also keeps the default's rule that a row is never matched to a sub-form of
+  # another type (`_form_type`). Otherwise a row added on the page (`create`)
+  # could take a stored row (`update`) at its position and save over it.
   #
   # A single sub-form posted as text (`""`) is left out, because AshPhoenix
   # raises on it.
@@ -22,7 +19,6 @@ defmodule AshQuick.LiveView.SubForms do
       mapped(params, form_keys(form)),
       Keyword.put_new(opts, :matcher, &matches?/5)
     )
-    |> named()
   end
 
   defp form_keys(%Phoenix.HTML.Form{source: source}), do: source.form_keys
@@ -113,28 +109,5 @@ defmodule AshQuick.LiveView.SubForms do
   defp same_value?(sub_form, field, posted) do
     held = AshPhoenix.Form.value(sub_form, field)
     posted == held or (String.Chars.impl_for(held) != nil and posted == to_string(held))
-  end
-
-  defp named(%Phoenix.HTML.Form{source: source} = form),
-    do: source |> named() |> Phoenix.HTML.FormData.to_form(form.options)
-
-  defp named(%AshPhoenix.Form{} = form) do
-    forms =
-      Map.new(form.forms || %{}, fn
-        {key, rows} when is_list(rows) ->
-          {key, rows |> Enum.with_index() |> Enum.map(&named_under(&1, form, key))}
-
-        {key, %AshPhoenix.Form{} = row} ->
-          {key, named(%{row | name: "#{form.name}[#{key}]", id: "#{form.id}_#{key}"})}
-
-        other ->
-          other
-      end)
-
-    %{form | forms: forms}
-  end
-
-  defp named_under({row, index}, form, key) do
-    named(%{row | name: "#{form.name}[#{key}][#{index}]", id: "#{form.id}_#{key}_#{index}"})
   end
 end

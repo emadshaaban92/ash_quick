@@ -49,9 +49,11 @@ defmodule AshQuick.MixProject do
       # minimums, so keep them if a floor is ever loosened: ash 3.35.0, where
       # `Ash.can_see_fields/4` (which decides the columns a field policy
       # hides) loads a policy authorizer itself instead of skipping one that
-      # is not loaded yet, and ash_phoenix 2.3.20, for the dynamic `keep_live`
-      # subscriptions `AshQuick.LiveView.Liveness` re-targets. ash_phoenix
-      # sits at 2.3.25 because that release fixed CVE-2026-82724..82727. ash
+      # is not loaded yet, and ash_phoenix 2.3.27, which renames the
+      # sub-forms under a row it moves (nested forms post under the wrong
+      # names without it). That release also fixed CVE-2026-149224
+      # (`AshPhoenix.FilterForm` filtered by a field a field policy hides),
+      # and 2.3.25 fixed CVE-2026-82724..82727. ash
       # sits at 3.42.1 because that release fixed CVE-2026-141257
       # (`authorize?: nil` turned authorization off) and CVE-2026-137151 (a
       # bulk update or destroy of a query built for a read action did not
@@ -103,7 +105,7 @@ defmodule AshQuick.MixProject do
       # CVE-2026-128361 (an unsanitized presence key crashed the Presence
       # tracker AshQuick's browser sessions use).
       {:ash, "~> 3.42 and >= 3.42.1"},
-      {:ash_phoenix, "~> 2.3 and >= 2.3.25"},
+      {:ash_phoenix, "~> 2.3 and >= 2.3.27"},
       {:spark, "~> 2.7"},
       {:phoenix, "~> 1.8 and >= 1.8.18"},
       {:phoenix_live_view, "~> 1.2 and >= 1.2.17"},
