@@ -228,6 +228,35 @@ defmodule ExampleWeb.SavedFilterStoreScenarioTest do
       assert Enum.filter(texts(view, "td"), &String.starts_with?(&1, prefix)) == [kept.code]
     end
 
+    test "a reader's own filter stays in the menu past a hundred of other people's",
+         %{conn: conn, admin: admin, editor: editor} do
+      for i <- 1..100, do: shared(editor, "Filter #{i}", [row("code", "equals", "a")])
+      zed = shared(admin, "Zed", [row("code", "equals", "b")])
+
+      {:ok, view, _html} = live(conn, @list)
+
+      assert length(texts(view, "[data-saved-filter]")) == 100
+      assert has_element?(view, ~s([data-saved-filter="#{zed.id}"] [data-rename-saved-filter]))
+    end
+
+    test "the menu lists a reader's own filters first, each part by name",
+         %{conn: conn, admin: admin, editor: editor} do
+      alpha = shared(admin, "Alpha", [row("code", "equals", "a")])
+      zed = shared(admin, "Zed", [row("code", "equals", "a")])
+      beta = shared(editor, "Beta", [row("code", "equals", "a")])
+
+      {:ok, view, _html} = live(conn, @list)
+
+      ids =
+        view
+        |> render()
+        |> LazyHTML.from_fragment()
+        |> LazyHTML.query("[data-saved-filter]")
+        |> LazyHTML.attribute("data-saved-filter")
+
+      assert ids == [alpha.id, zed.id, beta.id]
+    end
+
     # Nobody deletes from this store, so nobody is at the cap.
     test "a hundred filters a reader may not delete do not stop a save",
          %{conn: conn, admin: admin} do

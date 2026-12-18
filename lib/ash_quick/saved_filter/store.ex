@@ -25,7 +25,8 @@ defmodule AshQuick.SavedFilter.Store do
       A saved filter is offered on every list over that resource.
     * `context` — a map. AshQuick writes `%{"quick_view" => name}` in it,
       the module name of the QuickView the filter was saved on.
-    * `owner_id` — who saved it.
+    * `owner_id` — who saved it. A list's menu shows the reader's own
+      filters first: those whose `owner_id` is the actor's `id`.
 
   ## The actions
 
