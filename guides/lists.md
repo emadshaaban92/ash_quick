@@ -411,8 +411,11 @@ On a list:
 - Rename and Delete sit beside it in the menu, each only when the store's
   policies allow it for this reader. A saved filter's rows do not change:
   to change them, save a new filter and delete the old one.
-- The menu holds up to 100 saved filters. A reader who may delete 100 of
-  them cannot save another until one is deleted.
+- The menu holds up to 100 saved filters. The reader's own come first, by
+  name: a filter counts as theirs when its `owner_id` is the actor's `id`.
+  Filters other people saved follow, by name, when the store lets the
+  reader read them. A reader who saved 100 filters and may delete them
+  cannot save another until one is deleted.
 
 A saved filter belongs to a resource, not to a page. Every list over the
 same resource offers it. A list's `filterable:` option does not limit a

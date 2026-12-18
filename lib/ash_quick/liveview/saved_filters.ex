@@ -9,6 +9,7 @@ defmodule AshQuick.LiveView.SavedFilters do
   # filters, so a name can be another person's, and only the store knows
   # which names may not repeat.
   require Ash.Query
+  require Ash.Sort
   require Logger
   import Phoenix.LiveView, only: [put_flash: 3, push_patch: 2]
   import Phoenix.Component, only: [assign: 3]
@@ -22,8 +23,10 @@ defmodule AshQuick.LiveView.SavedFilters do
   alias AshQuick.LiveView.QuickView.Options
   alias AshQuick.SavedFilter.Store
 
-  # More than a menu can show. A reader who may delete this many is refused
-  # another, so the way out the message names is always open to them.
+  # More than a menu can show. A reader who has saved this many and may
+  # delete them is refused another, so the way out the message names is
+  # always open to them. Their own filters are read first, so all of these
+  # are in the menu.
   @limit 100
 
   # A URL ticks at most this many, so a link cannot ask for a join of very
@@ -39,9 +42,9 @@ defmodule AshQuick.LiveView.SavedFilters do
   defmodule Entry do
     @moduledoc false
     # One saved filter the reader may read. `id` is the record's key as a URL
-    # holds it. `update?` is whether the store lets this reader change it:
-    # rename it, or save other conditions under it.
-    defstruct [:id, :name, :record, update?: false, delete?: false]
+    # holds it. `own?` is whether the reader saved it. `update?` is whether
+    # the store lets this reader rename it.
+    defstruct [:id, :name, :record, own?: false, update?: false, delete?: false]
   end
 
   defmodule Ticked do
@@ -237,14 +240,18 @@ defmodule AshQuick.LiveView.SavedFilters do
 
   # The store
 
+  # The reader's own filters sort first, so other people's never push them
+  # out of the menu in a store that shares filters. `owner_id` compared to
+  # the actor's `id` is the rule the generated store's policies use.
   defp load(socket, store, options) do
     scope = socket.assigns[:scope]
+    owner = actor_id(scope)
 
     entries =
       store
       |> Ash.Query.for_read(:read, %{}, scope: scope, context: context(socket))
       |> Ash.Query.filter(resource == ^resource_name(options.resource))
-      |> Ash.Query.sort(name: :asc)
+      |> Ash.Query.sort(own_first(owner) ++ [name: :asc])
       |> Ash.Query.limit(@limit)
       |> Ash.read()
       |> case do
@@ -264,12 +271,26 @@ defmodule AshQuick.LiveView.SavedFilters do
 
           []
       end
-      |> Enum.map(&to_entry(&1, socket))
+      |> Enum.map(&to_entry(&1, socket, owner))
 
     assign(socket, :saved_filters, %{
       entries: entries,
       create?: AshQuick.can?({store, :create}, scope, :ash_quick_list, can_opts(socket))
     })
+  end
+
+  defp own_first(nil), do: []
+
+  defp own_first(owner),
+    do: [{Ash.Sort.expr_sort(owner_id == ^owner, :boolean), :desc_nils_last}]
+
+  defp actor_id(nil), do: nil
+
+  defp actor_id(scope) do
+    case Ash.Scope.ToOpts.get_actor(scope) do
+      {:ok, %{id: id}} -> id
+      _other -> nil
+    end
   end
 
   defp records(%{results: records}), do: records
@@ -296,23 +317,28 @@ defmodule AshQuick.LiveView.SavedFilters do
           |> Ash.Query.filter(resource == ^resource_name(options.resource) and id in ^missing)
           |> Ash.read()
           |> case do
-            {:ok, records} -> records |> records() |> Enum.map(&to_entry(&1, socket))
-            {:error, _error} -> []
+            {:ok, records} ->
+              records
+              |> records()
+              |> Enum.map(&to_entry(&1, socket, actor_id(socket.assigns[:scope])))
+
+            {:error, _error} ->
+              []
           end
 
         saved = socket.assigns.saved_filters
-        entries = Enum.sort_by(saved.entries ++ found, & &1.name)
-        assign(socket, :saved_filters, %{saved | entries: entries})
+        assign(socket, :saved_filters, %{saved | entries: saved.entries ++ found})
     end
   end
 
-  defp to_entry(record, socket) do
+  defp to_entry(record, socket, owner) do
     scope = socket.assigns[:scope]
 
     %Entry{
       id: to_string(record.id),
       name: record.name,
       record: record,
+      own?: owner != nil and record.owner_id == owner,
       update?: AshQuick.can?({record, :update}, scope, :ash_quick_list, can_opts(socket)),
       delete?: AshQuick.can?({record, :destroy}, scope, :ash_quick_list, can_opts(socket))
     }
@@ -418,7 +444,7 @@ defmodule AshQuick.LiveView.SavedFilters do
       error = name_error(name) ->
         save_dialog(socket, name, error)
 
-      Enum.count(socket.assigns.saved_filters.entries, & &1.delete?) >= @limit ->
+      Enum.count(socket.assigns.saved_filters.entries, &(&1.own? and &1.delete?)) >= @limit ->
         save_dialog(socket, name, full_message())
 
       true ->
