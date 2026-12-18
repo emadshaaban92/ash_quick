@@ -146,6 +146,8 @@ test_pages = [
   "/test/required_attachments",
   "/test/required_entries",
   "/test/required_picks",
+  "/test/saved_filters",
+  "/test/saved_filters_narrow",
   "/test/second_lists",
   "/test/secrets",
   "/test/shadowed_arguments",

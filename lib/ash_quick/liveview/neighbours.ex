@@ -52,6 +52,7 @@ defmodule AshQuick.LiveView.Neighbours do
   alias AshQuick.LiveView.CustomFilter
   alias AshQuick.LiveView.ListFilterGuard
   alias AshQuick.LiveView.ListRead
+  alias AshQuick.LiveView.SavedFilters
   alias AshQuick.LiveView.URLParams
   alias AshQuick.LiveView.QuickView.Options
 
@@ -270,6 +271,11 @@ defmodule AshQuick.LiveView.Neighbours do
   defp read_page(socket, snapshot, %URLParams{} = params, %Options{} = options) do
     reader = reader(socket, snapshot, options)
     {_socket, params} = guard(socket, params, reader.assigns.ash_action, options)
+
+    # From the URL, not from the list's assigns: a details page opened from a
+    # link never ran the list.
+    ticked = SavedFilters.ticked(socket, params, reader.assigns.ash_action, options)
+    reader = put_in(reader.assigns[:ticked_saved_filters], ticked)
     params = if snapshot, do: %URLParams{params | limit: snapshot.limit}, else: params
     load(reader, params, options)
   end
@@ -283,7 +289,8 @@ defmodule AshQuick.LiveView.Neighbours do
       view: socket.view,
       assigns: %{
         ash_action: Ash.Resource.Info.action(options.resource, action),
-        scope: socket.assigns[:scope]
+        scope: socket.assigns[:scope],
+        ticked_saved_filters: []
       }
     }
   end

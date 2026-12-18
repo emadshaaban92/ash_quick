@@ -87,6 +87,18 @@ defmodule ExampleWeb.NeighboursScenarioTest do
     |> URI.encode_www_form()
   end
 
+  defp row(field, operator, value),
+    do: %{"field_name" => field, "operator" => operator, "value" => value}
+
+  defp saved_filter(owner, name, rows) do
+    Ash.Seed.seed!(Example.Accounts.SavedFilter, %{
+      name: name,
+      filter: rows |> encode_filter() |> URI.decode_www_form(),
+      resource: "Example.Catalog.Product",
+      owner_id: owner.id
+    })
+  end
+
   describe "from a list" do
     test "next and previous step through the rows without reading the list again", ctx do
       %{conn: conn, admin: admin} = ctx
@@ -341,6 +353,38 @@ defmodule ExampleWeb.NeighboursScenarioTest do
       assert assert_patch(view) == ~p"/test/neighbour_queue"
       assert reads() == [1, 1]
       assert has_element?(view, "td", two.name)
+    end
+
+    test "moves on within a ticked saved filter, on a page opened from a link", ctx do
+      %{conn: conn, admin: admin} = ctx
+      [one, _left_out, three] = products(ctx, ["Lamp 01 keep", "Lamp 02", "Lamp 03 keep"])
+      saved = saved_filter(admin, "Kept", [row("name", "contains", "keep")])
+      query = "selected_filters=#{saved.id}&sort=name"
+
+      {:ok, view, _html} =
+        conn |> log_in(admin) |> live("/test/neighbour_queue/#{one.id}?#{query}")
+
+      view |> element("button", "Done") |> render_click()
+      assert assert_patch(view) == "/test/neighbour_queue/#{three.id}?#{query}"
+      assert title(view) == three.name
+    end
+
+    test "moves on within a ticked saved filter, by a fresh read from its list", ctx do
+      %{conn: conn, admin: admin} = ctx
+      [one, _left_out, three] = products(ctx, ["Lamp 01 keep", "Lamp 02", "Lamp 03 keep"])
+      saved = saved_filter(admin, "Kept", [row("name", "contains", "keep")])
+      query = "limit=1&selected_filters=#{saved.id}&sort=name"
+
+      {:ok, view, _html} = conn |> log_in(admin) |> live("/test/neighbour_queue?#{query}")
+      open_row(view, one)
+      count_reads(admin)
+
+      # The kept page holds one row, so the next one comes from a read.
+      view |> element("button", "Done") |> render_click()
+      assert %URI{path: path} = view |> assert_patch() |> URI.parse()
+      assert path == "/test/neighbour_queue/#{three.id}"
+      assert title(view) == three.name
+      assert reads() != []
     end
   end
 

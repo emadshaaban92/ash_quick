@@ -39,6 +39,10 @@ defmodule AshQuick.Config do
     resource that names no store of its own. Audit is on by default, so a
     resource with no store does not compile.
 
+  * `:saved_filter_resource` — The resource a reader's saved list filters
+    are kept in. When `nil`, no list offers saved filters. See
+    `AshQuick.SavedFilter.Store`.
+
   * `:check` — Options for `mix ash_quick.check`. See `AshQuick.Check`.
     * `exempt: [linkless_route: ["/"]]` leaves a finding you accept out of
       the report.
@@ -150,6 +154,7 @@ defmodule AshQuick.Config do
             actor_resource: [type: {:custom, __MODULE__, :loadable, []}],
             actor_assign: [type: :atom],
             audit_resource: [type: {:custom, __MODULE__, :loadable, []}],
+            saved_filter_resource: [type: {:custom, __MODULE__, :loadable, []}],
             check: [
               type: :keyword_list,
               keys: [
@@ -187,8 +192,10 @@ defmodule AshQuick.Config do
     * a value of the wrong kind, such as a string for
       `:impersonation_max_age`.
     * a module that cannot be loaded, for `:endpoint`, `:nav`,
-      `:actor_resource`, `:audit_resource`, `:gettext`, `:storage` and
-      `:pdf_renderer`.
+      `:actor_resource`, `:audit_resource`, `:saved_filter_resource`,
+      `:gettext`, `:storage` and `:pdf_renderer`.
+    * a `:saved_filter_resource` without an attribute or an action that
+      `AshQuick.SavedFilter.Store` lists.
     * a `:timezone` the time zone database does not know.
     * a `:timezones`, `:gettext`, `:export_max_rows`, `:export_retention`,
       `:client_ip` or `:form_inputs` its own reader refuses.
@@ -221,6 +228,19 @@ defmodule AshQuick.Config do
     end
 
     AshQuick.FormInput.validate_config!()
+    saved_filter_store!()
+  end
+
+  defp saved_filter_store! do
+    with store when not is_nil(store) <- saved_filter_resource(),
+         [_ | _] = violations <- AshQuick.SavedFilter.Store.violations(store) do
+      raise ArgumentError,
+            "config :ash_quick, saved_filter_resource: names a store that cannot keep " <>
+              "saved filters (see AshQuick.SavedFilter.Store):\n" <>
+              Enum.map_join(violations, "\n", &"  * #{&1}")
+    else
+      _usable -> :ok
+    end
   end
 
   defp module_name?(key), do: key |> Atom.to_string() |> String.starts_with?("Elixir.")
@@ -726,6 +746,14 @@ defmodule AshQuick.Config do
   """
   def audit_resource do
     get(:audit_resource)
+  end
+
+  @doc """
+  The resource saved list filters are kept in, or `nil` when none is
+  configured. See `AshQuick.SavedFilter.Store`.
+  """
+  def saved_filter_resource do
+    get(:saved_filter_resource)
   end
 
   @doc """
