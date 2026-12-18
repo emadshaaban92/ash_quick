@@ -50,8 +50,12 @@ defmodule AshQuick.LiveView.RowKeysTest do
     assert message =~ "replaced by a new one on save"
   end
 
-  test "rows that are only added, never edited, compile" do
+  test "a create form and rows that are only added compile" do
     assert %Options{} = options(RowKeys.AddedSeats)
+  end
+
+  test "rows under a new row compile when a stored row only adds them" do
+    assert %Options{} = options(RowKeys.Shelf)
   end
 
   test "rows whose composite key is all public compile" do
