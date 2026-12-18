@@ -18,7 +18,6 @@ defmodule ExampleWeb.ManagedRowsScenarioTest do
   alias Example.Test.ManagedRows.Tag
   alias Example.Test.ManagedRows.Tagging
   alias Example.Test.ManagedRows.Item
-  alias Example.Test.SeatRows
 
   @modal "#ash-quick-action-modal"
 
@@ -382,59 +381,6 @@ defmodule ExampleWeb.ManagedRowsScenarioTest do
            ] = items_of(record)
 
     assert id == second.id
-  end
-
-  # A row keyed by its parent's id and a field of its own posts only that field,
-  # because the parent's id is private. It is matched by that part of the key.
-  # So the row left after a ✕ and a reconnect is its own stored row, with the
-  # secret its sub-form does not draw, and the removed one is the one destroyed.
-  test "a row whose key holds the parent's id keeps its record after a reconnect", ctx do
-    record =
-      Ash.create!(
-        SeatRows,
-        %{
-          code: unique("SEAT-"),
-          seats: [
-            %{seat: "A", note: "one", secret: "sa"},
-            %{seat: "B", note: "two", secret: "sb"}
-          ]
-        },
-        authorize?: false
-      )
-
-    conn = log_in(ctx.conn, ctx.editor)
-    path = "/test/seat_rows/#{record.id}/update"
-    form = "#{@modal} form[phx-submit=save]"
-    {:ok, view, _html} = live(conn, path)
-
-    # The first change on a form just opened is taken as any other.
-    held = view |> held_params(form) |> put_in(["form", "seats", "1", "note"], "typed")
-    refute Map.has_key?(held["form"]["seats"]["1"], "seat_rows_id")
-    render_change(view, "validate", Map.put(held, "_target", ["form", "seats", "1", "note"]))
-
-    assert view
-           |> element("#{form} input[name='form[seats][1][note]'][value='typed']")
-           |> has_element?()
-
-    view
-    |> element("#{form} [phx-click=remove-form][phx-value-path='form[seats][0]']")
-    |> render_click()
-
-    held = held_params(view, form)
-
-    {:ok, view, _html} = live(conn, path)
-    render_change(view, "validate", Map.put(held, "_target", ["form", "code"]))
-
-    assert view
-           |> element("#{form} input[name='form[seats][0][note]'][value='typed']")
-           |> has_element?()
-
-    view |> element(form) |> render_submit()
-
-    assert [%{seat: "B", note: "typed", secret: "sb"}] =
-             SeatRows.Seat
-             |> Ash.Query.filter(seat_rows_id == ^record.id)
-             |> Ash.read!(authorize?: false)
   end
 
   defp held_params(view, form) do

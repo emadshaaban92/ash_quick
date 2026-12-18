@@ -301,6 +301,12 @@ Things that are easy to get wrong:
   in an action's inputs, does not compile, because one text input cannot
   post a list. Give it `one_of`, an enum, a widget or a `form_inputs`
   entry.
+- **A form that edits stored related records through `manage_relationship`
+  needs their whole primary key public**, or the page does not compile. A
+  row that cannot post its key would be matched by its place, and a single
+  record would be replaced by a new one. Make every key field public: drop
+  `public?: false` from `uuid_primary_key`, or add `public?: true` to a
+  plain key attribute.
 - **Unknown query params are dropped from the URL.** Keep your own page
   state in assigns.
 

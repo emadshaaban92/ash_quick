@@ -150,7 +150,11 @@ defmodule AshQuick.LiveView.Utils do
     end
   end
 
-  defp built_form_opts(opts) do
+  @doc """
+  A nested form's options with its `updater` applied, as AshPhoenix applies
+  it when it builds the form.
+  """
+  def built_form_opts(opts) do
     case opts[:updater] do
       updater when is_function(updater, 1) -> updater.(opts)
       _ -> opts

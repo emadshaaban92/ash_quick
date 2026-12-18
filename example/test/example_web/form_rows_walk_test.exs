@@ -18,7 +18,6 @@ defmodule ExampleWeb.FormRowsWalkTest do
     "/test/managed_nest/create",
     "/test/keyed_rows/create",
     "/test/keyed_items/create",
-    "/test/seat_rows/create",
     "/test/nested_items/create",
     "/test/required_entries/create",
     "/test/picked_rows/create",
@@ -33,7 +32,6 @@ defmodule ExampleWeb.FormRowsWalkTest do
   alias Example.Test.KeyedRows
   alias Example.Test.ManagedNest
   alias Example.Test.ManagedRows
-  alias Example.Test.SeatRows
   alias Example.Test.ShapedBundles
   alias Example.Test.TypedInputs
 
@@ -65,9 +63,6 @@ defmodule ExampleWeb.FormRowsWalkTest do
          %{kind: :good, discount: 7}
        ]
      }, []},
-    {"seat_rows", false, SeatRows,
-     %{seats: [%{seat: "A", note: "one", secret: "sa"}, %{seat: "B", note: "two", secret: "sb"}]},
-     [:seats]},
     {"keyed_rows", false, KeyedRows,
      %{members: [%{team: "alpha", note: "one"}, %{team: "beta", note: "two"}]}, [:members]}
   ]

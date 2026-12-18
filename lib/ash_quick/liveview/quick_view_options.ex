@@ -119,6 +119,7 @@ defmodule AshQuick.LiveView.QuickView.Options do
     |> put_list_sortable(list_opts[:sortable])
     |> put_list_filterable(list_opts[:filterable])
     |> validate_list_inputs!()
+    |> validate_row_keys!()
     |> validate_bulk_actions!()
   end
 
@@ -238,6 +239,77 @@ defmodule AshQuick.LiveView.QuickView.Options do
     end
 
     options
+  end
+
+  # AshPhoenix matches a posted row to its stored record by the primary key
+  # the row posts, and by position when it posts none. A key field that is not
+  # public is never drawn, so the row cannot post it. Matched by position, a
+  # row can then take another stored row's record after a row above it is
+  # removed, and the save writes over that record. A single related record
+  # that cannot post its key is not matched at all, so the save destroys it
+  # and creates a new one.
+  defp validate_row_keys!(%__MODULE__{resource: resource} = options) do
+    hidden_keys =
+      for action <- Ash.Resource.Info.public_actions(resource),
+          action.type in [:create, :update, :destroy],
+          problem <- hidden_row_keys(AshPhoenix.Form.Auto.auto(resource, action.name), []),
+          uniq: true,
+          do: problem
+
+    if hidden_keys != [] do
+      raise ArgumentError, """
+      #{inspect(options.module)}'s forms would edit stored rows they cannot \
+      tell apart:
+
+      #{Enum.map_join(hidden_keys, "\n", &hidden_key_line/1)}
+
+      A row in the form posts the public fields of its primary key, and a stored \
+      row is matched to its record by them. A row that posts no key is matched \
+      by its place, so after a row above it is removed it would take the next \
+      record and save over it. A single related record that posts no key would \
+      be replaced by a new one on save. Make every primary key field of each \
+      resource public. `uuid_primary_key` is public unless it says otherwise, \
+      so drop `public?: false`:
+
+          uuid_primary_key :id
+
+      or, for a key made from the parent's id, give the resource its own public \
+      `id` primary key and an identity on the old key.
+      """
+    end
+
+    options
+  end
+
+  defp hidden_row_keys(forms, path) do
+    for {_key, opts} <- forms,
+        {source, name, _manage_opts} <- [opts[:managed_relationship]],
+        {source, name} not in path,
+        opts = Utils.built_form_opts(opts),
+        problem <-
+          hidden_row_key(source, name, opts) ++
+            hidden_row_keys(opts[:forms] || [], [{source, name} | path]),
+        do: problem
+  end
+
+  # Only sub-forms built over stored records are matched to them.
+  defp hidden_row_key(source, name, opts) do
+    %{destination: destination} = Ash.Resource.Info.relationship(source, name)
+
+    hidden =
+      for field <- Ash.Resource.Info.primary_key(destination),
+          not Ash.Resource.Info.attribute(destination, field).public?,
+          do: field
+
+    if hidden != [] and Keyword.has_key?(opts, :data),
+      do: [{source, name, destination, hidden}],
+      else: []
+  end
+
+  defp hidden_key_line({source, name, destination, hidden}) do
+    "  * #{inspect(source)}.#{name} edits #{inspect(destination)}, whose key " <>
+      "field#{if length(hidden) > 1, do: "s"} #{Enum.map_join(hidden, ", ", &inspect/1)} " <>
+      "#{if length(hidden) > 1, do: "are", else: "is"} not public"
   end
 
   # The item types that reach the generic text input. An allowlist: embeds,
