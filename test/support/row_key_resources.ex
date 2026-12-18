@@ -112,7 +112,10 @@ defmodule AshQuick.Test.RowKeys.Seats do
 end
 
 defmodule AshQuick.Test.RowKeys.AddedSeats do
-  @moduledoc "Adds `Seat` rows, and never edits a stored one."
+  @moduledoc """
+  Never edits a stored `Seat` row: `:create` has none to edit, even with
+  `direct_control`, and `:add_seats` only adds rows.
+  """
   use Ash.Resource,
     domain: AshQuick.Test.RowKeys.Domain,
     data_layer: Ash.DataLayer.Ets,
@@ -136,6 +139,12 @@ defmodule AshQuick.Test.RowKeys.AddedSeats do
 
     create :create do
       accept [:name]
+      argument :seats, {:array, :map}
+      change manage_relationship(:seats, type: :direct_control)
+    end
+
+    update :add_seats do
+      require_atomic? false
       argument :seats, {:array, :map}
       change manage_relationship(:seats, type: :create)
     end
@@ -348,6 +357,103 @@ defmodule AshQuick.Test.RowKeys.Desk do
       accept [:name]
       argument :lamp, :map
       change manage_relationship(:lamp, type: :direct_control)
+    end
+
+    read :index do
+      argument :search, :string
+
+      pagination do
+        keyset? true
+        offset? true
+        default_limit 20
+        countable :by_default
+      end
+    end
+  end
+end
+
+defmodule AshQuick.Test.RowKeys.Book do
+  @moduledoc "Keyed by an id that is not public."
+  use Ash.Resource, domain: AshQuick.Test.RowKeys.Domain, data_layer: Ash.DataLayer.Ets
+
+  attributes do
+    uuid_primary_key :id, public?: false
+    attribute :title, :string, public?: true
+  end
+
+  relationships do
+    belongs_to :tier, AshQuick.Test.RowKeys.Tier, public?: true
+  end
+
+  actions do
+    defaults [:read, :destroy, create: [:title], update: [:title]]
+  end
+end
+
+defmodule AshQuick.Test.RowKeys.Tier do
+  @moduledoc """
+  Keyed by a public id. A new tier takes its `Book` rows with
+  `direct_control`, and a stored one only adds them, so no stored book is
+  ever edited.
+  """
+  use Ash.Resource, domain: AshQuick.Test.RowKeys.Domain, data_layer: Ash.DataLayer.Ets
+
+  attributes do
+    uuid_primary_key :id
+    attribute :label, :string, public?: true
+  end
+
+  relationships do
+    belongs_to :shelf, AshQuick.Test.RowKeys.Shelf, public?: true
+    has_many :books, AshQuick.Test.RowKeys.Book, public?: true
+  end
+
+  actions do
+    defaults [:read, :destroy]
+
+    create :create do
+      primary? true
+      accept [:label]
+      argument :books, {:array, :map}
+      change manage_relationship(:books, type: :direct_control)
+    end
+
+    update :update do
+      primary? true
+      require_atomic? false
+      accept [:label]
+      argument :books, {:array, :map}
+      change manage_relationship(:books, type: :create)
+    end
+  end
+end
+
+defmodule AshQuick.Test.RowKeys.Shelf do
+  @moduledoc "Edits stored `Tier` rows, and adds new ones."
+  use Ash.Resource,
+    domain: AshQuick.Test.RowKeys.Domain,
+    data_layer: Ash.DataLayer.Ets,
+    extensions: [AshQuick]
+
+  use AshQuick.Test.RowKeys.Quiet
+
+  attributes do
+    uuid_primary_key :id
+    attribute :name, :string, public?: true
+  end
+
+  relationships do
+    has_many :tiers, AshQuick.Test.RowKeys.Tier, public?: true
+  end
+
+  actions do
+    defaults [:read, create: [:name]]
+
+    update :update do
+      require_atomic? false
+      accept [:name]
+      argument :tiers, {:array, :map}
+      change manage_relationship(:tiers, type: :direct_control)
     end
 
     read :index do

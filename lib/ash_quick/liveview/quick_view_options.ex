@@ -247,11 +247,14 @@ defmodule AshQuick.LiveView.QuickView.Options do
   # row can then take another stored row's record after a row above it is
   # removed, and the save writes over that record. A single related record
   # that cannot post its key is not matched at all, so the save destroys it
-  # and creates a new one.
+  # and creates a new one. A record being created has no stored rows, even
+  # under a change such as `direct_control` that would edit them on an update:
+  # neither a create form nor the forms AshPhoenix builds only for a new row
+  # (`for_type: [:create]`) is checked.
   defp validate_row_keys!(%__MODULE__{resource: resource} = options) do
     hidden_keys =
       for action <- Ash.Resource.Info.public_actions(resource),
-          action.type in [:create, :update, :destroy],
+          action.type in [:update, :destroy],
           problem <- hidden_row_keys(AshPhoenix.Form.Auto.auto(resource, action.name), []),
           uniq: true,
           do: problem
@@ -285,6 +288,7 @@ defmodule AshQuick.LiveView.QuickView.Options do
     for {_key, opts} <- forms,
         {source, name, _manage_opts} <- [opts[:managed_relationship]],
         {source, name} not in path,
+        opts[:for_type] != [:create],
         opts = Utils.built_form_opts(opts),
         problem <-
           hidden_row_key(source, name, opts) ++

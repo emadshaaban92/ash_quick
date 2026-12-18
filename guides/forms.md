@@ -174,8 +174,10 @@ uuid_primary_key :id
 
 A key made from the parent's id, such as `(order_id, line)` with a private
 `order_id`, needs its own public `id` primary key, with an identity on the
-old key. A form that only adds related records, such as one with
-`type: :create`, is not checked. Embeds are not checked either.
+old key. A form or a row that creates a new record is not checked, since
+that record has no stored related records to edit. Neither is a form that
+only adds related records, such as one with `type: :create`. Embeds are not
+checked either.
 
 ### Not supported
 
