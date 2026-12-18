@@ -155,6 +155,28 @@ To fix it, do one of these:
 
 - leave the field out of the action.
 
+The same error comes for a form that edits stored records of a related
+resource through a `manage_relationship` change, when a field of that
+resource's primary key is not public. A row of such a form cannot send its
+key, so it would be matched to its record by its place in the list. After a
+row above it is removed, it would take the next record and save over it.
+A single related record, such as a `has_one`, that cannot send its key is
+replaced by a new record on save. The compile error names each
+relationship.
+
+To fix it, make every primary key field of the related resource public.
+`uuid_primary_key` is public unless it says otherwise, so drop
+`public?: false`:
+
+```elixir
+uuid_primary_key :id
+```
+
+A key made from the parent's id, such as `(order_id, line)` with a private
+`order_id`, needs its own public `id` primary key, with an identity on the
+old key. A form that only adds related records, such as one with
+`type: :create`, is not checked. Embeds are not checked either.
+
 ### Not supported
 
 Two form shapes compile but do not work:
