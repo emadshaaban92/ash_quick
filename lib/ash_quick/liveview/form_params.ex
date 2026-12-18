@@ -97,23 +97,57 @@ defmodule AshQuick.LiveView.FormParams do
 
   defp nested_transforms(opts) do
     opts
+    |> own_transforms()
+    |> wrap_updater()
+  end
+
+  defp own_transforms(opts) do
+    opts
     |> Keyword.put(:transform_params, ours_first(opts[:transform_params]))
     |> Keyword.update(:forms, [], &with_nested_transforms/1)
-    |> wrap_updater()
   end
 
   defp wrap_updater(opts) do
     case opts[:updater] do
-      updater when is_function(updater, 1) ->
-        Keyword.put(opts, :updater, fn o -> nested_transforms(updater.(o)) end)
-
-      updater when is_function(updater, 3) ->
-        Keyword.put(opts, :updater, fn o, data, params ->
-          nested_transforms(updater.(o, data, params))
-        end)
+      updater when is_function(updater, 1) or is_function(updater, 3) ->
+        Keyword.put(opts, :updater, wrapped(updater))
 
       _ ->
         opts
+    end
+  end
+
+  # AshPhoenix keeps a union's updater (`save_updates?: false`) in the opts it
+  # answers, and calls it again with those opts on every validate. A wrapper
+  # around the answer would wrap the wrapper that made it, and since each one
+  # calls the one beneath it, the work and the memory would double with every
+  # keystroke until the server runs out of memory. So the bare updater is
+  # called with itself in place, and only it gets one wrapper back.
+  defp wrapped(updater) when is_function(updater, 1) do
+    fn opts ->
+      given = Keyword.put(opts, :updater, updater)
+      rewrap(updater.(given), given, opts, updater)
+    end
+  end
+
+  defp wrapped(updater) when is_function(updater, 3) do
+    fn opts, data, params ->
+      given = Keyword.put(opts, :updater, updater)
+      rewrap(updater.(given, data, params), given, opts, updater)
+    end
+  end
+
+  # A union's updater answers the opts it was given as they are when it has no
+  # data and no params. Those opts already hold our transforms, and wrapping
+  # them again would add a layer on each such call.
+  defp rewrap(given, given, opts, _updater), do: opts
+
+  defp rewrap(answered, _given, _opts, updater) do
+    answered = own_transforms(answered)
+
+    case answered[:updater] do
+      ^updater -> Keyword.put(answered, :updater, wrapped(updater))
+      _none_or_its_own -> wrap_updater(answered)
     end
   end
 
