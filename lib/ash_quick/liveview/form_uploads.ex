@@ -87,7 +87,10 @@ defmodule AshQuick.LiveView.FormUploads do
 
   @doc false
   # The page's `@uploads` keyed as the form reads them:
-  # `"#{phx_field.name}_upload"` for the field's current name.
+  # `"#{phx_field.name}_upload"` for the field's current name. A page that
+  # allows no upload gets `@uploads` as nil, so a template can pass it on.
+  # It is left out of `__changed__`: it stays nil until an `allow_upload/3`,
+  # which marks it changed itself.
   def with_upload_names(%{@upload_names => names, uploads: %{} = uploads} = assigns)
       when map_size(names) > 0 do
     aliased =
@@ -101,7 +104,7 @@ defmodule AshQuick.LiveView.FormUploads do
     assign(assigns, :uploads, aliased)
   end
 
-  def with_upload_names(assigns), do: assigns
+  def with_upload_names(assigns), do: Map.put_new(assigns, :uploads, nil)
 
   # The field an upload named under `prefix` belongs to, when it is a field of
   # that sub-form itself.

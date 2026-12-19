@@ -1104,6 +1104,11 @@ defmodule AshQuick do
   first `phx-change` and does not reach the run. Set such a value at
   `form_submit_stage/0`, or in a change that runs at every stage.
 
+  An argument that the form draws as sub-forms, such as a managed
+  relationship's rows, gets no rows from a change. A QuickView's
+  `prefill_form/2` gives them, and its values win over a change's (see
+  "Values a create form opens with" in `AshQuick.LiveView.QuickView`).
+
       iex> AshQuick.form_build_stage()
       :build
   """
@@ -1224,4 +1229,36 @@ defmodule AshQuick do
   end
 
   defp defined?(_target), do: true
+
+  @doc """
+  The message to show a person for the error of an action, in a flash or
+  next to a form. It is the message a QuickView shows when a run fails:
+
+    * a validation error names each field by its label (`AshQuick.Labels`)
+      and says what is wrong with it, one line each
+    * a refused policy gives the policy's `error_message`, or a fixed
+      sentence when it has none
+    * a stale record or a missing record gets a fixed sentence
+    * any other error gets a sentence that gives nothing away, and the
+      error goes to Tower (see the [Production guide](production.md))
+
+  Messages go through the `:error_translator` (see the
+  [Localization guide](localization.md)). A string is returned as it is.
+
+  A host's own `handle_event/3` that runs an action can flash it:
+
+      case Ash.update(changeset) do
+        {:ok, _order} ->
+          {:noreply, put_flash(socket, :info, "Order closed")}
+
+        {:error, error} ->
+          {:noreply, put_flash(socket, :error, AshQuick.error_message(error))}
+      end
+
+  Pass the action's resource as `resource` when it declares labels, so a
+  field is named as its forms name it.
+  """
+  @spec error_message(term(), module() | nil) :: String.t()
+  def error_message(error, resource \\ nil),
+    do: AshQuick.LiveView.ActionErrors.user_facing_message(error, resource)
 end

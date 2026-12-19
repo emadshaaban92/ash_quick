@@ -9,7 +9,11 @@ You can change the form in two ways:
 - A QuickView's `form:` options choose the fields and set custom widgets
   (see `AshQuick.LiveView.QuickView`).
 - An `action_<name>.html.heex` template replaces the whole form for one
-  action.
+  action. It can draw the built-in fields in groups (see "Drawing a form
+  yourself").
+
+A QuickView's `prefill_form/2` gives a create form the values it opens
+with (see "Values a create form opens with").
 
 ## Inputs
 
@@ -223,6 +227,80 @@ The row is only offered to an actor that `Ash.can?/3` allows to run that
 create. A list of ids never offers it, because a new value has no id to
 send.
 
+## Drawing a form yourself
+
+An `action_create.html.heex` next to the QuickView module draws the create
+form. `AshQuick.Components.form_fields/1` draws fields as the built-in
+form does: pickers, sub-forms with Add and remove, help, errors and the
+QuickView's widgets. Use it more than once to put content of your own
+between the fields:
+
+```heex
+<AshQuick.Components.simple_form
+  for={@form}
+  id="order-form"
+  phx-change="validate"
+  phx-submit="save"
+  form_title={@page_title}
+>
+  <AshQuick.Components.form_fields
+    form={@form}
+    state={@ash_quick_form_state}
+    scope={@scope}
+    uploads={@uploads}
+    only={[:customer, :lines]}
+  />
+  <.order_summary form={@form} />
+  <AshQuick.Components.form_fields
+    form={@form}
+    state={@ash_quick_form_state}
+    scope={@scope}
+    uploads={@uploads}
+    except={[:customer, :lines]}
+  />
+  <:actions>
+    <AshQuick.Components.cancel_button background={@ash_quick_background} />
+  </:actions>
+</AshQuick.Components.simple_form>
+```
+
+All the groups are one form, so the save takes the values of each.
+`only` and `except` take field names as the form names them: `:brand` for
+a `belongs_to`, not `:brand_id`. A name the action does not take raises.
+The Cancel button goes back to the page under the modal.
+
+## Values a create form opens with
+
+A QuickView can give a create form its first values, sub-form rows
+included. For example, "Order again" on an old order:
+
+```elixir
+def handle_event("order_again", %{"id" => id}, socket) do
+  socket = assign(socket, :copy_from, id)
+  {:noreply, push_patch(socket, to: ~p"/orders/create")}
+end
+
+defp prefill_form(%{assigns: %{copy_from: id}} = socket, _options)
+     when is_binary(id) do
+  scope = socket.assigns.scope
+  order = MyApp.Sales.get_order!(id, load: [:lines], scope: scope)
+  lines = Enum.map(order.lines, &Map.take(&1, [:product_id, :quantity]))
+
+  %{customer_id: order.customer_id, lines: lines}
+end
+
+defp prefill_form(_socket, _options), do: %{}
+
+defp after_handle_params(socket, _options), do: assign(socket, :copy_from, nil)
+```
+
+`prefill_form/2` runs once, when the form opens. The rows it gives can be
+removed, and more added. The form shows no errors until the person changes
+it. A change on the action that fills a value under
+`AshQuick.form_build_stage/0` still runs. For a field that both set,
+`prefill_form/2` wins. Only `prefill_form/2` can give sub-form rows. See
+"Values a create form opens with" in `AshQuick.LiveView.QuickView`.
+
 ## Errors
 
 A field error is shown under the field's input.
@@ -240,6 +318,19 @@ Every message goes through `:error_translator`, in a flash as well as under
 an input (see the [Localization guide](localization.md)). When a policy
 refuses the action, the form shows that policy's `error_message` (see the
 [Authorization guide](authorization.md)).
+
+Your own `handle_event/3` that runs an action can show its error the same
+way, with `AshQuick.error_message/2`:
+
+```elixir
+case Ash.update(changeset) do
+  {:ok, _order} ->
+    {:noreply, put_flash(socket, :info, "Order closed")}
+
+  {:error, error} ->
+    {:noreply, put_flash(socket, :error, AshQuick.error_message(error))}
+end
+```
 
 ## Actions too big for a modal
 

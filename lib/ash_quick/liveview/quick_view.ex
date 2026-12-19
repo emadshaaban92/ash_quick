@@ -421,10 +421,6 @@ defmodule AshQuick.LiveView.QuickView do
   Components of your own application work the same way: call them with
   their module name, or import them in the QuickView module.
 
-  A form's template also has `@ash_quick_form_state`, the form's
-  `AshQuick.FormState`. It can draw from its `visible_fields/1`. The state
-  changes only what is drawn. The save takes what the template posts.
-
   A custom form template is used only when the actor may run the action.
   Otherwise the page shows the built-in "forbidden" panel.
 
@@ -436,6 +432,51 @@ defmodule AshQuick.LiveView.QuickView do
         timezone={AshQuick.Scope.timezone(@scope)}
         label="Starts at"
       />
+
+  ### A custom form
+
+  A form's template also has `@form`, `@uploads`, `@ash_quick_background`
+  and `@ash_quick_form_state`, the form's `AshQuick.FormState`.
+  `AshQuick.Components` has the built-in form's parts, so a template can
+  draw some fields, then content of its own, then the rest:
+
+      <AshQuick.Components.simple_form
+        for={@form}
+        id="order-form"
+        phx-change="validate"
+        phx-submit="save"
+        form_title={@page_title}
+      >
+        <AshQuick.Components.form_fields
+          form={@form}
+          state={@ash_quick_form_state}
+          scope={@scope}
+          uploads={@uploads}
+          only={[:customer, :lines]}
+        />
+        <p class="sm:col-span-2">Lines: {length(@form.forms[:lines] || [])}</p>
+        <AshQuick.Components.form_fields
+          form={@form}
+          state={@ash_quick_form_state}
+          scope={@scope}
+          uploads={@uploads}
+          except={[:customer, :lines]}
+          title="Delivery"
+        />
+        <:actions>
+          <AshQuick.Components.cancel_button background={@ash_quick_background} />
+        </:actions>
+      </AshQuick.Components.simple_form>
+
+  `AshQuick.Components.form_fields/1` draws fields as the built-in form
+  does, and follows the form state. Every group is part of the one form,
+  so the save takes the values of all of them. The save takes what the
+  template posts: a field that no group draws posts nothing.
+  `AshQuick.Components.cancel_button/1` goes back to the page under the
+  modal.
+
+  An error on a field that the template does not draw is not shown. See
+  "Errors" in the [Forms guide](forms.md).
 
   ### A custom details page
 
@@ -477,6 +518,8 @@ defmodule AshQuick.LiveView.QuickView do
     * `after_handle_params(socket, options)` — Runs after the params are
       handled. Use it to redirect or to add assigns for one action. A
       redirect from here wins over URL correction.
+    * `prefill_form(socket, options)` — Returns the values a create form
+      opens with. See "Values a create form opens with" below.
     * `adjust_form(state, options)` — See "Form state" below.
 
   For example:
@@ -491,6 +534,49 @@ defmodule AshQuick.LiveView.QuickView do
 
         defp after_handle_params(socket, _options), do: socket
       end
+
+  ## Values a create form opens with
+
+  `prefill_form(socket, options)` returns params for a create form, as a
+  browser would post them. Keys can be atoms or strings. A list under a
+  relationship argument that the action manages gives one sub-form row for
+  each entry:
+
+      defp prefill_form(%{assigns: %{copy_from: id}} = socket, _options)
+           when is_binary(id) do
+        scope = socket.assigns.scope
+        order = MyApp.Sales.get_order!(id, load: [:lines], scope: scope)
+        lines = Enum.map(order.lines, &%{product_id: &1.product_id, quantity: &1.quantity})
+
+        %{customer_id: order.customer_id, lines: lines}
+      end
+
+      defp prefill_form(_socket, _options), do: %{}
+
+  It runs once, when a create form opens, and not on the form's events.
+  The person can remove the rows it gives and add more, as with any row.
+  The form shows no errors until the person changes it. `adjust_form/2`
+  sees the values.
+
+  A change on the action can also fill a value when the form opens, under
+  `AshQuick.form_build_stage/0`. That change sees the values of
+  `prefill_form/2`. For a field that both set, `prefill_form/2` wins. A
+  change cannot give sub-form rows: an argument it sets under the build
+  stage draws no rows.
+
+  The socket has the assigns the page has when the form opens. To open a
+  create filled from a record, set an assign in your own event, then patch
+  to the create:
+
+      def handle_event("order_again", %{"id" => id}, socket) do
+        socket = assign(socket, :copy_from, id)
+        {:noreply, push_patch(socket, to: ~p"/orders/create")}
+      end
+
+      defp after_handle_params(socket, _options), do: assign(socket, :copy_from, nil)
+
+  `after_handle_params/2` runs after the form is built. Clear the assign
+  there, so the next create opens empty.
 
   ## Form state
 
@@ -669,11 +755,17 @@ defmodule AshQuick.LiveView.QuickView do
 
       defp adjust_form(state, _options), do: state
 
+      @doc false
+      def __ash_quick_prefill_form__(socket, options), do: prefill_form(socket, options)
+
+      defp prefill_form(_socket, _options), do: %{}
+
       defoverridable mount: 3
       defoverridable after_mount: 2
       defoverridable handle_params: 3
       defoverridable after_handle_params: 2
       defoverridable adjust_form: 2
+      defoverridable prefill_form: 2
     end
   end
 

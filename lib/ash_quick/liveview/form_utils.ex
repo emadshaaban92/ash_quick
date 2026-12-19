@@ -159,6 +159,7 @@ defmodule AshQuick.LiveView.FormUtils do
         [context: stage_context(AshQuick.form_build_stage())] ++
           build_opts(resource, action, [], scope)
       )
+      |> prefill(socket)
       |> then(&add_nested_forms(&1, &1.form_keys))
       |> opened()
 
@@ -205,6 +206,50 @@ defmodule AshQuick.LiveView.FormUtils do
 
     socket |> assign(form: form) |> AttachmentKeys.assign_issued_attachment_keys()
   end
+
+  # The QuickView's `prefill_form/2`, read as params a browser would post. It
+  # runs under the build stage, so the action's build-stage changes see it.
+  defp prefill(form, socket) do
+    case prefill_params(socket) do
+      params when params == %{} -> form
+      params -> AshPhoenix.Form.validate(form, posted(params, form.form_keys), errors: false)
+    end
+  end
+
+  defp prefill_params(%{view: view} = socket) do
+    if is_atom(view) and function_exported?(view, :__ash_quick_prefill_form__, 2) do
+      case view.__ash_quick_prefill_form__(socket, socket.assigns.options) do
+        %{} = params when not is_struct(params) ->
+          params
+
+        other ->
+          raise ArgumentError,
+                "prefill_form/2 must return a map of params, got: #{inspect(other)}"
+      end
+    else
+      %{}
+    end
+  end
+
+  # String keys, and a sub-form's rows as the indexed map a browser posts.
+  defp posted(params, form_keys) do
+    Map.new(params, fn {key, value} ->
+      key = to_string(key)
+      config = Enum.find_value(form_keys, fn {name, opts} -> to_string(name) == key && opts end)
+      {key, posted_value(value, config)}
+    end)
+  end
+
+  defp posted_value(rows, config) when is_list(rows) and is_list(config) do
+    rows
+    |> Enum.with_index()
+    |> Map.new(fn {row, index} -> {to_string(index), posted_value(row, config)} end)
+  end
+
+  defp posted_value(%{} = row, config) when is_list(config) and not is_struct(row),
+    do: posted(row, config[:forms] || [])
+
+  defp posted_value(value, _config), do: value
 
   # A bulk form is built with these too, so it reads a post and words an error
   # as a single form does.

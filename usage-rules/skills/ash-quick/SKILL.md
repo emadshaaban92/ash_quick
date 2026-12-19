@@ -398,15 +398,53 @@ Reach for the first step that does the job.
    end
    ```
 
+   A change cannot give sub-form rows. For rows, or for values from the
+   socket's assigns (such as the id of a record to copy), define
+   `prefill_form/2` in the QuickView. It returns params for a create form,
+   runs once as the form opens, and wins over a build-stage change:
+
+   ```elixir
+   defp prefill_form(%{assigns: %{copy_from: id}} = socket, _options)
+        when is_binary(id) do
+     order = MyApp.Sales.get_order!(id, load: [:lines], scope: socket.assigns.scope)
+     lines = Enum.map(order.lines, &%{product_id: &1.product_id})
+     %{customer_id: order.customer_id, lines: lines}
+   end
+
+   defp prefill_form(_socket, _options), do: %{}
+   ```
+
+   Set the assign in your own event before the patch to the create, and
+   clear it in `after_handle_params/2`, which runs after the form is built.
+
 7. **A custom template for one action:** `action_<name>.html.heex` next to
    the QuickView module, such as `action_read.html.heex` for the details
    page or `action_approve.html.heex` for a form. It gets every socket
    assign (`@record`, `@resource`, `@params`, `@scope`, `@options`) and,
-   for a form, `@ash_quick_form_state`.
+   for a form, `@form`, `@uploads`, `@ash_quick_background` and
+   `@ash_quick_form_state`.
    - A QuickView imports no components. Call one with its module name
      (`<AshQuick.Components.icon name="hero-check" />`), or add
      `import AshQuick.Components, only: [icon: 1]` to the QuickView module
      to write `<.icon>`. Your own components work the same way.
+   - A form template draws the built-in inputs with `form_fields/1`, and
+     Cancel with `cancel_button/1`:
+
+     ```heex
+     <AshQuick.Components.form_fields
+       form={@form}
+       state={@ash_quick_form_state}
+       scope={@scope}
+       uploads={@uploads}
+       only={[:customer, :lines]}
+     />
+     <AshQuick.Components.cancel_button background={@ash_quick_background} />
+     ```
+
+     `only` or `except` take field names, and `title` heads the group. Use
+     it several times in one `simple_form` to put content between groups:
+     the save takes them all. It draws pickers, sub-forms with Add and
+     remove, help, errors and `form: [widgets: ...]`.
    - Draw a timestamp input with `AshQuick.Components.zoned_datetime_input/1`,
      not a bare `datetime-local`, which reads as UTC.
    - A template with its own `<.form>` gives it an `id` and
@@ -433,6 +471,9 @@ Reach for the first step that does the job.
    socket) to add assigns or redirect. Define `handle_event/3` for your own
    events. The event names QuickView uses are listed in its moduledoc. Avoid
    them.
+   - An event that runs an action flashes its error with
+     `AshQuick.error_message(error, resource)`: field labels, translated
+     messages, a policy's `error_message`, and nothing internal.
    - To open the next record from your own event on a details page, do
      not query for it. The page keeps the list's page of rows:
 

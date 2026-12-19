@@ -2,7 +2,7 @@ defmodule AshQuick.LiveView.Components.FormView do
   @moduledoc false
   use Phoenix.Component
   use Gettext, backend: AshQuick.Gettext
-  import AshQuick.Components
+  import AshQuick.Components, except: [form_fields: 1]
 
   alias Ash.Resource.Relationships.BelongsTo
   alias Ash.Resource.Actions.Argument
@@ -49,16 +49,17 @@ defmodule AshQuick.LiveView.Components.FormView do
         form_title={@page_title}
         form_subtitle={@subtitle}
       >
-        <.form_fields
+        <AshQuick.Components.form_fields
           form={@form}
           state={assigns[:ash_quick_form_state]}
           scope={@scope}
           uploads={@uploads}
-          widgets={@options.form_widgets}
-          title={nil}
         />
         <:actions>
-          <.cancel_link background={@ash_quick_background} class="mt-4 sm:mt-6 ml-2" />
+          <AshQuick.Components.cancel_button
+            background={@ash_quick_background}
+            class="mt-4 sm:mt-6 ml-2"
+          />
         </:actions>
       </.simple_form>
       <.forbidden_action
@@ -156,7 +157,7 @@ defmodule AshQuick.LiveView.Components.FormView do
   @doc false
   def cancel_link(assigns) do
     assigns =
-      assign(assigns, :close, assigns.close || (assigns.background && assigns.background.path))
+      assign(assigns, :close, assigns[:close] || (assigns.background && assigns.background.path))
 
     ~H"""
     <button
@@ -257,14 +258,47 @@ defmodule AshQuick.LiveView.Components.FormView do
     end
   end
 
+  # `AshQuick.Components.form_fields/1`. A name in `only` or `except` that the
+  # action does not take raises. One a field policy or `read_only_fields`
+  # keeps from this actor's form is known, so the template works for every
+  # actor.
+  def render_form_fields(assigns) do
+    form = root_form(assigns.form)
+    known = form.resource |> Utils.action_fields(form.action) |> Enum.map(& &1.name)
+
+    for {key, names} <- [only: assigns.only, except: assigns.except],
+        name <- List.wrap(names),
+        name not in known do
+      raise ArgumentError,
+            "form_fields/1 got #{inspect(name)} in #{key}:, but the action " <>
+              "#{inspect(form.action)} of #{inspect(form.resource)} has no such field. " <>
+              "Its fields are #{inspect(known)}"
+    end
+
+    if assigns.only && assigns.except != [],
+      do: raise(ArgumentError, "form_fields/1 takes only: or except:, not both")
+
+    form_fields(%{assigns | form: form})
+  end
+
+  defp root_form(%Phoenix.HTML.Form{source: %AshPhoenix.Form{} = form}), do: form
+  defp root_form(%AshPhoenix.Form{} = form), do: form
+
+  defp root_form(other) do
+    raise ArgumentError,
+          "form_fields/1 takes the page's @form, an AshPhoenix.Form, got: #{inspect(other)}"
+  end
+
   # The root form is drawn from the page's form state, after `adjust_form/2`,
   # and each sub-form from its own state in it. A sub-form without a state
   # gets one built here.
   def form_fields(%{form: form, scope: scope} = assigns) do
     assigns =
       assigns
-      |> assign_new(:widgets, fn -> %{} end)
       |> assign_new(:help, fn -> nil end)
+      |> assign_new(:title, fn -> nil end)
+      |> assign_new(:only, fn -> nil end)
+      |> assign_new(:except, fn -> [] end)
 
     state =
       case assigns[:state] do
@@ -272,13 +306,13 @@ defmodule AshQuick.LiveView.Components.FormView do
           state
 
         _none ->
-          FormState.new(form, :build, scope: scope, widgets: assigns.widgets)
+          FormState.new(form, :build, scope: scope)
       end
 
     assigns =
       assigns
       |> assign(:state, state)
-      |> assign(:fields, FormState.visible_fields(state))
+      |> assign(:fields, picked_fields(state, assigns.only, assigns.except))
       |> assign(:phx_form, form |> to_form())
 
     ~H"""
@@ -309,7 +343,7 @@ defmodule AshQuick.LiveView.Components.FormView do
             uploads={@uploads}
             form_key_type={@form.form_keys[state_field.name][:type]}
             sub_states={Map.get(@state.forms, state_field.name, [])}
-            widget={Map.get(@widgets, state_field.name)}
+            widget={Map.get(@state.widgets, state_field.name)}
             form_input={AshQuick.FormInput.module(state_field.source)}
             choice={EnumOptions.kind(state_field.source)}
             help={state_field.help}
@@ -318,6 +352,13 @@ defmodule AshQuick.LiveView.Components.FormView do
       </div>
     </section>
     """
+  end
+
+  defp picked_fields(state, only, except) do
+    state
+    |> FormState.visible_fields()
+    |> Enum.filter(&(is_nil(only) or &1.name in only))
+    |> Enum.reject(&(&1.name in except))
   end
 
   # The state of the sub-form `form`, found by name.
@@ -738,7 +779,6 @@ defmodule AshQuick.LiveView.Components.FormView do
               state={sub_state(@sub_states, nested_phx_form.source)}
               scope={@scope}
               uploads={@uploads}
-              title={nil}
             />
           </div>
           <button
