@@ -31,6 +31,10 @@ defmodule AshQuick.Components do
     * `details_fields/1` — a details page's rows of fields
     * `field_value/1` — one field's value, as a details page draws it
     * `not_found/1` — the page for a record that is not there
+    * `form_fields/1` — some or all of an action form's fields, as the
+      built-in form draws them
+    * `cancel_button/1` — the built-in form's Cancel, back to the page
+      under the modal
     * `simple_form/1` — a form with a submit button
     * `input/1` — a form input (text, checkbox, select, textarea and more)
     * `zoned_datetime_input/1` — a timestamp input beside the zone it is
@@ -57,6 +61,7 @@ defmodule AshQuick.Components do
   use Gettext, backend: AshQuick.Gettext
 
   alias AshQuick.LiveView.Components.DetailsView
+  alias AshQuick.LiveView.Components.FormView
   alias AshQuick.LiveView.Components.FieldHelp
 
   ## Icons
@@ -1049,6 +1054,87 @@ defmodule AshQuick.Components do
       <AshQuick.Components.not_found :if={is_nil(@record)} />
   """
   def not_found(assigns), do: DetailsView.render_not_found(assigns)
+
+  ## Action forms
+
+  @doc """
+  Renders a form's fields as the built-in create, update and destroy forms
+  draw them: each field's input with its label, help and errors, pickers
+  for related records, sub-forms with their Add and remove buttons, and the
+  QuickView's `form: [widgets: ...]`.
+
+  A custom `action_<name>.html.heex` form template can draw some fields,
+  then content of its own, then the rest:
+
+      <AshQuick.Components.simple_form
+        for={@form}
+        id="order-form"
+        phx-change="validate"
+        phx-submit="save"
+        form_title={@page_title}
+      >
+        <AshQuick.Components.form_fields
+          form={@form}
+          state={@ash_quick_form_state}
+          scope={@scope}
+          uploads={@uploads}
+          only={[:customer, :lines]}
+        />
+        <.order_summary form={@form} />
+        <AshQuick.Components.form_fields
+          form={@form}
+          state={@ash_quick_form_state}
+          scope={@scope}
+          uploads={@uploads}
+          except={[:customer, :lines]}
+          title="Delivery"
+        />
+        <:actions>
+          <AshQuick.Components.cancel_button background={@ash_quick_background} />
+        </:actions>
+      </AshQuick.Components.simple_form>
+
+  Every group sits inside the one form, so the save takes the values of all
+  of them. The form's events (`"validate"`, `"save"`, `"add-form"`,
+  `"remove-form"`) are the page's own.
+
+  The fields follow the form state: a field that `adjust_form/2` hides is
+  not drawn, and a disabled one shows its value. A field that a field
+  policy or `read_only_fields` keeps from this actor's form is not drawn
+  either. A name in `only` or `except` that the action does not take
+  raises an `ArgumentError`.
+  """
+  attr :form, :any, required: true, doc: "the page's `@form`"
+
+  attr :state, :any,
+    required: true,
+    doc: "the form's `AshQuick.FormState`, `@ash_quick_form_state`"
+
+  attr :scope, :any, required: true, doc: "the page's scope, `@scope`"
+  attr :uploads, :any, default: nil, doc: "the page's `@uploads`. Attachment fields need it"
+
+  attr :only, :list,
+    default: nil,
+    doc: "the names of the fields to draw, in the form's order. All when nil"
+
+  attr :except, :list, default: [], doc: "the names of fields not to draw"
+  attr :title, :string, default: nil, doc: "drawn above the fields"
+
+  def form_fields(assigns), do: FormView.render_form_fields(assigns)
+
+  @doc """
+  Renders the Cancel button of the built-in forms. It goes back to the page
+  under the action's modal, or the page a full-page action was opened from.
+  It draws nothing when there is no such page.
+
+      <AshQuick.Components.cancel_button background={@ash_quick_background} />
+
+  It is a button, not a link, so LiveView disables it while the form saves.
+  """
+  attr :background, :map, required: true, doc: "the page's `@ash_quick_background`"
+  attr :class, :any, default: nil, doc: "more classes for the button"
+
+  def cancel_button(assigns), do: FormView.cancel_link(assigns)
 
   ## Simple Form
 

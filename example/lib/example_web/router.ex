@@ -178,6 +178,7 @@ defmodule ExampleWeb.Router do
         quick_view "/nested_items", Example.Test.NestedItemsLive.Quick
         quick_view "/offset_pages", Example.Test.OffsetPagesLive.Quick
         quick_view "/opened_rows", Example.Test.OpenedRowsLive.Quick
+        quick_view "/order_forms", Example.Test.OrderFormsLive.Quick
         quick_view "/opened_rows_primary", Example.Test.OpenedRowsLive.Primary
         quick_view "/picked_labels", Example.Test.PickedLabelsLive.Quick
         quick_view "/picked_rows", Example.Test.PickedRowsLive.Quick

@@ -141,7 +141,10 @@ defmodule AshQuick.FormState do
   value, read-only, as the details page shows it. A widget
   (`form: [widgets: ...]`) gets its field's entry as `@state_field`. A
   custom `action_*` template gets the whole state as
-  `@ash_quick_form_state`. Both can follow the flags.
+  `@ash_quick_form_state`. Both can follow the flags. A template can pass
+  the state to `AshQuick.Components.form_fields/1`, which draws the fields
+  as the built-in form does. `state.widgets` holds the QuickView's
+  `form: [widgets: ...]`. A sub-form's state has none.
 
   ## Picker filters and options
 
@@ -236,7 +239,8 @@ defmodule AshQuick.FormState do
           form: AshPhoenix.Form.t(),
           fields: [Field.t()],
           forms: %{optional(atom()) => [t()]},
-          parent: t() | nil
+          parent: t() | nil,
+          widgets: %{optional(atom()) => (map() -> term())}
         }
 
   @enforce_keys [:stage, :resource, :action, :form, :fields]
@@ -250,7 +254,8 @@ defmodule AshQuick.FormState do
     :parent,
     bulk?: false,
     fields: [],
-    forms: %{}
+    forms: %{},
+    widgets: %{}
   ]
 
   @doc """
@@ -589,7 +594,8 @@ defmodule AshQuick.FormState do
       scope: scope,
       form: form,
       fields: fields,
-      parent: opts[:parent]
+      parent: opts[:parent],
+      widgets: widgets
     }
 
     # A sub-form has no widgets.

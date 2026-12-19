@@ -1,0 +1,29 @@
+<AshQuick.Components.simple_form
+  for={@form}
+  id="order-form"
+  phx-change="validate"
+  phx-submit="save"
+  form_title={@page_title}
+>
+  <AshQuick.Components.form_fields
+    form={@form}
+    state={@ash_quick_form_state}
+    scope={@scope}
+    uploads={@uploads}
+    only={[:customer, :lines]}
+  />
+  <p id="order-summary" class="sm:col-span-2">
+    {Example.Test.OrderFormsLive.Quick.summary(@form)}
+  </p>
+  <AshQuick.Components.form_fields
+    form={@form}
+    state={@ash_quick_form_state}
+    scope={@scope}
+    uploads={@uploads}
+    except={[:customer, :lines]}
+    title="Delivery"
+  />
+  <:actions>
+    <AshQuick.Components.cancel_button background={@ash_quick_background} />
+  </:actions>
+</AshQuick.Components.simple_form>

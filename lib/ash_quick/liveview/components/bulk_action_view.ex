@@ -30,7 +30,6 @@ defmodule AshQuick.LiveView.Components.BulkActionView do
         scope={@scope}
         selected_rows={@selected_rows}
         data={@data}
-        widgets={@options.form_widgets}
       />
     </ActionModal.action_modal>
     """
@@ -43,7 +42,6 @@ defmodule AshQuick.LiveView.Components.BulkActionView do
   attr :scope, :any, required: true
   attr :selected_rows, :map, required: true
   attr :data, :map, required: true
-  attr :widgets, :map, default: %{}
 
   # Counted from the rows the list holds now, which are the ones the run takes.
   def bulk_action_view(assigns) do
@@ -78,14 +76,7 @@ defmodule AshQuick.LiveView.Components.BulkActionView do
             @applies_to
           )}
         </p>
-        <FormView.form_fields
-          form={@bulk.form}
-          state={@bulk.state}
-          scope={@scope}
-          uploads={nil}
-          widgets={@widgets}
-          title={nil}
-        />
+        <AshQuick.Components.form_fields form={@bulk.form} state={@bulk.state} scope={@scope} />
         <:actions>
           <FormView.cancel_link close={@close} class="mt-4 sm:mt-6 ml-2" />
         </:actions>
