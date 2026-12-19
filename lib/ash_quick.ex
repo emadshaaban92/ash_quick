@@ -456,7 +456,8 @@ defmodule AshQuick do
 
   A QuickView with a custom `action_read` template draws that template
   instead, with whatever header it writes. The actor relationships are
-  loaded for it too.
+  loaded for it too, so `AshQuick.Components.details_header/1` draws the
+  same lines there.
 
   ## Audit
 

@@ -172,6 +172,7 @@ defmodule ExampleWeb.Router do
         quick_view "/lookup_items", Example.Test.LookupItemsLive.Quick
         quick_view "/named_rows", Example.Test.NamedRowsLive.Quick
         quick_view "/named_rows_counted", Example.Test.NamedRowsCountedLive.Quick
+        quick_view "/custom_details", Example.Test.CustomDetailsLive.Quick
         quick_view "/neighbour_queue", Example.Test.NeighbourQueueLive.Quick
         quick_view "/neighbour_rows", Example.Test.NeighbourRowsLive.Quick
         quick_view "/nested_items", Example.Test.NestedItemsLive.Quick

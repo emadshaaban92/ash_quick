@@ -2,7 +2,7 @@ defmodule AshQuick.LiveView.Components.ListView do
   @moduledoc false
   use Phoenix.Component
   use Gettext, backend: AshQuick.Gettext
-  import AshQuick.Components
+  import AshQuick.Components, except: [field_value: 1]
   alias AshQuick.Labels
   alias Phoenix.LiveView.JS
 

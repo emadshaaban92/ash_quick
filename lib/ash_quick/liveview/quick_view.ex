@@ -406,8 +406,8 @@ defmodule AshQuick.LiveView.QuickView do
       └── action_read.html.heex    # the details page of the :read action
 
   The template has every socket assign, including `@record`, `@resource`,
-  `@params`, `@scope` and `@options`. A details page also has
-  `@neighbours`. `Phoenix.LiveView.JS` is aliased as `JS`.
+  `@base_path`, `@params`, `@scope` and `@options`. A details page also has
+  `@fields` and `@neighbours`. `Phoenix.LiveView.JS` is aliased as `JS`.
 
   A QuickView imports no components. Call one of `AshQuick.Components` with
   its module name, such as `<AshQuick.Components.icon name="hero-check" />`.
@@ -436,6 +436,31 @@ defmodule AshQuick.LiveView.QuickView do
         timezone={AshQuick.Scope.timezone(@scope)}
         label="Starts at"
       />
+
+  ### A custom details page
+
+  `AshQuick.Components` has the default details page's parts, so a custom
+  `action_read.html.heex` can draw them where it wants:
+
+      <AshQuick.Components.not_found :if={is_nil(@record)} />
+      <div :if={@record}>
+        <AshQuick.Components.details_header
+          record={@record}
+          scope={@scope}
+          base_path={@base_path}
+          params={@params}
+          neighbours={@neighbours}
+          featured={@options.details_featured_actions}
+        />
+        <AshQuick.Components.field_value record={@record} field={:status} scope={@scope} />
+        <AshQuick.Components.action_button record={@record} action={:resolve} scope={@scope} />
+        <AshQuick.Components.details_fields record={@record} scope={@scope} fields={@fields} />
+      </div>
+
+  `@record` is `nil` when the record is not there or the reader may not
+  read it. `@fields` holds the page's `details: [fields: ...]` that the
+  reader may see, and the record has them loaded. Load any other field
+  with `details: [load: ...]`.
 
   ## Testing a details page
 

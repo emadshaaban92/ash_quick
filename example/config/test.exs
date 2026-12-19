@@ -126,6 +126,7 @@ test_pages = [
   "/test/lookup_items",
   "/test/named_rows",
   "/test/named_rows_counted",
+  "/test/custom_details",
   "/test/neighbour_queue",
   "/test/neighbour_rows",
   "/test/nested_items",

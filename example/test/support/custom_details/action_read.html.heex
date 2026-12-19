@@ -1,0 +1,34 @@
+<%!--
+  A host's own details page, built from AshQuick's details components.
+--%>
+<AshQuick.Components.not_found :if={is_nil(@record)} />
+<section :if={@record} id="custom-details">
+  <AshQuick.Components.details_header
+    record={@record}
+    scope={@scope}
+    base_path={@base_path}
+    params={@params}
+    neighbours={@neighbours}
+    featured={@options.details_featured_actions}
+  >
+    <:actions>
+      <button type="button" id="ping" phx-click="ping" class="btn btn-sm">Ping</button>
+    </:actions>
+  </AshQuick.Components.details_header>
+  <div id="price">
+    <AshQuick.Components.field_value record={@record} field={:price} scope={@scope} />
+  </div>
+  <div id="brand">
+    <AshQuick.Components.field_value record={@record} field={[brand: :name]} scope={@scope} />
+  </div>
+  <div id="reprice">
+    <AshQuick.Components.action_button record={@record} action={:reprice} scope={@scope}>
+      Change price
+    </AshQuick.Components.action_button>
+  </div>
+  <div id="activation">
+    <AshQuick.Components.action_button record={@record} action={:activate} scope={@scope} />
+    <AshQuick.Components.action_button record={@record} action={:deactivate} scope={@scope} />
+  </div>
+  <AshQuick.Components.details_fields record={@record} scope={@scope} fields={@fields} />
+</section>

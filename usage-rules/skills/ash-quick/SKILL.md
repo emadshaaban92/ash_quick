@@ -415,6 +415,14 @@ Reach for the first step that does the job.
      already.
    - Draw a resource's names with `AshQuick.Labels`, so they match the
      other pages.
+   - A custom details page builds on the default page's parts in
+     `AshQuick.Components`, not on hidden modules: `details_header/1`
+     (back link, title, who wrote it, action buttons, arrows),
+     `action_button/1` (drawn only when the actor may run the action),
+     `field_value/1` (one value as the details page draws it),
+     `details_fields/1` (the rows, from `@fields`) and `not_found/1` (for
+     `@record == nil`). See "A custom details page" in
+     `AshQuick.LiveView.QuickView`.
    - A custom details page places the previous/next arrows and the
      "21 of 45" counter with
      `<AshQuick.Components.neighbour_nav neighbours={@neighbours} />`. It

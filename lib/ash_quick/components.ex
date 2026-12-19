@@ -24,6 +24,13 @@ defmodule AshQuick.Components do
     * `header/1` — a page header with a title and actions
     * `neighbour_nav/1` — a details page's previous and next arrows, with
       the record's position in its list
+    * `details_header/1` — a details page's header: back link, title,
+      action buttons and arrows
+    * `action_button/1` — a button that opens one of the record's actions,
+      drawn only when the actor may run it
+    * `details_fields/1` — a details page's rows of fields
+    * `field_value/1` — one field's value, as a details page draws it
+    * `not_found/1` — the page for a record that is not there
     * `simple_form/1` — a form with a submit button
     * `input/1` — a form input (text, checkbox, select, textarea and more)
     * `zoned_datetime_input/1` — a timestamp input beside the zone it is
@@ -49,6 +56,7 @@ defmodule AshQuick.Components do
   use Phoenix.Component
   use Gettext, backend: AshQuick.Gettext
 
+  alias AshQuick.LiveView.Components.DetailsView
   alias AshQuick.LiveView.Components.FieldHelp
 
   ## Icons
@@ -806,7 +814,7 @@ defmodule AshQuick.Components do
   `nil`: the page was opened with no list before it, or the record is not
   in the list's page. See `AshQuick.LiveView.Neighbours`.
 
-  The default details header draws it. A custom `action_read.html.heex` can
+  `details_header/1` draws it. A custom `action_read.html.heex` can
   place it anywhere:
 
       <AshQuick.Components.neighbour_nav neighbours={@neighbours} />
@@ -886,6 +894,161 @@ defmodule AshQuick.Components do
     </button>
     """
   end
+
+  ## Details pages
+
+  @doc """
+  Renders a details page's header: a link back to the list, the record's
+  title, who created and last updated it, the record's action buttons, and
+  the previous and next arrows.
+
+  The default details page draws it. A custom `action_read.html.heex` draws
+  the same header with the page's assigns:
+
+      <AshQuick.Components.details_header
+        record={@record}
+        scope={@scope}
+        base_path={@base_path}
+        params={@params}
+        neighbours={@neighbours}
+        featured={@options.details_featured_actions}
+      >
+        <:actions>
+          <button type="button" phx-click="post_update" class="btn btn-sm">
+            Post update
+          </button>
+        </:actions>
+      </AshQuick.Components.details_header>
+
+  The buttons are the record's public update and destroy actions that
+  `AshQuick.can?/4` allows, as on the default page. Those named in
+  `featured` are buttons, and the rest are in a "More actions" menu. Each
+  opens its action as the default page does. So does `action_button/1`.
+
+  The title is the record's display label. The line under it is the
+  `bookkeeping` declaration (see `AshQuick`). The slots replace them.
+  """
+  attr :record, :any, required: true, doc: "the page's `@record`. Its actions open only for it"
+  attr :scope, :any, required: true, doc: "the page's scope, `@scope`"
+
+  attr :base_path, :string,
+    default: nil,
+    doc: "the page's `@base_path`. The back link goes there. No back link when nil"
+
+  attr :params, :any,
+    default: nil,
+    doc: "the page's `@params`, so the back link opens the list as it was left"
+
+  attr :neighbours, :any, default: nil, doc: "the page's `@neighbours`. See `neighbour_nav/1`"
+
+  attr :featured, :list,
+    default: [:update, :destroy],
+    doc: "the action names drawn as buttons, such as `@options.details_featured_actions`"
+
+  attr :linker, :any,
+    default: nil,
+    doc:
+      "a function from a record to its details path, from `AshQuick.Nav.Info.details_linker/3`. It links the writers. Built from the scope when nil"
+
+  attr :id, :string,
+    default: "details",
+    doc: "the header's id. Its menu's id starts with it"
+
+  attr :class, :any, default: nil
+
+  slot :title, doc: "the title, in place of the record's display label"
+  slot :subtitle, doc: "the line under the title, in place of who created and updated it"
+  slot :actions, doc: "controls of your own, drawn before the record's action buttons"
+
+  def details_header(assigns), do: DetailsView.render_details_header(assigns)
+
+  @doc """
+  Renders a button that opens one of the record's actions, as a details
+  page's header does. It draws nothing when the actor may not run the
+  action on the record (`AshQuick.can?/4`), or when the action is not a
+  public update or destroy action.
+
+      <AshQuick.Components.action_button record={@record} action={:resolve} scope={@scope} />
+
+  The click opens the action over the page. So it works only on a QuickView
+  details page, for the page's own `@record`. The page refuses a click for
+  any other record. An action that sets the resource's `activation`
+  attribute to what it already is is not drawn.
+  """
+  attr :record, :any, required: true, doc: "the page's `@record`. No other record works"
+  attr :action, :atom, required: true, doc: "the name of an update or destroy action"
+  attr :scope, :any, required: true, doc: "the page's scope, `@scope`"
+  attr :class, :any, default: nil, doc: "more classes for the button"
+
+  slot :inner_block, doc: "the button's text, in place of the action's label"
+
+  def action_button(assigns), do: DetailsView.render_action_button(assigns)
+
+  @doc """
+  Renders a details page's fields: one row for each, with its label and its
+  value as `field_value/1` draws it.
+
+      <AshQuick.Components.details_fields record={@record} scope={@scope} fields={@fields} />
+
+  `@fields` is the page's details fields that the reader may see. A list of
+  your own works too, written as under `details: [fields: ...]`. A field
+  must be loaded on the record, and the details page loads only its own
+  fields.
+  """
+  attr :record, :any, required: true
+  attr :scope, :any, required: true, doc: "the page's scope, `@scope`"
+
+  attr :fields, :list,
+    required: true,
+    doc: "the fields, such as `@fields` or `[:name, [brand: :name]]`"
+
+  attr :linker, :any,
+    default: nil,
+    doc:
+      "a function from a record to its details path, from `AshQuick.Nav.Info.details_linker/3`. Built from the scope when nil"
+
+  attr :class, :any, default: nil
+
+  def details_fields(assigns), do: DetailsView.render_details_fields(assigns)
+
+  @doc """
+  Renders one field's value as the details page draws it.
+
+      <AshQuick.Components.field_value record={@record} field={:status} scope={@scope} />
+
+  `field` is written as under `details: [fields: ...]`: a name, a
+  relationship path such as `[brand: :name]`, or either with a `label:` or
+  a `widget:`. The value is drawn as on the default page: a date in the
+  reader's time zone, a choice by its label, a related record as a link to
+  its page, a `sensitive?` value masked, and a value a field policy hides
+  as a dash. The field must be loaded on the record.
+  """
+  attr :record, :any, required: true
+  attr :field, :any, required: true, doc: "the field, such as `:status` or `[brand: :name]`"
+  attr :scope, :any, default: nil, doc: "the page's scope, `@scope`"
+
+  attr :id, :string,
+    default: nil,
+    doc:
+      "the start of the ids of the value's own elements. An attachment opens a full-size viewer, and a stored map's Raw JSON has a Copy button, only with an id"
+
+  attr :linker, :any,
+    default: nil,
+    doc:
+      "a function from a record to its details path, from `AshQuick.Nav.Info.details_linker/3`. Built from the scope when nil"
+
+  def field_value(assigns), do: DetailsView.render_field_value(assigns)
+
+  @doc """
+  Renders the page shown for a record that is not there, or that the
+  reader may not read.
+
+  A custom `action_read.html.heex` gets `@record` as `nil` then. It can
+  draw the default page's not-found page:
+
+      <AshQuick.Components.not_found :if={is_nil(@record)} />
+  """
+  def not_found(assigns), do: DetailsView.render_not_found(assigns)
 
   ## Simple Form
 

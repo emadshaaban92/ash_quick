@@ -2,7 +2,7 @@ defmodule AshQuick.LiveView.Components.DetailsView do
   @moduledoc false
   use Phoenix.Component
   use Gettext, backend: AshQuick.Gettext
-  import AshQuick.Components
+  import AshQuick.Components, only: [icon: 1, header: 1]
   alias AshQuick.Labels
   alias Phoenix.LiveView.JS
 
@@ -15,6 +15,46 @@ defmodule AshQuick.LiveView.Components.DetailsView do
   alias AshQuick.LiveView.Components.Menu
 
   def details_view(%{record: nil} = assigns) do
+    ~H"""
+    <AshQuick.Components.not_found />
+    """
+  end
+
+  def details_view(assigns) do
+    # One linker for the header's writers and the fields' records, so the access
+    # control is asked once per render.
+    assigns =
+      assigns
+      |> assign_new(:neighbours, fn -> nil end)
+      |> assign(
+        :linker,
+        assigns.resource
+        |> linkable_resources(assigns.fields)
+        |> AshQuick.Nav.Info.details_linker(assigns.scope)
+      )
+
+    ~H"""
+    <section id="details-menus" class="bg-base-200 p-3 sm:p-5">
+      <AshQuick.Components.details_header
+        record={@record}
+        scope={@scope}
+        base_path={@base_path}
+        params={@params}
+        neighbours={@neighbours}
+        featured={@options.details_featured_actions}
+        linker={@linker}
+      />
+      <AshQuick.Components.details_fields
+        record={@record}
+        scope={@scope}
+        fields={@fields}
+        linker={@linker}
+      />
+    </section>
+    """
+  end
+
+  def render_not_found(assigns) do
     ~H"""
     <div class="min-h-screen flex flex-col items-center justify-center p-5 bg-base-200">
       <div class="text-center">
@@ -36,82 +76,135 @@ defmodule AshQuick.LiveView.Components.DetailsView do
     """
   end
 
-  def details_view(assigns) do
-    all_actions = available_actions(assigns.record, assigns.scope)
-    featured_actions = assigns.options.details_featured_actions
+  def render_details_header(%{record: %resource{}} = assigns) do
+    {featured, overflow} =
+      assigns.record
+      |> available_actions(assigns.scope)
+      |> Enum.split_with(&(&1.name in assigns.featured))
 
-    {featured, overflow} = Enum.split_with(all_actions, &(&1.name in featured_actions))
-
-    # Built once per render and shared by the header and the fields.
     assigns =
       assigns
       |> assign(:featured_actions, featured)
-      |> assign_new(:neighbours, fn -> nil end)
       |> assign(:overflow_actions, overflow)
-      |> assign(
-        :linker,
-        assigns.resource
-        |> linkable_resources(assigns.fields)
-        |> AshQuick.Nav.Info.details_linker(assigns.scope)
-      )
+      |> assign(:back, back_path(assigns.base_path, assigns.params))
+      |> update(:linker, fn
+        nil ->
+          resource |> linkable_resources([]) |> AshQuick.Nav.Info.details_linker(assigns.scope)
+
+        linker ->
+          linker
+      end)
 
     ~H"""
-    <section id="details-menus" class="bg-base-200 p-3 sm:p-5" phx-hook={Menu.hook()}>
+    <div id={@id} class={@class} phx-hook={Menu.hook()}>
       <.header class="p-5 flex-wrap">
         <.link
-          patch={URLParams.full_path(@base_path, @params |> URLParams.to_list_params())}
+          :if={@back}
+          patch={@back}
           class="btn btn-ghost btn-sm btn-square"
           aria-label={gettext("Back to list")}
         >
           <.icon name="hero-arrow-left" class="w-5 h-5 rtl:rotate-180" />
         </.link>
-        <span dir={text_dir(title(@record))}>{title(@record)}</span>
+        <%= if @title != [] do %>
+          {render_slot(@title)}
+        <% else %>
+          <span dir={text_dir(title(@record))}>{title(@record)}</span>
+        <% end %>
         <:subtitle>
-          <.bookkeeping_header record={@record} linker={@linker} scope={@scope} />
+          <%= if @subtitle != [] do %>
+            {render_slot(@subtitle)}
+          <% else %>
+            <.bookkeeping_header record={@record} linker={@linker} scope={@scope} />
+          <% end %>
         </:subtitle>
         <:actions>
           <div class="flex flex-wrap items-center justify-end gap-1">
-            <.featured_action
-              :for={action <- @featured_actions}
-              row={@record}
-              resource={@resource}
-              action={action}
-            />
+            {render_slot(@actions)}
+            <.action_button_markup :for={action <- @featured_actions} record={@record} action={action}>
+              {Labels.name(action.name, @record.__struct__)}
+            </.action_button_markup>
             <.overflow_actions_dropdown
               :if={@overflow_actions != []}
+              id={"#{@id}-more-actions-dropdown"}
               record={@record}
-              resource={@resource}
               actions={@overflow_actions}
             />
-            <.neighbour_nav neighbours={@neighbours} />
+            <AshQuick.Components.neighbour_nav neighbours={@neighbours} />
           </div>
         </:actions>
       </.header>
-
-      <div class="card bg-base-100 shadow-md p-5 mt-2">
-        <dl class="-my-4 divide-y divide-base-200">
-          <div
-            :for={{field, index} <- Enum.with_index(@fields)}
-            data-field={QuickField.data_field(field)}
-            class="flex gap-4 py-4 text-sm leading-6 sm:gap-8"
-          >
-            <dt class="w-1/4 flex-none text-base-content/60">
-              {Labels.field(field)}
-            </dt>
-            <dd class="w-3/4 min-w-0 text-base-content">
-              <.render_field
-                field={field}
-                index={index}
-                record={@record}
-                scope={@scope}
-                linker={@linker}
-              />
-            </dd>
-          </div>
-        </dl>
-      </div>
-    </section>
+    </div>
     """
+  end
+
+  defp back_path(nil, _params), do: nil
+  defp back_path(base_path, nil), do: base_path
+
+  defp back_path(base_path, %URLParams{} = params),
+    do: URLParams.full_path(base_path, URLParams.to_list_params(params))
+
+  def render_details_fields(%{record: %resource{}} = assigns) do
+    fields = Enum.map(assigns.fields, &quick_field(&1, resource))
+
+    assigns =
+      assigns
+      |> assign(:fields, fields)
+      |> update(:linker, fn
+        nil -> fields_linker(resource, fields, assigns.scope)
+        linker -> linker
+      end)
+
+    ~H"""
+    <div class={["card bg-base-100 shadow-md p-5 mt-2", @class]}>
+      <dl class="-my-4 divide-y divide-base-200">
+        <div
+          :for={{field, index} <- Enum.with_index(@fields)}
+          data-field={QuickField.data_field(field)}
+          class="flex gap-4 py-4 text-sm leading-6 sm:gap-8"
+        >
+          <dt class="w-1/4 flex-none text-base-content/60">
+            {Labels.field(field)}
+          </dt>
+          <dd class="w-3/4 min-w-0 text-base-content">
+            <.render_field
+              field={field}
+              id={"#{Ash.Resource.Info.short_name(@record.__struct__)}-field-#{index}"}
+              record={@record}
+              scope={@scope}
+              linker={@linker}
+            />
+          </dd>
+        </div>
+      </dl>
+    </div>
+    """
+  end
+
+  def render_field_value(%{record: %resource{}} = assigns) do
+    field = quick_field(assigns.field, resource)
+
+    assigns =
+      assigns
+      |> assign(:field, field)
+      |> update(:linker, fn
+        nil -> fields_linker(resource, [field], assigns.scope)
+        linker -> linker
+      end)
+
+    ~H"""
+    <.render_field field={@field} id={@id} record={@record} scope={@scope} linker={@linker} />
+    """
+  end
+
+  defp quick_field(%QuickField{} = field, _resource), do: field
+  defp quick_field(spec, resource), do: QuickField.normalize(spec, resource)
+
+  defp fields_linker(resource, fields, scope) do
+    resource
+    |> DetailsUtils.linked_records(fields)
+    |> Enum.map(&elem(&1, 1))
+    |> AshQuick.Nav.Info.details_linker(scope)
   end
 
   # "Created by X on Y" and "Last updated by Z on W", one line each, from what
@@ -279,20 +372,16 @@ defmodule AshQuick.LiveView.Components.DetailsView do
     end
   end
 
-  # An attachment field gets its own image viewer, named by its position,
-  # because a field can be listed twice. A stored map's Raw JSON is named the
-  # same way. The resource is in the name so it does not clash with a host's
-  # ids.
-  defp render_field(%{field: %QuickField{path: path}, record: %resource{} = record} = assigns) do
+  # An attachment field gets its own image viewer, and a stored map its Raw JSON,
+  # named from `id`. The default page names them by the field's position,
+  # because a field can be listed twice, with the resource in the name so it
+  # does not clash with a host's ids.
+  defp render_field(%{field: %QuickField{path: path}, record: record} = assigns) do
     assigns =
       assigns
       |> assign(:value, record)
       |> assign(:path, path)
-      |> assign(
-        :viewer,
-        "#{Ash.Resource.Info.short_name(resource)}-attachment-viewer-#{assigns.index}"
-      )
-      |> assign(:dom_id, "#{Ash.Resource.Info.short_name(resource)}-field-#{assigns.index}")
+      |> assign(:viewer, assigns.id && "#{assigns.id}-viewer")
 
     ~H"""
     <.field_value
@@ -303,7 +392,7 @@ defmodule AshQuick.LiveView.Components.DetailsView do
       viewer_label={Labels.field(@field)}
       linker={@linker}
       view={:details}
-      dom_id={@dom_id}
+      dom_id={@id}
     />
     """
   end
@@ -315,16 +404,48 @@ defmodule AshQuick.LiveView.Components.DetailsView do
     |> Stream.filter(&AshQuick.can?({record, &1}, scope, :ash_quick_details))
   end
 
-  defp featured_action(assigns) do
+  def render_action_button(%{record: %resource{} = record, action: name} = assigns) do
+    action =
+      resource
+      |> Utils.record_actions()
+      |> Utils.reject_redundant_activation(record)
+      |> Enum.find(&(&1.name == name))
+
+    assigns = assign(assigns, :action, action)
+
+    ~H"""
+    <.action_button_markup
+      :if={@action && AshQuick.can?({@record, @action}, @scope, :ash_quick_details)}
+      record={@record}
+      action={@action}
+      class={@class}
+    >
+      <%= if @inner_block != [] do %>
+        {render_slot(@inner_block)}
+      <% else %>
+        {Labels.name(@action.name, @record.__struct__)}
+      <% end %>
+    </.action_button_markup>
+    """
+  end
+
+  attr :record, :any, required: true
+  attr :action, :any, required: true
+  attr :class, :any, default: nil
+  slot :inner_block, required: true
+
+  defp action_button_markup(assigns) do
     ~H"""
     <button
-      phx-click={JS.push("row_action_click", value: %{id: @row.id, action_name: @action.name})}
+      type="button"
+      phx-click={JS.push("row_action_click", value: %{id: @record.id, action_name: @action.name})}
       class={[
         "btn btn-sm",
-        if(@action.type == :destroy, do: "btn-error", else: "btn-primary")
+        if(@action.type == :destroy, do: "btn-error", else: "btn-primary"),
+        @class
       ]}
     >
-      {Labels.name(@action.name, @row.__struct__)}
+      {render_slot(@inner_block)}
     </button>
     """
   end
@@ -332,7 +453,7 @@ defmodule AshQuick.LiveView.Components.DetailsView do
   defp overflow_actions_dropdown(assigns) do
     ~H"""
     <Menu.menu
-      id="details-more-actions-dropdown"
+      id={@id}
       class="dropdown-end"
       trigger_class="btn btn-outline btn-sm btn-square"
       content_class="menu w-48 p-2"
@@ -340,7 +461,7 @@ defmodule AshQuick.LiveView.Components.DetailsView do
     >
       <:trigger><.icon name="hero-ellipsis-vertical" class="w-5 h-5" /></:trigger>
       <li :for={action <- @actions} role="none">
-        <.overflow_action_item record={@record} resource={@resource} action={action} />
+        <.overflow_action_item record={@record} action={action} />
       </li>
     </Menu.menu>
     """
