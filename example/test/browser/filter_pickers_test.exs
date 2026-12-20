@@ -1,8 +1,9 @@
 defmodule ExampleWeb.Browser.FilterPickersTest do
   @moduledoc """
   The picker a filter row picks its values with, in a real browser: a
-  relationship's records for Any Of (`/test/brand_record_filter`) and a fixed
-  set of values for Has Any Of (the products page). Each runs in English and
+  relationship's records for Any Of and one for `=`
+  (`/test/brand_record_filter`), and a fixed set of values for Has Any Of
+  (the products page). Each runs in English and
   in Arabic, right to left, as a reader whose language that is.
   """
   use ExampleWeb.BrowserCase,
@@ -31,20 +32,30 @@ defmodule ExampleWeb.Browser.FilterPickersTest do
     }
   end
 
-  # Sets the filter's only row to the field `value` names, by its label in
-  # the page's language.
-  defp filter_by(conn, value) do
-    field = read(conn, "document.querySelector('select[name^=field_name]').ariaLabel")
+  # Sets the filter's only row to the field `value` names, and to the
+  # operator `operator` names when given, each by its label in the page's
+  # language.
+  defp filter_by(conn, value, operator \\ nil) do
+    conn = conn |> select_by_value("field_name", value) |> assert_has(@picker)
+
+    if operator,
+      do: conn |> select_by_value("operator", operator) |> assert_has("#{@picker}[id$='-tags']"),
+      else: conn
+  end
+
+  # A group's And/Or select is named `operator-` too, so the select is the one
+  # offering `value`.
+  defp select_by_value(conn, select, value) do
+    query = "select[name^=#{select}]:has(option[value=\"#{value}\"])"
+    label = read(conn, "document.querySelector('#{query}').ariaLabel")
 
     option =
       read(
         conn,
-        "document.querySelector('select[name^=field_name] option[value=\"#{value}\"]').textContent.trim()"
+        "document.querySelector('#{query} option[value=\"#{value}\"]').textContent.trim()"
       )
 
-    conn
-    |> select(field, option: option)
-    |> assert_has(@picker)
+    select(conn, label, option: option)
   end
 
   defp apply_filters(conn) do
@@ -120,7 +131,7 @@ defmodule ExampleWeb.Browser.FilterPickersTest do
     |> log_in(admin)
     |> visit("/test/brand_record_filter?show_custom_filter=true")
     |> connected()
-    |> filter_by("brand")
+    |> filter_by("brand", "in")
     |> click(@input)
     |> assert_has("#{@picker} [role=option]", count: 3)
     |> type(@input, "#{prefix} North")
@@ -148,7 +159,7 @@ defmodule ExampleWeb.Browser.FilterPickersTest do
       |> log_in(admin)
       |> visit("/test/brand_record_filter?show_custom_filter=true")
       |> connected()
-      |> filter_by("brand")
+      |> filter_by("brand", "in")
       |> click(@input)
       |> assert_has("#{@picker} [role=option]", count: 3)
       |> type(@input, "#{prefix} Northg")
@@ -177,6 +188,34 @@ defmodule ExampleWeb.Browser.FilterPickersTest do
     |> apply_filters()
     |> refute_has("td", text: products.northgate.sku)
     |> assert_has("td", text: products.southgate.sku)
+  end
+
+  test "= picks one record, a second pick takes its place, and keeps the rows holding it",
+       %{conn: conn, admin: admin, prefix: prefix, products: products} do
+    conn
+    |> log_in(admin)
+    |> visit("/test/brand_record_filter?show_custom_filter=true")
+    |> connected()
+    |> filter_by("brand")
+    |> assert_has("#{@picker}[id$='-single']")
+    |> click(@input)
+    |> assert_has("#{@picker} [role=option]", count: 3)
+    |> type(@input, "#{prefix} Northg")
+    |> assert_has("#{@picker} [role=option]", count: 1)
+    |> press(@input, "Enter")
+    |> assert_has("#{@picker} [data-part=selection]", text: "Northgate")
+    |> click(@input)
+    |> type(@input, "#{prefix} South")
+    |> assert_has("#{@picker} [role=option]", count: 1)
+    |> press(@input, "Enter")
+    |> assert_has("#{@picker} [data-part=selection]", count: 1)
+    |> assert_has("#{@picker} [data-part=selection]", text: "Southgate")
+    |> apply_filters()
+    |> refute_has("#custom-filter-form")
+    |> assert_has("[data-filter-chip]", text: "= #{prefix} Southgate")
+    |> assert_has("td", text: products.southgate.sku)
+    |> refute_has("td", text: products.northgate.sku)
+    |> refute_has("td", text: products.northwind.sku)
   end
 
   test "Has Any Of picks from a fixed set of values",

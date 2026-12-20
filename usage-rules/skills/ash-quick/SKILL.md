@@ -277,7 +277,9 @@ Things that are easy to get wrong:
   filter in the database.** On a large table, name the indexed fields.
   `[]` turns the feature off. `filterable:` can also name one belongs_to
   hop (`customer: :name`), or a relationship alone (`:brand`, `:tags`,
-  `[tags: :group]`), which filters by the related records.
+  `[tags: :group]`), which filters by the related records: Any Of and None
+  Of their primary keys, plus `=` and `!=` one key where every step is a
+  belongs_to.
 - **The filter form can be drawn on a page of your own**, to keep a filter
   or pick a report's rows: the live component
   `AshQuick.LiveView.Components.FilterForm`, given `resource`, `scope` and

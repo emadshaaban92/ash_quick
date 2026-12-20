@@ -205,7 +205,9 @@ defmodule AshQuick.FilterText do
   `value` is text, a number, a boolean, an atom, a `Decimal`, a `Date` or a
   `DateTime`, and a list of them for `:in`, `:not_in` and `:has_any`. A
   row on a relationship alone, a record row, takes `:in` or `:not_in` with
-  the records' primary keys.
+  the records' primary keys. Through belongs_to hops only, as `:customer`
+  or `{:order, :customer}`, it also takes `:equals` or `:not_equals` with
+  one primary key, which filter as `:in` or `:not_in` with that key alone.
 
   The row is not checked against a resource here. `query/4` checks it when
   the filter is read, and leaves it out when the reader may not filter by

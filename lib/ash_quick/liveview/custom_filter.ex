@@ -27,8 +27,9 @@ defmodule AshQuick.LiveView.CustomFilter do
   # The operators that join a group's rows.
   @group_operators ~w(and or)
 
-  # The operators of a record row.
+  # The operators of every record row, and of one through belongs_to hops only.
   @record_operators ~w(in not_in) ++ @valueless
+  @one_record_operators ~w(equals not_equals)
 
   # The operators of a `Money` row.
   @money_operators ~w(equals not_equals gt gte lt lte)
@@ -823,7 +824,14 @@ defmodule AshQuick.LiveView.CustomFilter do
   # A record row matches when the relationship has any picked record, by primary
   # key, inside an `exists`. So the destination's read policies apply. Is Not
   # Empty means any record, Is Empty means none. None Of is a `not` around the
-  # `exists`, so a record with no related record at all is kept.
+  # `exists`, so a record with no related record at all is kept. Equals and Not
+  # Equal are Any Of and None Of with one record.
+  defp build_records(%__MODULE__{operator: "equals"} = row, %FilterField{} = field),
+    do: build_records(%__MODULE__{row | operator: "in"}, field)
+
+  defp build_records(%__MODULE__{operator: "not_equals"} = row, %FilterField{} = field),
+    do: build_records(%__MODULE__{row | operator: "not_in"}, field)
+
   defp build_records(%__MODULE__{operator: "in", value: value}, %FilterField{} = field) do
     case value |> List.wrap() |> Enum.filter(&has_value?/1) do
       [] -> nil
@@ -851,12 +859,23 @@ defmodule AshQuick.LiveView.CustomFilter do
   names, is a map: a row on a map always holds one, `[]` for any key, and a
   row on any other field none. A link can pair either with the other. A
   record row holds none, and compares by Any Of, None Of, Is Empty or Is Not
-  Empty only.
+  Empty only, and through belongs_to hops only by Equals or Not Equal too.
   """
-  def fits?(%__MODULE__{path: path, operator: operator}, %FilterField{record?: true}),
-    do: is_nil(path) and operator in @record_operators
+  def fits?(%__MODULE__{path: path, operator: operator}, %FilterField{record?: true} = field),
+    do: is_nil(path) and operator in record_operators(field)
 
   def fits?(%__MODULE__{path: path}, field), do: is_list(path) == map_field?(field)
+
+  @doc """
+  The operators a record row on `field` can compare by. Equals and Not Equal
+  pick one record, so they are offered only where every hop is a belongs_to:
+  through a to-many hop, "Tags = Red" would read as if Red were the only tag.
+  """
+  def record_operators(%FilterField{record?: true, hops: hops}) do
+    if Enum.all?(hops, &(&1.type == :belongs_to)),
+      do: @one_record_operators ++ @record_operators,
+      else: @record_operators
+  end
 
   @doc """
   Whether `row` compares by an operator `FilterForm` offers, with a value
