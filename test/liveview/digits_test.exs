@@ -1,6 +1,8 @@
 defmodule AshQuick.LiveView.DigitsTest do
   use ExUnit.Case, async: true
 
+  import ExUnitProperties
+
   alias AshQuick.LiveView.Components.FilterForm
   alias AshQuick.LiveView.Digits
 
@@ -15,6 +17,24 @@ defmodule AshQuick.LiveView.DigitsTest do
     test "passes anything else through as typed" do
       assert Digits.normalize(" 12a,5 ") == " 12a,5 "
       assert Digits.normalize("") == ""
+    end
+
+    property "a number reads the same whichever digits it is typed with" do
+      check all number <- StreamData.float(), zero <- StreamData.member_of([?٠, ?۰]) do
+        ascii = Float.to_string(number)
+
+        typed =
+          for <<char <- ascii>>, into: "" do
+            case char do
+              digit when digit in ?0..?9 -> <<zero + digit - ?0::utf8>>
+              ?. -> "٫"
+              other -> <<other>>
+            end
+          end
+
+        assert Digits.normalize(typed) == ascii
+        assert Digits.normalize(ascii) == ascii
+      end
     end
   end
 

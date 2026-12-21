@@ -10,12 +10,22 @@ defmodule AshQuick.LiveView.URLParamsTest do
   """
   use ExUnit.Case, async: true
 
+  import ExUnitProperties
+
   alias Ash.Resource.Actions.Read.Pagination
   alias AshQuick.LiveView.CustomFilter
   alias AshQuick.LiveView.QuickView
   alias AshQuick.LiveView.URLParams
+  alias AshQuick.Test.Generators
 
   @base "/products"
+
+  property "any query string gives params a page can write a path from" do
+    check all query <- Generators.url_params(), max_runs: 1_000 do
+      assert %URLParams{} = params = URLParams.from_url_params(query)
+      assert @base <> _ = URLParams.full_path(@base, sized(params))
+    end
+  end
 
   describe "limit" do
     test "a number is taken as written" do
@@ -250,24 +260,6 @@ defmodule AshQuick.LiveView.URLParamsTest do
                "custom_filter"
     end
 
-    # The table above is nine hand-picked shapes. This tests the general claim,
-    # and fails for a rescue that names exception types.
-    test "no string at all decodes to a raise" do
-      # Seeded, so a failure names an input that can be pasted back.
-      :rand.seed(:exsss, {17, 42, 99})
-      alphabet = ~c"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/= -_"
-
-      for _ <- 1..2_000 do
-        string =
-          1..:rand.uniform(8)
-          |> Enum.map(fn _ -> Enum.random(alphabet) end)
-          |> List.to_string()
-
-        assert %URLParams{custom_filter: nil} =
-                 URLParams.from_url_params(%{"custom_filter" => string})
-      end
-    end
-
     # A group decodes whatever its children are, so this comes back as a filter.
     # What matters is that nothing a forged child named reaches the query.
     test "a child that is not a filter is dropped from the group it was nested in" do
@@ -339,42 +331,50 @@ defmodule AshQuick.LiveView.URLParamsTest do
       end
     end
 
-    # The table above is twenty hand-picked URLs. This tests the general claim
-    # over the same seeded alphabet as the custom-filter sweep, plus an `action`
-    # key and an id segment that needs escaping.
-    test "no URL at all patches twice" do
-      # Seeded, so a failure names an input that can be pasted back.
-      :rand.seed(:exsss, {17, 42, 99})
-      alphabet = ~c"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/= -_"
-
-      keys = ~w(limit page search selected_filters custom_filter show_custom_filter
-                arg__search arg__no_such_argument_anywhere action foo)
-
-      junk = fn ->
-        1..:rand.uniform(8)
-        |> Enum.map(fn _ -> Enum.random(alphabet) end)
-        |> List.to_string()
-      end
-
-      for _ <- 1..2_000 do
-        query =
-          1..:rand.uniform(4)
-          |> Enum.into(%{}, fn _ -> {Enum.random(keys), junk.()} end)
-          |> URI.encode_query()
-
-        # The four shapes `quick_view/3` serves. The id is escaped the way a
-        # browser escapes it, which is what `full_path/2` does not undo.
-        path =
-          case :rand.uniform(4) do
-            1 -> @base
-            2 -> "#{@base}/create"
-            3 -> "#{@base}/#{URI.encode_www_form(junk.())}"
-            4 -> "#{@base}/#{URI.encode_www_form(junk.())}/#{URI.encode_www_form(junk.())}"
-          end
-
-        assert_settles("#{path}?#{query}")
+    property "no URL at all patches twice" do
+      check all query <- Generators.flat_url_params(),
+                path <- served_path(),
+                max_runs: 1_000 do
+        assert_settles("#{path}?#{URI.encode_query(query)}")
       end
     end
+
+    property "reads back as what it was written from" do
+      check all query <- Generators.url_params(), max_runs: 500 do
+        params = query |> Map.drop(["id", "action"]) |> sized()
+
+        written = URI.parse(URLParams.full_path(@base, params)).query || ""
+        read = written |> URI.decode_query() |> sized()
+
+        assert written_part(read) == written_part(params)
+      end
+    end
+  end
+
+  # The four shapes `quick_view/3` serves. The id is escaped the way a browser
+  # escapes it, which is what `full_path/2` does not undo.
+  defp served_path do
+    segment = Generators.text() |> StreamData.filter(&(&1 != "")) |> StreamData.map(&escape/1)
+
+    StreamData.one_of([
+      StreamData.constant(@base),
+      StreamData.constant("#{@base}/create"),
+      StreamData.map(segment, &"#{@base}/#{&1}"),
+      StreamData.map({segment, segment}, fn {id, action} -> "#{@base}/#{id}/#{action}" end)
+    ])
+  end
+
+  defp escape(segment), do: URI.encode(segment, &URI.char_unreserved?/1)
+
+  # Leaves out what no path carries: a filter's uuids, which every read makes
+  # anew, whether a filter was refused, and whether the URL named the limit.
+  defp written_part(%URLParams{custom_filter: filter} = params) do
+    %URLParams{
+      params
+      | custom_filter: filter && CustomFilter.to_string!(filter),
+        custom_filter_refused?: false,
+        limit_given?: false
+    }
   end
 
   # The four shapes `AshQuick.LiveView.Router.quick_view/3` serves, matched as

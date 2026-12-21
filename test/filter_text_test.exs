@@ -1,14 +1,48 @@
 defmodule AshQuick.FilterTextTest do
   use ExUnit.Case, async: true
 
+  import ExUnitProperties
+
   alias AshQuick.FilterText
   alias AshQuick.LiveView.CustomFilter
+  alias AshQuick.Test.Generators
 
   doctest AshQuick.FilterText
+
+  defp rows(text) when text in [nil, ""], do: []
 
   defp rows(text) do
     for row <- text |> CustomFilter.from_string() |> CustomFilter.leaves(),
         do: {row.field_name, row.operator, row.value}
+  end
+
+  # What a host keeps: no filter, or one a list reads.
+  defp kept_text do
+    StreamData.one_of([
+      StreamData.member_of([nil, ""]),
+      Generators.filter()
+      |> StreamData.filter(&CustomFilter.within_bounds?/1, 100)
+      |> StreamData.map(&CustomFilter.to_string!/1)
+    ])
+  end
+
+  defp comparison do
+    value =
+      StreamData.one_of([
+        StreamData.filter(Generators.text(), &(&1 != "")),
+        StreamData.integer(),
+        StreamData.float(),
+        StreamData.boolean()
+      ])
+
+    StreamData.one_of([
+      StreamData.tuple({StreamData.member_of([:equals, :not_equals, :gt, :contains]), value}),
+      StreamData.tuple(
+        {StreamData.member_of([:in, :not_in, :has_any]),
+         StreamData.list_of(value, min_length: 1, max_length: 3)}
+      ),
+      StreamData.constant({:is_nil, nil})
+    ])
   end
 
   describe "narrow/4" do
@@ -51,6 +85,20 @@ defmodule AshQuick.FilterTextTest do
                children: [%{operator: "or"}, %{field_name: "active"}]
              } =
                CustomFilter.from_string(text)
+    end
+
+    property "adds one row to those a filter holds, and the same row only once" do
+      check all text <- kept_text(),
+                field <- StreamData.member_of([:active, {:customer, :name}]),
+                {operator, value} <- comparison(),
+                max_runs: 500 do
+        with {:ok, narrowed} <- FilterText.narrow(text, field, operator, value) do
+          {:ok, alone} = FilterText.narrow(nil, field, operator, value)
+
+          assert rows(narrowed) == rows(text) ++ rows(alone)
+          assert FilterText.narrow(narrowed, field, operator, value) == {:ok, narrowed}
+        end
+      end
     end
 
     test "refuses an operator, a value or a field no row can hold" do
@@ -125,6 +173,15 @@ defmodule AshQuick.FilterTextTest do
   end
 
   describe "all/1" do
+    property "holds the rows of every filter, in order" do
+      check all texts <- StreamData.list_of(kept_text(), max_length: 3), max_runs: 500 do
+        case FilterText.all(texts) do
+          {:ok, joined} -> assert rows(joined) == Enum.flat_map(texts, &rows/1)
+          refused -> assert refused == {:error, :too_large}
+        end
+      end
+    end
+
     test "the rows of filters that match all of theirs join one filter" do
       {:ok, first} = FilterText.narrow(nil, :code, :starts_with, "A")
       {:ok, second} = FilterText.narrow(nil, :active, :equals, true)
