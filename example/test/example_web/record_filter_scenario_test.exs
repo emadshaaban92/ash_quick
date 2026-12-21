@@ -56,11 +56,17 @@ defmodule ExampleWeb.RecordFilterScenarioTest do
 
       uuid = filter_uuid(view)
 
-      for field <- ["owner", "tags", "tags.tag_group", "children"] do
+      # Equals and Not Equal pick one record, so only a belongs_to offers them.
+      for {field, one} <- [
+            {"owner", ["=", "!="]},
+            {"tags", []},
+            {"tags.tag_group", []},
+            {"children", []}
+          ] do
         filter_change(view, "field_name-#{uuid}", field)
 
         assert texts(view, "select[name='operator-#{uuid}'] option") ==
-                 ["Any Of", "None Of", "Is Empty", "Is Not Empty"]
+                 one ++ ["Any Of", "None Of", "Is Empty", "Is Not Empty"]
       end
 
       {:ok, view, _html} =
@@ -68,12 +74,14 @@ defmodule ExampleWeb.RecordFilterScenarioTest do
 
       uuid = filter_uuid(view)
       filter_change(view, "field_name-#{uuid}", "brand")
-      assert texts(view, "select[name='operator-#{uuid}'] option") == ["Any Of", "None Of"]
+
+      assert texts(view, "select[name='operator-#{uuid}'] option") ==
+               ["=", "!=", "Any Of", "None Of"]
 
       filter_change(view, "field_name-#{uuid}", "store")
 
       assert texts(view, "select[name='operator-#{uuid}'] option") ==
-               ["Any Of", "None Of", "Is Empty", "Is Not Empty"]
+               ["=", "!=", "Any Of", "None Of", "Is Empty", "Is Not Empty"]
     end
 
     test "searches the records, picks one, and keeps the rows holding it",
@@ -89,6 +97,7 @@ defmodule ExampleWeb.RecordFilterScenarioTest do
 
       uuid = filter_uuid(view)
       filter_change(view, "field_name-#{uuid}", "owner")
+      filter_change(view, "operator-#{uuid}", "in")
 
       assert focus_values(view, uuid) != []
       assert search_values(view, uuid, prefix) == ["#{prefix} Ada", "#{prefix} Bea"]
@@ -121,6 +130,7 @@ defmodule ExampleWeb.RecordFilterScenarioTest do
 
       uuid = filter_uuid(view)
       filter_change(view, "field_name-#{uuid}", "owner")
+      filter_change(view, "operator-#{uuid}", "in")
       assert search_values(view, uuid, "#{prefix} A") == ["#{prefix} Ada"]
       pick_values(view, uuid, ["#{prefix} Ada"], searched: true)
       filter_change(view, "operator-#{uuid}", "not_in")
@@ -442,10 +452,16 @@ defmodule ExampleWeb.RecordFilterScenarioTest do
     test "is dropped when it compares by an operator a record row does not take, saying so",
          %{conn: conn, admin: admin} do
       owner = owner()
-      row = item(owner: owner)
+      tag = tag()
+      row = item(owner: owner, tags: [tag])
 
-      for {operator, value} <- [{"equals", owner.id}, {"contains", "x"}] do
-        filter = encode_filter([row("owner", operator, value)])
+      # Equals picks one record, so a to-many relationship does not take it.
+      for {field, operator, value} <- [
+            {"tags", "equals", tag.id},
+            {"owner", "contains", "x"},
+            {"owner", "gt", owner.id}
+          ] do
+        filter = encode_filter([row(field, operator, value)])
 
         {:ok, view, html} =
           live(log_in(conn, admin), "/test/record_filter?custom_filter=#{filter}")
@@ -471,6 +487,7 @@ defmodule ExampleWeb.RecordFilterScenarioTest do
 
       uuid = filter_uuid(view)
       filter_change(view, "field_name-#{uuid}", "brand")
+      filter_change(view, "operator-#{uuid}", "in")
 
       # Two brands share the name, so each is told apart by its code.
       assert view |> search_values(uuid, name) |> squashed() |> Enum.sort() ==

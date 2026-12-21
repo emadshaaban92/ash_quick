@@ -2,9 +2,9 @@ defmodule ExampleWeb.RecordCellFilterScenarioTest do
   @moduledoc """
   The filter menu of a cell whose column shows related records themselves,
   where `filterable:` names that relationship alone: its entries add the
-  record row the filter form's picker adds, the related records' keys
-  compared by Any Of or None Of, so the chip and the list read it as they
-  read the form's.
+  record row the filter form's picker adds, so the chip and the list read
+  it as they read the form's: a belongs_to cell's record by Equals or Not
+  Equal, and a to-many cell's records each by Any Of.
 
   Over `Example.Test.RelatedFilter.Item`, in ETS, at
   `/test/record_cell_filter`. The tables are shared with other async cases,
@@ -48,13 +48,13 @@ defmodule ExampleWeb.RecordCellFilterScenarioTest do
 
       assert applied(path) == [
                {"code", "starts_with", prefix},
-               {"owner", "in", [ada.id]}
+               {"owner", "equals", ada.id}
              ]
 
       cells = texts(view, "td")
       assert kept.code in cells
       refute dropped.code in cells
-      assert chips(view) == ["Code starts with #{prefix}", "Owner is any of #{ada.name}"]
+      assert chips(view) == ["Code starts with #{prefix}", "Owner = #{ada.name}"]
       refute render(view) =~ @refused
     end
 
@@ -69,15 +69,15 @@ defmodule ExampleWeb.RecordCellFilterScenarioTest do
 
       assert applied(path) == [
                {"code", "starts_with", prefix},
-               {"owner", "not_in", [ada.id]}
+               {"owner", "not_equals", ada.id}
              ]
 
       cells = texts(view, "td")
       refute out.code in cells
       assert kept.code in cells
-      # None Of keeps a row with no owner at all, as the form's row does.
+      # Not Equal keeps a row with no owner at all, as the form's row does.
       assert unowned.code in cells
-      assert chips(view) == ["Code starts with #{prefix}", "Owner is none of #{ada.name}"]
+      assert chips(view) == ["Code starts with #{prefix}", "Owner != #{ada.name}"]
     end
 
     # The row is the form's own, so the filter does not hold it twice.
@@ -92,18 +92,18 @@ defmodule ExampleWeb.RecordCellFilterScenarioTest do
       filter =
         encode_filter([
           row("code", "starts_with", prefix),
-          row("owner", "in", [ada.id])
+          row("owner", "equals", ada.id)
         ])
 
       {:ok, view, _html} =
         live(log_in(conn, admin), "/test/record_cell_filter?custom_filter=#{filter}")
 
-      assert chips(view) == ["Code starts with #{prefix}", "Owner is any of #{ada.name}"]
+      assert chips(view) == ["Code starts with #{prefix}", "Owner = #{ada.name}"]
 
       path = pick(view, record, "owner", "Filter by this record")
 
-      assert applied(path) == [{"code", "starts_with", prefix}, {"owner", "in", [ada.id]}]
-      assert chips(view) == ["Code starts with #{prefix}", "Owner is any of #{ada.name}"]
+      assert applied(path) == [{"code", "starts_with", prefix}, {"owner", "equals", ada.id}]
+      assert chips(view) == ["Code starts with #{prefix}", "Owner = #{ada.name}"]
     end
 
     test "offers Is Empty on an empty cell, where the form offers it", %{
@@ -171,7 +171,7 @@ defmodule ExampleWeb.RecordCellFilterScenarioTest do
       assert has_element?(view, ~s(tr[id="#{record.id}"] [data-steward]), steward.name)
 
       path = pick(view, record, "steward", "Filter by this record")
-      assert List.last(applied(path)) == {"steward", "in", [steward.id]}
+      assert List.last(applied(path)) == {"steward", "equals", steward.id}
 
       cells = texts(view, "td")
       assert record.code in cells

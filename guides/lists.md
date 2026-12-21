@@ -300,16 +300,21 @@ Here `:brand` is a belongs_to, and `:tags` is a has_many or many_to_many.
 tags. That is the limit: two steps at most, and the second must be a
 belongs_to.
 
-- The operators are Any Of and None Of. You pick the records in a
-  searchable picker, which reads through the related resource's lookup
-  action. Is Empty and Is Not Empty are offered when the relationship can
-  be empty.
+- Any Of and None Of are offered on every record row. You pick the
+  records in a searchable picker, which reads through the related
+  resource's lookup action. Is Empty and Is Not Empty are offered when
+  the relationship can be empty.
+- `=` and `!=` pick one record, as in "Brand = Acme". They are offered
+  when every step is a belongs_to, as for `:brand`. `:tags` and
+  `tags: :group` go through a to-many relationship, so they offer Any Of
+  and None Of only. `=` filters as Any Of with that one record, and
+  `!=` as None Of with it. A new row on such a relationship starts on `=`.
 - Any Of runs as `exists(tags, id in ^ids)`, so the related resource's
   read policies apply. None Of runs as `not exists(tags, id in ^ids)`. It
   keeps a record that holds none of the picked records, and so also one
   with no related record at all.
-- None Of never matches by a record the visitor may not read. For that
-  visitor no row holds it, so every row is kept.
+- None Of and `!=` never match by a record the visitor may not read. For
+  that visitor no row holds it, so every row is kept.
 - The chip shows the records' names, read with the visitor's scope. A
   record the visitor may not read is shown as "Unavailable record".
 - The related resource must be an AshQuick resource with a single primary
@@ -332,9 +337,10 @@ related record itself. So a related column only has the menu when
 `filterable:` names that same field, or that same relationship alone.
 
 A `:brand` or `:tags` column adds the row the form's picker adds: the
-related records' primary keys, compared by Any Of or None Of. Its entries
-name each record by its display label, as the picker does. The chip, the
-filter link and the read treat the row as the form's own.
+related record's primary key, compared by `=` or `!=`, or for `:tags` each
+record's, compared by Any Of. Its entries name each record by its display
+label, as the picker does. The chip, the filter link and the read treat
+the row as the form's own.
 
 | Cell | Offers |
 |---|---|
@@ -343,7 +349,7 @@ filter link and the read treat the row as the form's own.
 | a list of fixed-set values | Has Any Of, for each item |
 | a timestamp | On Day, in the reader's timezone |
 | a stored map | `=` for each top-level key, and for the keys of a small map one level down |
-| a related record, through a belongs_to | Any Of and None Of that record |
+| a related record, through a belongs_to | `=` and `!=` that record |
 | related records, through a has_many or many_to_many | Any Of, for each record |
 | no related record | Is Empty and Is Not Empty, where the form offers them |
 

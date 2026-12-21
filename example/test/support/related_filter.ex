@@ -529,6 +529,22 @@ defmodule Example.Test.RecordFilterLive.Quick do
     details: [fields: [:code]]
 end
 
+defmodule Example.Test.RecordEqualsFilterLive.Quick do
+  @moduledoc """
+  The page over `Example.Test.RelatedFilter.Item` whose filter picks one
+  related record with Equals: its owner, its parent's owner, two belongs_to
+  hops away, and its tags, a many-to-many, which takes no Equals. Routed
+  only in the test build.
+  """
+  use AshQuick.LiveView.QuickView,
+    resource: Example.Test.RelatedFilter.Item,
+    list: [
+      fields: [:code],
+      filterable: [:code, :owner, [parent: :owner], :tags]
+    ],
+    details: [fields: [:code]]
+end
+
 defmodule Example.Test.RecordCellFilterLive.Quick do
   @moduledoc """
   The page over `Example.Test.RelatedFilter.Item` whose columns show related

@@ -328,18 +328,20 @@ defmodule AshQuick.LiveView.Components.FilterForm do
     """
   end
 
-  # A record row picks related records as tags. They are searched through the
-  # destination's lookup action, like a relationship picker.
+  # A record row picks related records, as tags or one for Equals and Not
+  # Equal. They are searched through the destination's lookup action, like a
+  # relationship picker.
   defp filter_value(
          %{filter: %{operator: operator}, filter_field: %FilterField{record?: true} = offered} =
            assigns
        )
-       when operator in ~w(in not_in) do
+       when operator in ~w(in not_in equals not_equals) do
     scope = assigns.scope
 
     assigns
     |> assign(
       records: true,
+      mode: if(operator in ~w(equals not_equals), do: :single, else: :tags),
       search: &FilterRecords.search(offered, &1, scope),
       resolve: &FilterRecords.resolve(offered, &1, scope)
     )
@@ -357,6 +359,7 @@ defmodule AshQuick.LiveView.Components.FilterForm do
     assigns
     |> assign(
       records: false,
+      mode: :tags,
       search: fn text -> options |> EnumOptions.search(text) |> Enum.map(&value_option/1) end,
       resolve: fn values ->
         Enum.map(values, &%{value: &1, label: labels[&1] || held_label(field, &1, resource)})
@@ -465,16 +468,17 @@ defmodule AshQuick.LiveView.Components.FilterForm do
     tag: "badge badge-primary badge-sm h-auto min-h-5 py-0 max-w-full whitespace-normal gap-1"
   }
 
-  # The tags picker of an Any Of, None Of or Has Any Of row. It posts
-  # `value-<uuid>[values][]`, or only `value-<uuid>[values_empty_selection]`
-  # once the last value is removed. Its id includes the field, so a row moved to
-  # another field gets a fresh picker.
+  # The picker of an Any Of, None Of or Has Any Of row, or of a record row's
+  # Equals or Not Equal. As tags it posts `value-<uuid>[values][]`, or only
+  # `value-<uuid>[values_empty_selection]` once the last value is removed; for
+  # one record, `value-<uuid>[values]`. Its id includes the field and the mode,
+  # so a row moved to another field or mode gets a fresh picker.
   defp values_picker(assigns) do
     %{filter: filter} = assigns
 
     assigns =
       assign(assigns,
-        picker_id: picker_id(filter),
+        picker_id: picker_id(filter, assigns.mode),
         picker_classes: @picker_classes,
         picker_field:
           to_form(%{"values" => held_values(filter.value)}, as: "value-#{filter.uuid}")[:values]
@@ -486,7 +490,8 @@ defmodule AshQuick.LiveView.Components.FilterForm do
         module={Picker}
         id={@picker_id}
         field={@picker_field}
-        mode={:tags}
+        mode={@mode}
+        clearable={@mode == :single}
         size={:sm}
         class={@picker_classes}
         search={@search}
@@ -563,8 +568,8 @@ defmodule AshQuick.LiveView.Components.FilterForm do
 
   # The picker's id, from the row and its field. A dot in a field path would
   # read as a class in a CSS selector, so it becomes dashes.
-  defp picker_id(%CustomFilter{uuid: uuid, field_name: name}),
-    do: "filter-values-#{uuid}-#{String.replace(to_string(name), ".", "--")}"
+  defp picker_id(%CustomFilter{uuid: uuid, field_name: name}, mode),
+    do: "filter-values-#{uuid}-#{String.replace(to_string(name), ".", "--")}-#{mode}"
 
   # The values a row holds, as tags. A link can hold one bare value, blanks or
   # duplicates.
@@ -696,9 +701,9 @@ defmodule AshQuick.LiveView.Components.FilterForm do
       |> CustomFilter.leaves()
       |> Enum.reduce(filter, fn row, filter ->
         with %CustomFilter{operator: operator, value: value, uuid: uuid}
-             when operator in ~w(in not_in) <- row,
+             when operator in ~w(in not_in equals not_equals) <- row,
              %FilterField{record?: true, field: key} <- field_for(fields, row.field_name),
-             ids when ids != value <- canonical_ids(key, value) do
+             ids when ids != value <- canonical_ids(key, value, operator) do
           CustomFilter.update_filter(filter, uuid, :value, ids)
         else
           _ -> filter
@@ -709,6 +714,12 @@ defmodule AshQuick.LiveView.Components.FilterForm do
   end
 
   defp canonical_record_ids(socket), do: socket
+
+  defp canonical_ids(key, id, operator)
+       when operator in ~w(equals not_equals) and is_binary(id),
+       do: key |> canonical_ids([id]) |> hd()
+
+  defp canonical_ids(key, ids, _operator), do: canonical_ids(key, ids)
 
   defp canonical_ids(key, ids) when is_list(ids) do
     ids
@@ -1155,9 +1166,11 @@ defmodule AshQuick.LiveView.Components.FilterForm do
       else: operators
   end
 
-  # A record row asks whether its relationship holds any of the records
-  # picked, or none of them; any other row compares its field.
-  defp filter_operators(%FilterField{record?: true}), do: ["in", "not_in"]
+  # A record row asks whether its relationship holds the record picked, any of
+  # the records picked, or none of them; any other row compares its field.
+  defp filter_operators(%FilterField{record?: true} = field),
+    do: CustomFilter.record_operators(field) -- @emptiness
+
   defp filter_operators(%FilterField{field: field}), do: base_operators(field)
 
   # A map is asked whether a key exists, not whether it is empty.

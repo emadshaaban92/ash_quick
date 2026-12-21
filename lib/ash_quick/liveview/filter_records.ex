@@ -93,7 +93,7 @@ defmodule AshQuick.LiveView.FilterRecords do
          %CustomFilter{operator: operator, value: value},
          %FilterField{record?: true} = field
        )
-       when operator in ~w(in not_in),
+       when operator in ~w(in not_in equals not_equals),
        do: for(id <- List.wrap(value), is_binary(id) and id != "", do: {field, id})
 
   defp held_ids(_row, _field), do: []

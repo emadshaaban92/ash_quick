@@ -139,6 +139,7 @@ test_pages = [
   "/test/printable",
   "/test/record_filter",
   "/test/record_cell_filter",
+  "/test/record_equals_filter",
   "/test/picked_places",
   "/test/private_create",
   "/test/quiet_writes",

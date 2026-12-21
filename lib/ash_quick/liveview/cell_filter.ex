@@ -10,8 +10,9 @@ defmodule AshQuick.LiveView.CellFilter do
   #
   # A column showing a relationship alone, such as `:brand` or `:tags`, offers
   # this when `filterable:` names that relationship alone. Its entries add the
-  # record row the form's picker adds: the related records' primary keys,
-  # compared by Any Of or None Of.
+  # record row the form's picker adds: the related record's primary key,
+  # compared by Equals or Not Equal through a belongs_to, and each record's,
+  # compared by Any Of, through a to-many relationship.
   #
   # The value is read by the server from the record on the page. The menu only
   # sends the row's id, the column and the choice. `choices/4` builds both the
@@ -45,9 +46,9 @@ defmodule AshQuick.LiveView.CellFilter do
     # one of a to-many cell's records) or `:pair` (rows whose map has the value
     # at a key). `operator`, `value` and `path` are the filter row it adds.
     # `shown` is the display text of an item or a map key, or a related
-    # record's label.
+    # record's label. `record?` says it picks a related record.
     @enforce_keys [:kind, :operator, :value]
-    defstruct [:kind, :operator, :value, :path, :shown]
+    defstruct [:kind, :operator, :value, :path, :shown, record?: false]
   end
 
   @doc """
@@ -93,7 +94,7 @@ defmodule AshQuick.LiveView.CellFilter do
     * a list, Has Any Of each of its first items;
     * a stored map, Equals for each of its first keys holding a short value,
       and for each key of a small map nested one level below;
-    * a related record, of a record row's column, Any Of and None Of it;
+    * a related record, of a record row's column, Equals and Not Equal it;
     * a list of related records, Any Of each of the first ones;
     * a timestamp, On Day of the day the reader's `timezone` puts it on;
     * any other value, Equals and Not Equals, where its field compares so.
@@ -153,24 +154,28 @@ defmodule AshQuick.LiveView.CellFilter do
             kind: :record,
             operator: "in",
             value: [id],
-            shown: record_label(record, field)
+            shown: record_label(record, field),
+            record?: true
           }
 
     Enum.take(items, @max_items)
   end
 
-  defp candidates(%FilterField{record?: true} = field, record, _operators, _timezone) do
-    case record_id(record, field) do
-      nil ->
+  defp candidates(%FilterField{record?: true} = field, record, operators, _timezone) do
+    case {record_id(record, field), "equals" in operators} do
+      {nil, _} ->
         []
 
-      id ->
+      {id, true} ->
         shown = record_label(record, field)
 
         [
-          %Choice{kind: :only, operator: "in", value: [id], shown: shown},
-          %Choice{kind: :out, operator: "not_in", value: [id], shown: shown}
+          %Choice{kind: :only, operator: "equals", value: id, shown: shown, record?: true},
+          %Choice{kind: :out, operator: "not_equals", value: id, shown: shown, record?: true}
         ]
+
+      {_id, false} ->
+        []
     end
   end
 
@@ -306,8 +311,8 @@ defmodule AshQuick.LiveView.CellFilter do
   def label(%Choice{kind: :only, operator: "is_nil"}), do: gettext("Filter by empty")
   def label(%Choice{kind: :out, operator: "is_not_nil"}), do: gettext("Filter out empty")
   def label(%Choice{kind: :only, operator: "on"}), do: gettext("Filter by this day")
-  def label(%Choice{kind: :only, operator: "in"}), do: gettext("Filter by this record")
-  def label(%Choice{kind: :out, operator: "not_in"}), do: gettext("Filter out this record")
+  def label(%Choice{kind: :only, record?: true}), do: gettext("Filter by this record")
+  def label(%Choice{kind: :out, record?: true}), do: gettext("Filter out this record")
   def label(%Choice{kind: :only}), do: gettext("Filter by this value")
   def label(%Choice{kind: :out}), do: gettext("Filter out this value")
   def label(%Choice{kind: kind}) when kind in [:item, :record], do: gettext("Has")
