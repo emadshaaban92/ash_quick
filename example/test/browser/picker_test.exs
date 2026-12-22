@@ -187,12 +187,31 @@ defmodule ExampleWeb.Browser.PickerTest do
       |> assert_has("#stops-picker [data-part=tag][data-value=alx_eg]")
       |> assert_posted(~s("stops" => ["alx_eg"]))
       |> assert_has("#trip_stops[aria-expanded=true]")
+      # The list searches its text again, and the picked option stays active.
+      |> assert_has("#trip_stops[aria-activedescendant=stops-picker-opt-1]")
       |> assert_has("#stops-picker-listbox [role=option][aria-selected=true]", count: 1)
       |> press("#trip_stops", "End")
       |> assert_has("#trip_stops[aria-activedescendant=stops-picker-opt-4]")
       |> press("#trip_stops", "Enter")
       |> assert_has("#stops-picker [data-part=tag]", count: 2)
       |> assert_posted(~s("stops" => ["alx_eg", "asw"]))
+    end
+
+    test "a key pressed while the reopened list searches its text again is kept",
+         %{conn: conn, query: query} do
+      conn
+      |> open(query)
+      # Text starting "slow" is answered late, so End and Enter below land
+      # before the reopened list's search does.
+      |> type("#trip_stops", "slow")
+      |> assert_has("#stops-picker-opt-0[data-value=cai]")
+      |> press("#trip_stops", "Escape")
+      |> assert_has("#trip_stops[aria-expanded=false]")
+      |> press("#trip_stops", "ArrowDown")
+      |> press("#trip_stops", "End")
+      |> press("#trip_stops", "Enter")
+      |> assert_posted(~s("stops" => ["asw"]))
+      |> assert_has("#stops-picker [data-part=tag]", count: 1)
     end
 
     test "Backspace in the empty text box removes the last tag",
