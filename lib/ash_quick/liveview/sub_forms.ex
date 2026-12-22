@@ -4,6 +4,59 @@ defmodule AshQuick.LiveView.SubForms do
   # raises on it.
 
   @doc false
+  # AshPhoenix builds a union sub-form added with no params over the union's
+  # first member, but leaves `_union_type` out of its params, so the form
+  # posts none. The next validate then raises: params with no `_union_type`
+  # name no member. Naming the first member here keeps the same member and
+  # makes the form post it.
+  def add(form, path, opts \\ []) do
+    {parent, [field]} = form |> AshPhoenix.Form.parse_path!(path) |> Enum.split(-1)
+
+    case form |> AshPhoenix.Form.get_form(parent) |> union_members(field) do
+      [{first, _config} | _] ->
+        params = opts |> Keyword.get(:params, %{}) |> Map.put_new("_union_type", to_string(first))
+        AshPhoenix.Form.add_form(form, path, Keyword.put(opts, :params, params))
+
+      _not_a_union ->
+        AshPhoenix.Form.add_form(form, path, opts)
+    end
+  end
+
+  defp union_members(%AshPhoenix.Form{resource: resource, action: action}, field) do
+    arguments =
+      case Ash.Resource.Info.action(resource, action) do
+        %{arguments: arguments} -> arguments
+        nil -> []
+      end
+
+    case Enum.find(arguments, &(&1.name == field)) ||
+           Ash.Resource.Info.attribute(resource, field) do
+      %{type: type, constraints: constraints} -> members(type, constraints)
+      nil -> nil
+    end
+  end
+
+  defp union_members(_form, _field), do: nil
+
+  defp members({:array, type}, constraints), do: members(type, constraints[:items] || [])
+
+  defp members(type, constraints) do
+    cond do
+      type == Ash.Type.Union ->
+        constraints[:types]
+
+      Ash.Type.NewType.new_type?(type) ->
+        members(
+          Ash.Type.NewType.subtype_of(type),
+          Ash.Type.NewType.constraints(type, constraints)
+        )
+
+      true ->
+        nil
+    end
+  end
+
+  @doc false
   def validate(form, params, opts \\ []) do
     AshPhoenix.Form.validate(form, mapped(params, form_keys(form)), opts)
   end

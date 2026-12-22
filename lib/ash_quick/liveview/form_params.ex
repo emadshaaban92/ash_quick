@@ -247,10 +247,11 @@ defmodule AshQuick.LiveView.FormParams do
 
   defp handle_empty_nested(params, field_name) when is_binary(field_name) do
     case Map.get(params, field_name) do
-      %{"_form_type" => _, "_persistent_id" => _} = param_value ->
+      %{"_form_type" => form_type, "_persistent_id" => _} = param_value ->
         param_value =
           param_value
           |> Map.drop(["_form_type", "_persistent_id", "_touched"])
+          |> drop_new_union_type(form_type)
 
         if param_value |> Map.values() |> Enum.any?(&(&1 != "")) do
           params
@@ -262,6 +263,12 @@ defmodule AshQuick.LiveView.FormParams do
         params
     end
   end
+
+  # A new union sub-form posts its member's name even when nothing was typed.
+  # A stored member keeps it: Ash's union answers `nil` for a stored member as
+  # the member with no value, which AshPhoenix then cannot draw.
+  defp drop_new_union_type(param_value, "create"), do: Map.delete(param_value, "_union_type")
+  defp drop_new_union_type(param_value, _form_type), do: param_value
 
   # Fills each list argument over a relationship with the ids of the related
   # records. The embeds drawn as sub-forms are restated in the params
