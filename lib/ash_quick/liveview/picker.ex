@@ -565,20 +565,26 @@ defmodule AshQuick.LiveView.Picker do
         //
         // Each search carries a `seq`, which the server draws back as
         // `data-shown` with its results. While they differ the list is from
-        // older text, so Enter waits, and picks the first new result once
-        // it lands.
+        // an older search, so Enter waits, and picks the active option once
+        // the results land.
         //
         // What is written to the page goes through `js()`, so it outlives
         // the server's patches, which always draw the list shut (but for
         // where the list is placed: see `place()`). The server
-        // bumps `data-rev` when it draws new results, which is when the active
-        // option goes back to the first.
+        // bumps `data-rev` when it draws new results. Results for new text send
+        // the active option back to the first. Results for the same text, as
+        // on reopening the list or after a tag is picked, keep the active
+        // option, if it is still there: the one just picked, or the one the
+        // keys moved to while the search was out.
         const DEBOUNCE = 200
 
         export default {
           mounted() {
             this.open = false
             this.activeId = null
+            this.activeValue = null
+            this.texts = new Map()
+            this.shownText = undefined
             this.timer = null
             this.rev = this.el.dataset.rev
             this.awaiting = null
@@ -611,7 +617,12 @@ defmodule AshQuick.LiveView.Picker do
             if (this.searching && Number(this.el.dataset.shown) === this.seq) this.searching = false
             if (this.el.dataset.rev === this.rev) return
             this.rev = this.el.dataset.rev
-            if (this.open) this.activate(this.options()[0] || null)
+            const shown = Number(this.el.dataset.shown)
+            const text = this.texts.get(shown)
+            for (const seq of this.texts.keys()) if (seq < shown) this.texts.delete(seq)
+            const same = text === this.shownText
+            this.shownText = text
+            if (this.open) this.activate((same && this.kept()) || this.options()[0] || null)
             if (this.enterWaiting && !this.pending()) {
               this.enterWaiting = false
               const active = this.open && this.activeId && document.getElementById(this.activeId)
@@ -679,6 +690,7 @@ defmodule AshQuick.LiveView.Picker do
             clearTimeout(this.timer)
             this.timer = null
             this.seq += 1
+            this.texts.set(this.seq, text)
             this.searching = true
             this.pushEventTo(this.el, "search", {text, seq: this.seq})
           },
@@ -760,6 +772,7 @@ defmodule AshQuick.LiveView.Picker do
             const previous = this.activeId && document.getElementById(this.activeId)
             if (previous) this.js().removeClass(previous, cls)
             this.activeId = option ? option.id : null
+            this.activeValue = option ? option.dataset.value : null
             if (option) {
               this.js().addClass(option, cls)
               this.js().setAttribute(this.input(), "aria-activedescendant", option.id)
@@ -775,6 +788,10 @@ defmodule AshQuick.LiveView.Picker do
             const at = option.getBoundingClientRect()
             if (at.top < list.top) popup.scrollTop -= list.top - at.top
             else if (at.bottom > list.bottom) popup.scrollTop += at.bottom - list.bottom
+          },
+          kept() {
+            if (this.activeValue === null) return null
+            return this.options().find((o) => o.dataset.value === this.activeValue)
           },
           move(by) {
             const options = this.options()
