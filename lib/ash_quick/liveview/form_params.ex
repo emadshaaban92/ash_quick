@@ -5,6 +5,7 @@ defmodule AshQuick.LiveView.FormParams do
   alias AshQuick.LiveView.Digits
   alias AshQuick.LiveView.EnumOptions
   alias AshQuick.LiveView.FormInputs
+  alias AshQuick.LiveView.SubForms
   alias AshQuick.LiveView.Utils
   alias Ash.Resource.Actions.Argument
   alias Ash.Type
@@ -241,25 +242,66 @@ defmodule AshQuick.LiveView.FormParams do
   # keeps the record's rows.
   defp transform_nested_form_params(params, form) do
     for {name, opts} <- form.form_keys, opts[:type] == :single, reduce: params do
-      params -> handle_empty_nested(params, to_string(name))
+      params -> handle_empty_nested(params, to_string(name), form, form.forms[name])
     end
   end
 
-  defp handle_empty_nested(params, field_name) when is_binary(field_name) do
+  # A new sub-form is judged on the posted value with its bookkeeping left out:
+  # `_`-prefixed keys, among them the union member's name, and a tagged
+  # member's tag. AshPhoenix has already transformed it here, so a union's
+  # plain member is an `%Ash.Union{}`. The sub-form itself still holds the
+  # previous post, so only its type and member are read from it.
+  defp handle_empty_nested(params, field_name, form, %AshPhoenix.Form{type: :create} = sub_form) do
+    tag = union_tag(form, field_name, sub_form)
+
+    empty? =
+      case Map.fetch(params, field_name) do
+        {:ok, %Ash.Union{value: value}} -> empty_value?(value, tag)
+        {:ok, value} when is_map(value) -> empty_value?(value, tag)
+        _ -> false
+      end
+
+    if empty?, do: Map.put(params, field_name, nil), else: params
+  end
+
+  # A stored sub-form keeps `_union_type` as a value: Ash's union answers `nil`
+  # for a stored member as the member with no value, which AshPhoenix then
+  # cannot draw.
+  defp handle_empty_nested(params, field_name, _form, _sub_form) do
     case Map.get(params, field_name) do
       %{"_form_type" => _, "_persistent_id" => _} = param_value ->
-        param_value =
-          param_value
-          |> Map.drop(["_form_type", "_persistent_id", "_touched"])
-
-        if param_value |> Map.values() |> Enum.any?(&(&1 != "")) do
-          params
-        else
-          params |> Map.put(field_name |> to_string(), nil)
-        end
+        if param_value |> Map.drop(["_form_type", "_persistent_id", "_touched"]) |> blank?(),
+          do: Map.put(params, field_name, nil),
+          else: params
 
       _ ->
         params
+    end
+  end
+
+  defp blank?(params), do: params |> Map.values() |> Enum.all?(&(&1 in ["", nil]))
+
+  defp empty_value?(value, _tag) when value in [nil, ""], do: true
+
+  defp empty_value?(value, tag) when is_map(value) and not is_struct(value) do
+    value
+    |> Map.reject(fn {key, _} ->
+      String.starts_with?(to_string(key), "_") or to_string(key) == tag
+    end)
+    |> blank?()
+  end
+
+  defp empty_value?(_value, _tag), do: false
+
+  defp union_tag(form, field_name, sub_form) do
+    with type when is_binary(type) <- sub_form.params["_union_type"],
+         members when is_list(members) <-
+           SubForms.union_members(form, String.to_existing_atom(field_name)),
+         {_name, config} <- Enum.find(members, fn {name, _} -> to_string(name) == type end),
+         tag when not is_nil(tag) <- config[:tag] do
+      to_string(tag)
+    else
+      _ -> nil
     end
   end
 
