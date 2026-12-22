@@ -164,6 +164,7 @@ defmodule ExampleWeb.Router do
         quick_view "/managed_nest", Example.Test.ManagedNestLive.Quick
         quick_view "/keyed_rows", Example.Test.KeyedRowsLive.Quick
         quick_view "/keyed_items", Example.Test.KeyedItemsLive.Quick
+        quick_view "/union_marks", Example.Test.UnionMarksLive.Quick
         quick_view "/managed_rows", Example.Test.ManagedRowsLive.Quick
         quick_view "/managed_rows_held", Example.Test.ManagedRowsHeldLive.Quick
         quick_view "/managed_rows_narrow", Example.Test.ManagedRowsNarrowLive.Quick

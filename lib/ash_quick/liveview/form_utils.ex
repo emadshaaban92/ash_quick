@@ -338,7 +338,7 @@ defmodule AshQuick.LiveView.FormUtils do
     form_keys
     |> Enum.reject(&(Map.has_key?(form.forms, elem(&1, 0)) or elem(&1, 1)[:type] == :list))
     |> Enum.reduce(form, fn {field_name, _}, form_acc ->
-      form_acc |> AshPhoenix.Form.add_form(form.name <> "[#{field_name}]", validate?: false)
+      form_acc |> SubForms.add(form.name <> "[#{field_name}]", validate?: false)
     end)
   end
 
@@ -374,7 +374,7 @@ defmodule AshQuick.LiveView.FormUtils do
   end
 
   defp handle_open_form_events("add-form", %{"path" => path}, socket, _options) do
-    form = AshPhoenix.Form.add_form(socket.assigns.form, path)
+    form = SubForms.add(socket.assigns.form, path)
 
     {:halt,
      socket
