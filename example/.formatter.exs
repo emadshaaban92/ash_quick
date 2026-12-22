@@ -6,7 +6,8 @@
     :ash,
     :ecto,
     :ecto_sql,
-    :phoenix
+    :phoenix,
+    :stream_data
   ],
   subdirectories: ["priv/*/migrations"],
   plugins: [Spark.Formatter, Phoenix.LiveView.HTMLFormatter],
