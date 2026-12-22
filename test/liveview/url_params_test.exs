@@ -354,7 +354,7 @@ defmodule AshQuick.LiveView.URLParamsTest do
   # The four shapes `quick_view/3` serves. The id is escaped the way a browser
   # escapes it, which is what `full_path/2` does not undo.
   defp served_path do
-    segment = Generators.text() |> StreamData.filter(&(&1 != "")) |> StreamData.map(&escape/1)
+    segment = StreamData.map(Generators.text(min_length: 1), &escape/1)
 
     StreamData.one_of([
       StreamData.constant(@base),
