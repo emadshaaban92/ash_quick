@@ -161,6 +161,26 @@ defmodule ExampleWeb.NestedFormStateScenarioTest do
                bundle(record.code).items
     end
 
+    # Known gap: rows without a primary key are matched by position. So once
+    # a `_sort_` moved them on a change, the save gives each row the
+    # read-only discount of the row that stood at its new place.
+    # `ExampleWeb.FormModelTest` leaves out reorder on such rows for this.
+    @tag :skip
+    test "reorder stored rows on a change, then save, keeps each row's held values",
+         %{conn: conn} do
+      record = create(items: [%{kind: :good, discount: 5}, %{kind: :good, discount: 9}])
+      {:ok, view, _html} = live(conn, "/test/shaped_bundles/#{record.id}/update")
+
+      move(view, %{
+        "_sort_items" => ["1", "0"],
+        "items" => %{"0" => %{"kind" => "good"}, "1" => %{"kind" => "good"}}
+      })
+
+      view |> form(@form) |> render_submit()
+
+      assert [%{discount: 9}, %{discount: 5}] = bundle(record.code).items
+    end
+
     # Moved on a change, a row's own sub-forms move with it, so the page
     # draws them under the row's new place and the save keeps them with it.
     test "reorder stored rows on a change, then save", %{conn: conn} do
