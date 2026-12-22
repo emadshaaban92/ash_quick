@@ -82,7 +82,7 @@ defmodule ExampleWeb.LivenessScenarioTest do
       # The row's checkbox is named from the record the refetch read, too.
       session
       |> assert_has("td", text: renamed.name)
-      |> assert_has("tr[id='#{on_screen.id}'].opacity-50")
+      |> assert_has("tr[id='#{on_screen.id}'][data-inactive]")
       |> assert_has(~s(#select_row_#{on_screen.id}[aria-label="Select #{renamed.name}"]))
     end
   end
@@ -541,7 +541,7 @@ defmodule ExampleWeb.LivenessScenarioTest do
       |> tick_rows([first.id, second.id])
       |> click_link(@bulk, "Deactivate")
       |> click_button("#{@modal} button", "Confirm")
-      |> assert_has("tr[id='#{first.id}'].opacity-50")
+      |> assert_has("tr[id='#{first.id}'][data-inactive]")
 
       # One publication per written row, as for a row action. A page that holds
       # the row cannot tell which menu the write came from.
@@ -549,8 +549,8 @@ defmodule ExampleWeb.LivenessScenarioTest do
       assert_receive %Broadcast{topic: ^second_topic, payload: %AshQuick.PubSub.Notice{}}
 
       watching
-      |> assert_has("tr[id='#{first.id}'].opacity-50")
-      |> assert_has("tr[id='#{second.id}'].opacity-50")
+      |> assert_has("tr[id='#{first.id}'][data-inactive]")
+      |> assert_has("tr[id='#{second.id}'][data-inactive]")
     end
 
     test "publishes for a destroy too", ctx do

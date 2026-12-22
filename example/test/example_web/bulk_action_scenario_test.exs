@@ -162,9 +162,9 @@ defmodule ExampleWeb.BulkActionScenarioTest do
       |> tick_rows([first.id, second.id])
       |> run_bulk("Deactivate")
       # The list re-reads itself, so the two rows are dimmed without a reload.
-      |> assert_has("tr[id='#{first.id}'].opacity-50")
-      |> assert_has("tr[id='#{second.id}'].opacity-50")
-      |> refute_has("tr[id='#{untouched.id}'].opacity-50")
+      |> assert_has("tr[id='#{first.id}'][data-inactive]")
+      |> assert_has("tr[id='#{second.id}'][data-inactive]")
+      |> refute_has("tr[id='#{untouched.id}'][data-inactive]")
 
       refute Ash.reload!(first, authorize?: false).active
       refute Ash.reload!(second, authorize?: false).active
@@ -447,7 +447,7 @@ defmodule ExampleWeb.BulkActionScenarioTest do
       |> refute_has(@modal)
       |> assert_has("input[name='#{first.id}'][checked]")
       |> assert_has("input[name='#{second.id}'][checked]")
-      |> refute_has("tr[id='#{first.id}'].opacity-50")
+      |> refute_has("tr[id='#{first.id}'][data-inactive]")
 
       assert Ash.reload!(first, authorize?: false).active
       assert Ash.reload!(second, authorize?: false).active
@@ -499,8 +499,8 @@ defmodule ExampleWeb.BulkActionScenarioTest do
       session
       |> run_bulk("Deactivate")
       |> refute_has(@modal)
-      |> assert_has("tr[id='#{editor.id}'].opacity-50")
-      |> assert_has("tr[id='#{viewer.id}'].opacity-50")
+      |> assert_has("tr[id='#{editor.id}'][data-inactive]")
+      |> assert_has("tr[id='#{viewer.id}'][data-inactive]")
 
       refute Ash.reload!(editor, authorize?: false).active
       refute Ash.reload!(viewer, authorize?: false).active
