@@ -123,6 +123,7 @@ test_pages = [
   "/test/managed_rows_narrow",
   "/test/managed_rows_locked",
   "/test/managed_rows_hidden",
+  "/test/marked_notes",
   "/test/lookup_items",
   "/test/named_rows",
   "/test/named_rows_counted",
