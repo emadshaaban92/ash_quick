@@ -19,12 +19,24 @@ defmodule AshQuick.Test.Generators do
                arg__ foo) ++ ["arg__" <> @long_name]
 
   @doc "Text as a visitor could type it, with the characters a URL escapes."
-  def text do
+  def text(opts \\ []) do
+    opts = Keyword.put_new(opts, :max_length, 10)
+
     one_of([
-      string(:printable, max_length: 10),
-      string([?a..?c, ?0..?9, ?\s, ?+, ?/, ?=, ?&, ?%, ?-, ?_, ?,, ?.], max_length: 10)
+      string(:printable, opts),
+      string([?a..?c, ?0..?9, ?\s, ?+, ?/, ?=, ?&, ?%, ?-, ?_, ?,, ?.], opts)
     ])
   end
+
+  @doc """
+  A map of at most `max` entries.
+
+  `StreamData.map_of/3` raises when it draws the same key ten times over, which
+  small text does once in many thousand runs. Here an equal key replaces the
+  one before it.
+  """
+  def small_map(key, value, max),
+    do: {key, value} |> list_of(max_length: max) |> map(&Map.new/1)
 
   @doc "The params of a page's query string, any key holding text, a list or a map."
   def url_params do
@@ -46,7 +58,7 @@ defmodule AshQuick.Test.Generators do
   end
 
   defp nested_url_value do
-    one_of([list_of(text(), max_length: 2), map_of(text(), text(), max_length: 2)])
+    one_of([list_of(text(), max_length: 2), small_map(text(), text(), 2)])
   end
 
   @doc """
@@ -111,14 +123,14 @@ defmodule AshQuick.Test.Generators do
   def key_path do
     text()
     |> map(&(&1 |> String.replace([".", <<0>>], "") |> String.trim()))
-    |> filter(&(&1 != ""))
     |> list_of(max_length: 3)
+    |> map(fn keys -> Enum.reject(keys, &(&1 == "")) end)
   end
 
   @doc "Any JSON value."
   def json do
     tree(json_scalar(), fn child ->
-      one_of([list_of(child, max_length: 3), map_of(text(), child, max_length: 3)])
+      one_of([list_of(child, max_length: 3), small_map(text(), child, 3)])
     end)
     |> small()
   end

@@ -29,7 +29,7 @@ defmodule AshQuick.FilterTextTest do
   defp comparison do
     value =
       StreamData.one_of([
-        StreamData.filter(Generators.text(), &(&1 != "")),
+        Generators.text(min_length: 1),
         StreamData.integer(),
         StreamData.float(),
         StreamData.boolean()
