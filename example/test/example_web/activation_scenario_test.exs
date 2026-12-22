@@ -32,8 +32,8 @@ defmodule ExampleWeb.ActivationScenarioTest do
       ctx.conn
       |> log_in(ctx.admin)
       |> visit(~p"/brands")
-      |> assert_has("tr[id='#{ctx.inactive_brand.id}'].opacity-50")
-      |> refute_has("tr[id='#{ctx.active_brand.id}'].opacity-50")
+      |> assert_has("tr[id='#{ctx.inactive_brand.id}'][data-inactive]")
+      |> refute_has("tr[id='#{ctx.active_brand.id}'][data-inactive]")
     end
 
     # A deactivated record can still be read, but it cannot be picked for a new
@@ -81,7 +81,7 @@ defmodule ExampleWeb.ActivationScenarioTest do
       |> click_link("a[id='#{active.id}-action-deactivate']", "Deactivate")
       |> click_button("#ash-quick-action-modal button", "Confirm")
       |> assert_path(~p"/brands")
-      |> assert_has("tr[id='#{active.id}'].opacity-50")
+      |> assert_has("tr[id='#{active.id}'][data-inactive]")
 
       refute Ash.reload!(active, authorize?: false).active
     end
@@ -126,7 +126,7 @@ defmodule ExampleWeb.ActivationScenarioTest do
       |> log_in(admin)
       |> visit(~p"/price_changes")
       |> assert_has(row(change.id))
-      |> refute_has("tr[id='#{change.id}'].opacity-50")
+      |> refute_has("tr[id='#{change.id}'][data-inactive]")
       |> refute_has("th", text: "Active")
 
       # The resource that declares it does draw the column, so the check above

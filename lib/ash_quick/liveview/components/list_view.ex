@@ -185,7 +185,10 @@ defmodule AshQuick.LiveView.Components.ListView do
             </button>
           </div>
           <.form for={%{}} id="table-form" phx-change="table-form-change">
-            <div class="overflow-x-auto min-h-[20rem] lg:min-h-[30rem]">
+            <%!-- The last column stays pinned to the table's end, so a row
+            can be opened without scrolling sideways. The scroll padding keeps
+            a control that the keyboard focuses clear of that column. --%>
+            <div class="overflow-x-auto scroll-pe-20 min-h-[20rem] lg:min-h-[30rem]">
               <table
                 id={"#{@id}-table"}
                 class="table table-sm text-base-content"
@@ -218,7 +221,7 @@ defmodule AshQuick.LiveView.Components.ListView do
                         {Labels.field(field)}
                       </span>
                     </th>
-                    <th>
+                    <th class={pinned_cell()}>
                       <span class="sr-only">{gettext("Actions")}</span>
                     </th>
                   </tr>
@@ -232,13 +235,11 @@ defmodule AshQuick.LiveView.Components.ListView do
                     id={row.id}
                     :key={row.id}
                     data-gone={kind == :gone}
+                    data-inactive={kind != :gone && AshQuick.Info.inactive?(row)}
                     class={
                       if kind == :gone,
                         do: "text-base-content/60",
-                        else: [
-                          @row_css_class && @row_css_class.(row),
-                          AshQuick.Info.inactive?(row) && "opacity-50"
-                        ]
+                        else: @row_css_class && @row_css_class.(row)
                     }
                   >
                     <%= if kind == :gone do %>
@@ -247,7 +248,10 @@ defmodule AshQuick.LiveView.Components.ListView do
                         {gettext("No longer available")}
                       </td>
                     <% else %>
-                      <td :if={@selected_rows} class="w-4">
+                      <td
+                        :if={@selected_rows}
+                        class={["w-4", AshQuick.Info.inactive?(row) && "opacity-50"]}
+                      >
                         <input
                           id={"select_row_#{row.id}"}
                           name={"#{row.id}"}
@@ -260,18 +264,21 @@ defmodule AshQuick.LiveView.Components.ListView do
                       <td
                         :for={{field, column, choices} <- row_cells(@fields, cell_menu)}
                         class={[
-                          @cell_filters[QuickField.data_field(field)] && "group/cell relative pe-7",
+                          @cell_filters[QuickField.data_field(field)] &&
+                            "group/cell relative pe-7 has-[.dropdown-open]:z-2",
                           QuickField.data_field(field) in @number_columns &&
                             "text-right tabular-nums"
                         ]}
                         tabindex={@cell_filters[QuickField.data_field(field)] && "-1"}
                       >
-                        <.render_field
-                          field={field}
-                          record={row}
-                          scope={@scope}
-                          linker={@linker}
-                        />
+                        <.dimmed on={AshQuick.Info.inactive?(row)}>
+                          <.render_field
+                            field={field}
+                            record={row}
+                            scope={@scope}
+                            linker={@linker}
+                          />
+                        </.dimmed>
                         <.cell_filter_menu
                           :if={@cell_filters[QuickField.data_field(field)]}
                           record={row}
@@ -282,7 +289,7 @@ defmodule AshQuick.LiveView.Components.ListView do
                           scope={@scope}
                         />
                       </td>
-                      <td>
+                      <td class={pinned_cell()}>
                         <div class="flex items-center justify-end">
                           <.link
                             patch={
@@ -291,13 +298,20 @@ defmodule AshQuick.LiveView.Components.ListView do
                                 @params |> URLParams.to_details_params(row.id)
                               )
                             }
-                            class="btn btn-ghost btn-xs btn-square"
+                            class={[
+                              "btn btn-ghost btn-xs btn-square",
+                              AshQuick.Info.inactive?(row) && "opacity-50"
+                            ]}
                           >
                             <span class="sr-only">{gettext("View details")}</span>
                             <.icon name="hero-eye" class="w-5 h-5" />
                           </.link>
 
-                          <.record_actions record={row} row_actions={row_actions} />
+                          <.record_actions
+                            record={row}
+                            row_actions={row_actions}
+                            dimmed={AshQuick.Info.inactive?(row)}
+                          />
                         </div>
                       </td>
                     <% end %>
@@ -768,6 +782,23 @@ defmodule AshQuick.LiveView.Components.ListView do
     """
   end
 
+  # An inactive row dims what its cells show, never the row or a cell. Opacity
+  # on the row would make the pinned cell see-through, and opacity on an
+  # element that holds a menu's box makes the box see-through too.
+  attr(:on, :boolean, required: true)
+  slot(:inner_block, required: true)
+
+  defp dimmed(%{on: true} = assigns),
+    do: ~H|<span class="opacity-50">{render_slot(@inner_block)}</span>|
+
+  defp dimmed(assigns), do: ~H|{render_slot(@inner_block)}|
+
+  # The pinned cell needs its own background to hide what scrolls under it.
+  # Each pinned cell stacks on its own, so a cell whose menu is open is raised
+  # above the pinned cells of the rows below.
+  defp pinned_cell,
+    do: "sticky end-0 z-1 has-[.dropdown-open]:z-2 w-px bg-base-100 border-s border-base-300"
+
   # The menu loads its entries when it is opened, and only the open row's are
   # held in the assigns. Every entry costs an `Ash.can?`, so answering for every
   # row would make render time grow with rows × actions. See `ListUtils`
@@ -795,7 +826,10 @@ defmodule AshQuick.LiveView.Components.ListView do
     <Menu.menu
       id={"#{@record.id}-row-actions-dropdown"}
       class="dropdown-end"
-      trigger_class="btn btn-ghost btn-xs btn-square [&.phx-click-loading]:animate-pulse"
+      trigger_class={[
+        "btn btn-ghost btn-xs btn-square [&.phx-click-loading]:animate-pulse",
+        @dimmed && "opacity-50"
+      ]}
       content_class="menu w-44 p-2"
       label={gettext("Row actions")}
       on_open="row_actions_open"
