@@ -1,9 +1,12 @@
 defmodule AshQuick.LiveView.CustomFilterTest do
   use ExUnit.Case, async: true
 
+  import ExUnitProperties
+
   alias AshQuick.LiveView.Components.FilterForm
   alias AshQuick.LiveView.CustomFilter
   alias AshQuick.LiveView.FilterField
+  alias AshQuick.Test.Generators
 
   defp row(field), do: CustomFilter.new_leaf(%{field_name: field, operator: "equals"})
 
@@ -202,7 +205,96 @@ defmodule AshQuick.LiveView.CustomFilterTest do
     end
   end
 
+  describe "decode/1" do
+    property "reads back what to_string!/1 wrote, or refuses it past the bounds" do
+      check all filter <- Generators.filter(), max_runs: 500 do
+        if CustomFilter.within_bounds?(filter) do
+          assert {:ok, read} = decoded(filter)
+          assert without_uuids(read) == without_uuids(filter)
+        else
+          assert decoded(filter) == :too_large
+        end
+      end
+    end
+
+    property "answers any text at all" do
+      check all text <- StreamData.one_of([StreamData.binary(), Generators.text()]),
+                max_runs: 1_000 do
+        assert_answered(text)
+        assert_answered(Base.encode64(text))
+      end
+    end
+
+    property "answers any JSON, giving only a filter the form can draw" do
+      check all json <- StreamData.one_of([Generators.forged_filter(), Generators.json()]),
+                max_runs: 1_000 do
+        json |> JSON.encode!() |> Base.encode64() |> assert_answered()
+      end
+    end
+
+    # What Ash's filter input would read as an operator, a field or a
+    # relationship to filter through if a forged row reached it.
+    property "a forged filter reaches no field but those offered" do
+      fields = typed(%{"code" => Ash.Type.String, "count" => Ash.Type.Integer})
+
+      check all json <- Generators.forged_filter(), max_runs: 1_000 do
+        with {:ok, filter} <- json |> JSON.encode!() |> Base.encode64() |> CustomFilter.decode() do
+          built = CustomFilter.build_ash_filter(filter, fields: fields, timezone: "Etc/UTC")
+          assert Enum.uniq(fields_reached(built)) -- Map.keys(fields) == []
+        end
+      end
+    end
+
+    defp assert_answered(text) do
+      case CustomFilter.decode(text) do
+        {:ok, filter} ->
+          assert %CustomFilter{operator: operator, children: children} = filter
+          assert operator in ~w(and or)
+          assert Enum.all?(children, &match?(%CustomFilter{uuid: <<_::binary-size(36)>>}, &1))
+          assert CustomFilter.within_bounds?(filter)
+
+        refused ->
+          assert refused in [:error, :too_large]
+      end
+    end
+
+    defp without_uuids(%CustomFilter{children: children} = filter) do
+      %CustomFilter{
+        filter
+        | uuid: nil,
+          children: children && Enum.map(children, &without_uuids/1)
+      }
+    end
+
+    # The fields a filter input compares, each a name over a map of predicates.
+    defp fields_reached(nil), do: []
+
+    defp fields_reached(%{} = input) do
+      Enum.flat_map(input, fn
+        {joined, inputs} when joined in ~w(and or) -> Enum.flat_map(inputs, &fields_reached/1)
+        {"not", input} -> fields_reached(input)
+        {field, _predicates} -> [field]
+      end)
+    end
+  end
+
   describe "applied_only/1" do
+    property "filters by what the whole filter does, and leaves no row without a value" do
+      check all filter <- Generators.filter(), max_runs: 500 do
+        applied = CustomFilter.applied_only(filter)
+
+        assert build(applied) == build(filter)
+        refute applied && CustomFilter.unapplied_rows?(applied)
+      end
+    end
+
+    defp build(nil), do: build(group([]))
+
+    # Inspected, because an expression holds a function's own fresh reference.
+    defp build(filter),
+      do:
+        filter |> CustomFilter.build_ash_filter(timezone: "Etc/UTC") |> inspect(limit: :infinity)
+
     test "leaves out the rows without a value, and groups left with none" do
       kept = %CustomFilter{row("code") | value: "x"}
       empty = %CustomFilter{row("code") | operator: "is_nil"}
@@ -625,6 +717,18 @@ defmodule AshQuick.LiveView.CustomFilterTest do
       assert MapFilter.parse_path("price..to.") == ["price", "to"]
       assert MapFilter.parse_path("") == []
       assert MapFilter.path_text(["price", "to"]) == "price.to"
+    end
+
+    property "a key path reads back from the text the form shows it as" do
+      check all path <- Generators.key_path() do
+        assert path |> MapFilter.path_text() |> MapFilter.parse_path() == path
+      end
+    end
+
+    property "any text typed as a key path is one a row can be read with" do
+      check all text <- Generators.text() do
+        assert CustomFilter.readable?(map_row(MapFilter.parse_path(text), "equals"))
+      end
     end
 
     # Under a generic plan, a bare cast of the bound path is evaluated once per
