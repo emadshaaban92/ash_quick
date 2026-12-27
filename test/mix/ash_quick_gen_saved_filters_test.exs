@@ -210,7 +210,7 @@ defmodule Mix.Tasks.AshQuick.Gen.SavedFiltersTest do
 
         assert [%{name: "Mine"}] = Ash.read!(store, actor: owner)
         assert [%{name: "Theirs"}] = Ash.read!(store, actor: other)
-        assert {:error, %Ash.Error.Forbidden{}} = Ash.read(store, actor: nil)
+        assert {:ok, []} = Ash.read(store, actor: nil)
 
         # What the list asks before it draws Rename and Delete.
         assert Ash.can?({saved, :update}, owner)

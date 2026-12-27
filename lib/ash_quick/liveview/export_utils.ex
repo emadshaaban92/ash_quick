@@ -113,13 +113,14 @@ defmodule AshQuick.LiveView.ExportUtils do
   end
 
   defp generate_stream_data(query, options, ctx) do
-    # Keyset paging when the action has it, else offset. Never a full read,
-    # which would hold the whole table in memory. Offset batches can repeat or
-    # skip a row that changes meanwhile.
+    # Keyset paging when the action has it and the sort allows it, else offset.
+    # Never a full read, which would hold the whole table in memory. Offset
+    # batches can repeat or skip a row that changes meanwhile.
     #
     # Batches of up to 250 rows, limited by the action's `max_page_size`.
-    rows =
-      Ash.stream!(query, timeout: :infinity, allow_stream_with: :offset, batch_size: 250)
+    paging = if keyset_sort?(query), do: :allow_stream_with, else: :stream_with
+
+    rows = Ash.stream!(query, [{paging, :offset}, timeout: :infinity, batch_size: 250])
 
     header =
       options.export_fields
@@ -134,6 +135,32 @@ defmodule AshQuick.LiveView.ExportUtils do
 
     {header, body}
   end
+
+  # Without `config :ash, :keyset_signing_secret`, Ash raises on a keyset page
+  # sorted by a type it cannot write as JSON, such as `Money`.
+  defp keyset_sort?(%Ash.Query{} = query) do
+    not is_nil(Application.get_env(:ash, :keyset_signing_secret)) or
+      Enum.all?(query.sort, fn {field, _direction} ->
+        case sort_type(field, query.resource) do
+          nil -> false
+          type -> Ash.Type.casts_from_untrusted_embedded?(type)
+        end
+      end)
+  end
+
+  defp sort_type(field, resource) when is_atom(field),
+    do: resource |> Ash.Resource.Info.field(field) |> sort_type(resource)
+
+  defp sort_type(%{type: type}, _resource) when not is_nil(type), do: type
+
+  defp sort_type(%Ash.Resource.Aggregate{} = aggregate, resource) do
+    case Ash.Resource.Info.aggregate_type(resource, aggregate) do
+      {:ok, type} -> type
+      _unknown -> nil
+    end
+  end
+
+  defp sort_type(_field, _resource), do: nil
 
   defp field_export_value(nil, _path, _ctx) do
     ""

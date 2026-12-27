@@ -8,6 +8,12 @@ The search, sort, filter and page are all kept in the URL, so a link opens
 the list in the same state. The export uses the same search, sort and
 filter.
 
+An export reads the list in batches, by keyset when the action has keyset
+pagination. Without `config :ash, :keyset_signing_secret`, Ash cannot build a
+keyset from some types, such as `Money`. An export sorted by one of them then
+reads by offset, which can repeat or skip a row that changes while it runs. Set
+the secret to keep it on keysets.
+
 ## Page size and counting
 
 A list opens with the action's `default_limit` rows per page. It never reads
