@@ -60,6 +60,22 @@ defmodule ExampleWeb.MoneyScenarioTest do
     refute csv =~ "EGP"
   end
 
+  test "a list sorted by price exports in that order", ctx do
+    %{conn: conn, admin: admin} = ctx
+    name = "Sorted #{System.unique_integer([:positive])}"
+
+    for {suffix, amount} <- [{"b", "9"}, {"a", "10"}, {"c", "8"}],
+        do: product(name: "#{name} #{suffix}", price: Money.new(:EGP, amount), actor: admin)
+
+    {:ok, view, _html} = live(conn, ~p"/products?#{%{search: name, sort: "-price"}}")
+
+    view |> element("a", "CSV") |> render_click()
+    render_async(view, @export_timeout)
+
+    csv = exported_csv(admin)
+    assert Regex.scan(~r/#{name} (\w)/, csv, capture: :all_but_first) == [["a"], ["b"], ["c"]]
+  end
+
   # Exports are keyed by the actor, and every test makes its own users, so
   # this finds exactly the file this test's click produced.
   defp exported_csv(actor) do
