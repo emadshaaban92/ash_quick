@@ -54,15 +54,23 @@ defmodule AshQuick.MixProject do
       # names without it). That release also fixed CVE-2026-149224
       # (`AshPhoenix.FilterForm` filtered by a field a field policy hides),
       # and 2.3.25 fixed CVE-2026-82724..82727. ash
-      # sits at 3.42.1 because that release fixed CVE-2026-141257
-      # (`authorize?: nil` turned authorization off) and CVE-2026-137151 (a
+      # sits at 3.43.0 because that release fixed CVE-2026-133554 (a
+      # `forbid_if` or `authorize_unless` check on `^actor` let a request
+      # with no actor through), CVE-2026-140865 and CVE-2026-155842 (bulk
+      # actions and an atomic `Ash.update_many/4` returned fields that field
+      # policies hide), CVE-2026-154312 (so did records returned as structs),
+      # CVE-2026-147603 (a keyset held the value of a sorted field that a
+      # field policy hides) and CVE-2026-147785 (`at_path` in filter input
+      # reached an embed's private attributes). Earlier floors it covers:
+      # 3.42.1 fixed CVE-2026-141257 (`authorize?: nil` turned
+      # authorization off) and CVE-2026-137151 (a
       # bulk update or destroy of a query built for a read action did not
-      # resolve `authorize?`), and 3.42.0 fixed CVE-2026-137158 (an atomic
+      # resolve `authorize?`), 3.42.0 fixed CVE-2026-137158 (an atomic
       # bulk destroy and a lateral-join load skipped read policies that need
       # a runtime check), CVE-2026-149518 (a filter check decided against
       # records evaluated calculations without the actor) and
       # CVE-2026-149755 (an `authorize? true` calculation loaded data without
-      # authorization). Earlier floors it covers: 3.41.0 fixed
+      # authorization), 3.41.0 fixed
       # CVE-2026-140442 (`Ash.update_many/4` matched a target given by
       # primary key without the read policies), CVE-2026-137156
       # (`Ash.update_many/4` ignored the domain's `authorize?` default),
@@ -104,7 +112,7 @@ defmodule AshQuick.MixProject do
       # unserializable channel message took down a shared topic) and
       # CVE-2026-128361 (an unsanitized presence key crashed the Presence
       # tracker AshQuick's browser sessions use).
-      {:ash, "~> 3.42 and >= 3.42.1"},
+      {:ash, "~> 3.43"},
       {:ash_phoenix, "~> 2.3 and >= 2.3.27"},
       {:spark, "~> 2.7"},
       {:phoenix, "~> 1.8 and >= 1.8.18"},
