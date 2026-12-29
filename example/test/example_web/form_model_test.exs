@@ -489,15 +489,21 @@ defmodule ExampleWeb.FormModelTest do
   defp plain_member(%{} = tag), do: Map.values(tag)
   defp plain_member(word), do: [word]
 
-  # A card's kind is its union's tag. The page draws a picker for it, but
-  # the member the form was built over wins: a picked kind is drawn back as
-  # that member's, and saved so.
+  # A card's kind is its union's tag: a picked kind picks the member. The
+  # page posts the text still drawn when the member changes, so it is kept.
   defp member(node, first) do
     case Map.get(node, :union, first) do
       :tag -> {:tag, %{text: value(node, UnionMarks.Tag, :text)}}
       :word -> {:word, word(node)}
-      card -> {card, %{kind: card, text: value(node, UnionMarks.Card, :text)}}
+      card -> card(node, card)
     end
+  end
+
+  defp card(node, member) do
+    kind =
+      if Map.has_key?(node.typed, "kind"), do: value(node, UnionMarks.Card, :kind), else: member
+
+    {kind, %{kind: kind, text: value(node, UnionMarks.Card, :text)}}
   end
 
   defp word(node) do

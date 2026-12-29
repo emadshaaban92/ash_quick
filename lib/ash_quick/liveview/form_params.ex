@@ -261,7 +261,9 @@ defmodule AshQuick.LiveView.FormParams do
         _ -> false
       end
 
-    if empty?, do: Map.put(params, field_name, nil), else: params
+    if empty? and not (is_binary(tag) and stored?(form, field_name)),
+      do: Map.put(params, field_name, nil),
+      else: params
   end
 
   # A stored sub-form keeps `_union_type` as a value: Ash's union answers `nil`
@@ -278,6 +280,15 @@ defmodule AshQuick.LiveView.FormParams do
         params
     end
   end
+
+  # A new tagged sub-form over a stored value is a union member the user
+  # switched to. Left out, Ash's union would keep the stored member's type with no
+  # value, which AshPhoenix then cannot draw; kept, the picked member saves
+  # with its fields empty.
+  defp stored?(%AshPhoenix.Form{data: %{} = data}, field_name),
+    do: not is_nil(Map.get(data, String.to_existing_atom(field_name)))
+
+  defp stored?(_form, _field_name), do: false
 
   defp blank?(params), do: params |> Map.values() |> Enum.all?(&(&1 in ["", nil]))
 
