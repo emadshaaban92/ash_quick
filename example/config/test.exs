@@ -165,6 +165,8 @@ test_pages = [
   "/test/two_file_rows",
   "/test/typed_inputs",
   "/test/uncounted_pages",
+  "/test/union_marks",
+  "/test/required_union_marks",
   "/test/unseen_keepers",
   "/test/value_lists",
   "/test/vault_filter",
