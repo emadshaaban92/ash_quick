@@ -167,6 +167,7 @@ test_pages = [
   "/test/uncounted_pages",
   "/test/union_marks",
   "/test/required_union_marks",
+  "/test/tagged_union_marks",
   "/test/unseen_keepers",
   "/test/value_lists",
   "/test/vault_filter",

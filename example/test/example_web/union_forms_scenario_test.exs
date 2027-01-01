@@ -7,15 +7,26 @@ defmodule ExampleWeb.UnionFormsScenarioTest do
   Over `Example.Test.UnionMarks`, whose `:mark` is a union of a tag (an
   embed) and a plain word, `:marks` a list of the same union, `:word_mark`
   the same members with the word first, and `:card` two members tagged by
-  `:kind`; and over `Example.Test.RequiredUnionMarks`, whose unions are
-  required.
+  `:kind`; over `Example.Test.RequiredUnionMarks`, whose unions are
+  required; and over `Example.Test.TaggedUnionMarks`, whose `:entry` has
+  two tagged members that hold different embeds and `:cards` is a list of
+  tagged cards.
   """
   use ExampleWeb.FeatureCase, async: true
 
   import Phoenix.LiveViewTest,
-    only: [live: 2, form: 3, element: 2, render_change: 2, render_click: 1, render_submit: 1]
+    only: [
+      live: 2,
+      form: 3,
+      element: 2,
+      render_change: 2,
+      render_click: 1,
+      render_submit: 1,
+      render_submit: 2,
+      has_element?: 2
+    ]
 
-  alias Example.Test.{RequiredUnionMarks, UnionMarks}
+  alias Example.Test.{RequiredUnionMarks, TaggedUnionMarks, UnionMarks}
 
   @form "form[phx-submit=save]"
 
@@ -34,6 +45,8 @@ defmodule ExampleWeb.UnionFormsScenarioTest do
   defp plain(nil), do: nil
   defp plain(%Ash.Union{type: type, value: %UnionMarks.Tag{text: text}}), do: {type, text}
   defp plain(%Ash.Union{type: type, value: %UnionMarks.Card{text: text}}), do: {type, text}
+  defp plain(%Ash.Union{type: type, value: %TaggedUnionMarks.Line{text: text}}), do: {type, text}
+  defp plain(%Ash.Union{type: type, value: %TaggedUnionMarks.Count{size: size}}), do: {type, size}
   defp plain(%Ash.Union{type: type, value: value}), do: {type, value}
 
   test "a create page takes typing into the union and saves it", %{conn: conn} do
@@ -208,5 +221,123 @@ defmodule ExampleWeb.UnionFormsScenarioTest do
 
     refute view |> form(@form, form: typed) |> render_change(%{"form" => typed}) =~
              "is required"
+  end
+
+  test "picking the second member's tag on a new tagged union switches to it and saves it",
+       %{conn: conn} do
+    {:ok, view, _html} = live(conn, "/test/union_marks/create")
+    code = unique("UM")
+    picked = %{"code" => code, "card" => %{"kind" => "b"}}
+
+    view |> form(@form, form: %{"code" => code}) |> render_change(%{"form" => picked})
+    assert has_element?(view, ~s(input[name="form[card][kind]"][value="b"]))
+
+    typed = %{"code" => code, "card" => %{"kind" => "b", "text" => "bee"}}
+    view |> form(@form, form: typed) |> render_change(%{"form" => typed})
+    view |> form(@form, form: typed) |> render_submit()
+
+    assert plain(stored(code).card) == {:b, "bee"}
+  end
+
+  test "picking another member's tag on a stored tagged union switches to it and saves it",
+       %{conn: conn} do
+    record =
+      Ash.create!(UnionMarks, %{code: unique("UM"), card: %{kind: :a, text: "ace"}},
+        authorize?: false
+      )
+
+    {:ok, view, _html} = live(conn, "/test/union_marks/#{record.id}/update")
+    code = unique("UM")
+    picked = %{"code" => code, "card" => %{"kind" => "b", "text" => "bee"}}
+
+    typed = %{"code" => code, "card" => %{"text" => "bee"}}
+
+    view |> form(@form, form: typed) |> render_change(%{"form" => picked})
+    assert has_element?(view, ~s(input[name="form[card][kind]"][value="b"]))
+    view |> form(@form, form: typed) |> render_submit()
+
+    assert plain(stored(code).card) == {:b, "bee"}
+  end
+
+  test "picking another member's tag on a new union of different embeds draws and saves it",
+       %{conn: conn} do
+    {:ok, view, _html} = live(conn, "/test/tagged_union_marks/create")
+    code = unique("UM")
+    picked = %{"code" => code, "entry" => %{"kind" => "count"}}
+
+    view |> form(@form, form: %{"code" => code}) |> render_change(%{"form" => picked})
+    assert has_element?(view, ~s(input[name="form[entry][size]"]))
+    refute has_element?(view, ~s(input[name="form[entry][text]"]))
+
+    typed = %{"code" => code, "entry" => %{"size" => "3"}}
+    view |> form(@form, form: typed) |> render_change(%{"form" => typed})
+    view |> form(@form, form: typed) |> render_submit()
+
+    assert plain(stored(TaggedUnionMarks, code).entry) == {:count, 3}
+  end
+
+  test "picking another member's tag on a stored union of different embeds saves it",
+       %{conn: conn} do
+    entry = %{kind: :line, text: "hello"}
+    record = Ash.create!(TaggedUnionMarks, %{code: unique("UM"), entry: entry}, authorize?: false)
+
+    {:ok, view, _html} = live(conn, "/test/tagged_union_marks/#{record.id}/update")
+    code = unique("UM")
+
+    view
+    |> form(@form, form: %{"code" => code})
+    |> render_change(%{"form" => %{"code" => code, "entry" => %{"kind" => "count"}}})
+
+    typed = %{"code" => code, "entry" => %{"size" => "3"}}
+    view |> form(@form, form: typed) |> render_change(%{"form" => typed})
+    view |> form(@form, form: typed) |> render_submit()
+
+    assert plain(stored(TaggedUnionMarks, code).entry) == {:count, 3}
+  end
+
+  # AshPhoenix validates a matched list row without the transform that the
+  # row's new member would bring, so the member's tag is written back over
+  # the picked one. Same on ash_phoenix main.
+  @tag skip: "AshPhoenix keeps a list row's first union member"
+  test "picking another member's tag on a union list row switches it", %{conn: conn} do
+    {:ok, view, _html} = live(conn, "/test/tagged_union_marks/create")
+    code = unique("UM")
+
+    view |> element(~s([phx-click="add-form"][phx-value-path="form[cards]"])) |> render_click()
+
+    picked = %{"code" => code, "cards" => %{"0" => %{"kind" => "b", "text" => "bee"}}}
+    view |> form(@form, form: %{"code" => code}) |> render_change(%{"form" => picked})
+    assert has_element?(view, ~s(input[name="form[cards][0][kind]"][value="b"]))
+    view |> form(@form, form: %{"code" => code}) |> render_submit(%{"form" => picked})
+
+    assert [%Ash.Union{type: :b}] = stored(TaggedUnionMarks, code).cards
+  end
+
+  test "a stored member switched to another tag and saved with nothing typed opens again",
+       %{conn: conn} do
+    entry = %{kind: :line, text: "hi"}
+
+    record =
+      Ash.create!(TaggedUnionMarks, %{code: unique("UM"), entry: entry}, authorize?: false)
+
+    path = "/test/tagged_union_marks/#{record.id}/update"
+    {:ok, view, _html} = live(conn, path)
+    code = unique("UM")
+    params = %{"code" => code}
+
+    view
+    |> form(@form, form: params)
+    |> render_change(%{"form" => %{"code" => code, "entry" => %{"kind" => "count"}}})
+
+    view |> form(@form, form: params) |> render_submit()
+
+    assert plain(stored(TaggedUnionMarks, code).entry) == {:count, nil}
+
+    {:ok, view, _html} = live(conn, path)
+    typed = %{"code" => code, "entry" => %{"size" => "4"}}
+    view |> form(@form, form: typed) |> render_change(%{"form" => typed})
+    view |> form(@form, form: typed) |> render_submit()
+
+    assert plain(stored(TaggedUnionMarks, code).entry) == {:count, 4}
   end
 end
