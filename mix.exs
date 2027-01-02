@@ -54,20 +54,21 @@ defmodule AshQuick.MixProject do
       # names without it). That release also fixed CVE-2026-149224
       # (`AshPhoenix.FilterForm` filtered by a field a field policy hides),
       # and 2.3.25 fixed CVE-2026-82724..82727. ash
-      # sits at 3.43.0 because that release fixed CVE-2026-133554 (a
+      # sits at 3.43.3 because before it a streamed bulk destroy, which is how
+      # a list's bulk actions run, skipped a validation that has only
+      # `atomic/3`. Earlier floors it covers: 3.43.0 fixed CVE-2026-133554 (a
       # `forbid_if` or `authorize_unless` check on `^actor` let a request
       # with no actor through), CVE-2026-140865 and CVE-2026-155842 (bulk
       # actions and an atomic `Ash.update_many/4` returned fields that field
       # policies hide), CVE-2026-154312 (so did records returned as structs),
       # CVE-2026-147603 (a keyset held the value of a sorted field that a
       # field policy hides) and CVE-2026-147785 (`at_path` in filter input
-      # reached an embed's private attributes). Earlier floors it covers:
-      # 3.42.1 fixed CVE-2026-141257 (`authorize?: nil` turned
-      # authorization off) and CVE-2026-137151 (a
-      # bulk update or destroy of a query built for a read action did not
-      # resolve `authorize?`), 3.42.0 fixed CVE-2026-137158 (an atomic
-      # bulk destroy and a lateral-join load skipped read policies that need
-      # a runtime check), CVE-2026-149518 (a filter check decided against
+      # reached an embed's private attributes), 3.42.1 fixed
+      # CVE-2026-141257 (`authorize?: nil` turned authorization off) and
+      # CVE-2026-137151 (a bulk update or destroy of a query built for a read
+      # action did not resolve `authorize?`), 3.42.0 fixed CVE-2026-137158 (an
+      # atomic bulk destroy and a lateral-join load skipped read policies that
+      # need a runtime check), CVE-2026-149518 (a filter check decided against
       # records evaluated calculations without the actor) and
       # CVE-2026-149755 (an `authorize? true` calculation loaded data without
       # authorization), 3.41.0 fixed
@@ -112,7 +113,7 @@ defmodule AshQuick.MixProject do
       # unserializable channel message took down a shared topic) and
       # CVE-2026-128361 (an unsanitized presence key crashed the Presence
       # tracker AshQuick's browser sessions use).
-      {:ash, "~> 3.43"},
+      {:ash, "~> 3.43 and >= 3.43.3"},
       {:ash_phoenix, "~> 2.3 and >= 2.3.27"},
       {:spark, "~> 2.7"},
       {:phoenix, "~> 1.8 and >= 1.8.18"},
